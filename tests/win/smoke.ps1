@@ -15,7 +15,7 @@ function Run([string[]]$words, [int]$seconds = 60) {
 
 # A folder with a name that isn't all ASCII, as a user's may be.
 $name = "$([char]0xC5)sa test"
-$folder = Join-Path ([IO.Path]::GetTempPath()) $name
+$folder = Join-Path $env:USERPROFILE $name # not the temporary one, where it won't start at sign-in
 if (Test-Path $folder) { Remove-Item $folder -Recurse -Force }
 $null = New-Item -ItemType Directory $folder
 $env:LOCALAPPDATA = Join-Path $folder 'Local'
@@ -283,6 +283,13 @@ Check ($tray.WaitForExit(10000)) 'quits'
 
 Write-Host '--- in Windows'
 Check ((Run '--self-test', 'startup') -eq 0) 'starts at sign-in only when asked, and follows the file'
+$usual = $exe
+$exe = Join-Path ([IO.Path]::GetTempPath()) 'Skifte.exe'
+Copy-Item $Source $exe -Force
+$code = Run '--self-test', 'startup-temporary'
+Check ($code -eq 0) "does not start at sign-in from a temporary folder, as when run inside a zip ($code)"
+Remove-Item $exe
+$exe = $usual
 $code = Run '--self-test', 'saver'
 Check ($code -eq 0) "is the screensaver when asked, and puts back the old one ($code)"
 if ($desktop) {

@@ -99,6 +99,20 @@ static int startup(void) {
 	return 0;
 }
 
+/* For when this file is in the temporary folder. */
+static int startup_temporary(void) {
+	const wchar_t *old = L"\"C:\\Old\\Skifte.exe\"";
+	wchar_t got[PATH_ROOM];
+	install_startup_set(false);
+	EXPECT(!install_startup_set(true) && !install_startup_get());
+	write_registry(RUN, APP_NAME, old);
+	install_refresh();
+	read_registry(RUN, APP_NAME, got);
+	install_startup_set(false);
+	EXPECT(wcscmp(got, old) == 0);
+	return 0;
+}
+
 static int saver(void) {
 	const wchar_t *old = L"C:\\Windows\\System32\\Ribbons.scr";
 	wchar_t mine[PATH_ROOM], got[PATH_ROOM];
@@ -161,6 +175,7 @@ int self_test(const wchar_t *part) {
 	if (lstrcmpiW(part, L"other-monitor") == 0) return other_monitor();
 	if (lstrcmpiW(part, L"restore") == 0) return restore();
 	if (lstrcmpiW(part, L"startup") == 0) return startup();
+	if (lstrcmpiW(part, L"startup-temporary") == 0) return startup_temporary();
 	if (lstrcmpiW(part, L"saver") == 0) return saver();
 	if (lstrcmpiW(part, L"remove") == 0) return remove_all();
 	return EXIT_USAGE;
