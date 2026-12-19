@@ -6,6 +6,7 @@
 #include "core/mesh.h"
 #include "core/num.h"
 #include "core/pattern.h"
+#include "core/v8sort.h"
 
 static const char *const KINDS[] = {"triangles", "shards", "splinters", "squares", "hexagons",
 	"stripes", "rays", "waves", "peaks", "steps", "bubbles", "rings", "dots", "blobs", "wash"};
@@ -111,15 +112,58 @@ static void dump_cells_of(const enum Kind *kinds, int count) {
 }
 
 static void dump_cells(void) {
-	const enum Kind kinds[] = {K_TRIANGLES, K_SHARDS, K_SQUARES, K_HEXAGONS, K_STRIPES, K_RAYS};
-	dump_cells_of(kinds, 6);
+	const enum Kind kinds[] = {K_TRIANGLES, K_SHARDS, K_SPLINTERS, K_SQUARES, K_HEXAGONS,
+		K_STRIPES, K_RAYS};
+	dump_cells_of(kinds, 7);
+}
+
+static double at_random(void *rng, int a, int b) {
+	(void)a, (void)b;
+	return rng_next(rng) - 0.5;
+}
+
+struct Counted {
+	int list[900], count;
+};
+
+static double by_value(void *ctx, int a, int b) {
+	struct Counted *c = ctx;
+	c->count++;
+	return c->list[a] - c->list[b];
+}
+
+static void dump_sort(void) {
+	const int sizes[] = {0, 1, 2, 22, 33, 64, 65, 500, 1600};
+	int order[1600];
+	for (int s = 0; s < 9; s++) {
+		for (uint32_t seed = 1; seed <= 3; seed++) {
+			Rng rng = rng_make(seed);
+			for (int i = 0; i < sizes[s]; i++) order[i] = i;
+			v8_sort(order, sizes[s], at_random, &rng);
+			printf("%d %u %.17f", sizes[s], seed, rng_next(&rng));
+			for (int i = 0; i < sizes[s]; i++) printf(" %d", order[i]);
+			printf("\n");
+		}
+	}
+	for (uint32_t seed = 1; seed <= 3; seed++) {
+		Rng rng = rng_make(seed);
+		struct Counted c = {.count = 0};
+		for (int i = 0; i < 900; i++) {
+			c.list[i] = (i % 300) * 4 + (int)(rng_next(&rng) * 9);
+			order[i] = i;
+		}
+		v8_sort(order, 900, by_value, &c);
+		printf("runs %u %d", seed, c.count);
+		for (int i = 0; i < 900; i++) printf(" %d", order[i]);
+		printf("\n");
+	}
 }
 
 int main(int argc, char **argv) {
 	const struct {
 		const char *name;
 		void (*dump)(void);
-	} all[] = {{"num", dump_num}, {"options", dump_options}, {"colors", dump_colors}, {"cells", dump_cells}};
+	} all[] = {{"num", dump_num}, {"options", dump_options}, {"colors", dump_colors}, {"cells", dump_cells}, {"sort", dump_sort}};
 	for (size_t i = 0; argc == 2 && i < sizeof all / sizeof *all; i++) {
 		if (strcmp(argv[1], all[i].name) == 0) {
 			all[i].dump();

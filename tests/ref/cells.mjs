@@ -3,7 +3,7 @@ const areaOf = (cell) => Math.abs(cell.reduce((sum, a, i) => {
 	const b = cell[(i + 1) % cell.length];
 	return sum + a[0] * b[1] - b[0] * a[1];
 }, 0)) / 2;
-for (const kind of ["triangles", "shards", "squares", "hexagons", "stripes", "rays"]) {
+for (const kind of ["triangles", "shards", "splinters", "squares", "hexagons", "stripes", "rays"]) {
 	for (const [w, h] of [[1920, 1080], [1080, 1920]]) {
 		for (let seed = 1; seed <= 12; seed++) {
 			const cells = MESHES[kind]({ ...randomPattern(seed), kind, box: { minX: 0, minY: 0, maxX: w, maxY: h } });
