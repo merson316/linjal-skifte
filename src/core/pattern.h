@@ -37,4 +37,7 @@ extern const char *const SET_NAMES[SET_COUNT];
 /* A whole pattern at random; the same seed is the same pattern. */
 Pattern pattern_random(uint32_t seed);
 
+/* Four colours made up from a seed that go together, dark first. */
+void pattern_made_up_colors(uint32_t seed, Rgba out[4]);
+
 #endif

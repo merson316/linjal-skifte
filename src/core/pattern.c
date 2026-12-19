@@ -2,6 +2,7 @@
 
 #include <math.h>
 
+#include "color.h"
 #include "num.h"
 
 const char *const KIND_NAMES[KIND_COUNT] = {"Triangles", "Shards", "Splinters", "Squares",
@@ -87,4 +88,19 @@ Pattern pattern_random(uint32_t seed) {
 	p.line = (const enum Line[]){L_SOLID, L_SOLID, L_DASHED, L_DOTTED}[pick(&rng, 4)];
 	p.seed = (uint32_t)between(&rng, 1, 9999);
 	return p;
+}
+
+void pattern_made_up_colors(uint32_t seed, Rgba out[4]) {
+	Rng rng = rng_make((double)seed * 40503 + 7);
+	double hue = rng_next(&rng) * 360;
+	/* Small steps keep to one family of colour; a large one reaches across the wheel. */
+	double step = rng_next(&rng) < 0.6 ? 20 + rng_next(&rng) * 35 : 70 + rng_next(&rng) * 60;
+	if (rng_next(&rng) >= 0.5) step = -step;
+	const double looks[4][4] = {/* saturation from, over; value from, over */
+		{0.7, 0.25, 0.16, 0.12}, {0.7, 0.25, 0.55, 0.25}, {0.6, 0.35, 0.9, 0.1}, {0.15, 0.3, 0.96, 0.04}};
+	for (int i = 0; i < 4; i++) {
+		double s = looks[i][0] + rng_next(&rng) * looks[i][1];
+		double v = looks[i][2] + rng_next(&rng) * looks[i][3];
+		out[i] = color_hsv(hue + step * i, s, v);
+	}
 }

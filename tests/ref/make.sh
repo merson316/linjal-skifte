@@ -6,7 +6,7 @@ root=$(cd ../.. && pwd)
 ref=$root/reference/linjal
 mkdir -p "$ref/skifte" "$root/tests/fixtures"
 # Linjal keeps its cell functions to itself; a copy lets them out.
-{ cat "$ref/src/doc/patterns.ts"; echo 'export { MESHES };'; } > "$ref/src/doc/patterns-open.ts"
+{ cat "$ref/src/doc/patterns.ts"; echo 'export { MESHES, rampOf };'; } > "$ref/src/doc/patterns-open.ts"
 for file in ${*:-*.mjs}; do
 	name=${file%.mjs}
 	cp "$file" "$ref/skifte/$file"

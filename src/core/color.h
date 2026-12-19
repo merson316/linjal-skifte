@@ -1,0 +1,12 @@
+#ifndef COLOR_H
+#define COLOR_H
+#include "pattern.h"
+
+/* Mixing and shading in OKLab, where both look even to the eye. */
+
+Rgba color_hsv(double h, double s, double v); /* hue in degrees, the rest 0 to 1 */
+Rgba color_mix(Rgba from, Rgba to, double t);
+Rgba color_shade(Rgba color, double amount); /* -1 darkest to 1 lightest, same hue */
+Rgba color_ramp(const Rgba *colors, int count, double share);
+
+#endif

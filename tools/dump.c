@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "core/color.h"
 #include "core/num.h"
 #include "core/pattern.h"
 
@@ -41,11 +42,47 @@ static void dump_options(void) {
 	for (uint32_t s = 999990000; s <= 999999999; s += 997) print_options(s);
 }
 
+static Rgba next_color(Rng *rng) {
+	Rgba c = {0, 0, 0, 255};
+	c.r = (uint8_t)(rng_next(rng) * 256);
+	c.g = (uint8_t)(rng_next(rng) * 256);
+	c.b = (uint8_t)(rng_next(rng) * 256);
+	return c;
+}
+
+static void dump_colors(void) {
+	const double mixes[] = {0, 0.16, 0.5, 1}, shades[] = {0.1, -0.1, 0.25, -0.25, 0.6, -0.6};
+	const double shares[] = {-1, 0, 0.2, 0.5, 0.9, 1, 2};
+	const Rgba set[] = {{0x1d, 0x1b, 0x4b, 255}, {0x7a, 0x3c, 0xff, 255}, {0xff, 0x3d, 0x81, 255},
+		{0xff, 0xc5, 0x3d, 255}};
+	Rng rng = rng_make(5);
+	for (int i = 0; i < 2000; i++) {
+		Rgba a = next_color(&rng), b = next_color(&rng);
+		printf("#%02x%02x%02x%02x", a.r, a.g, a.b, a.a);
+		print_color(b);
+		for (int k = 0; k < 4; k++) print_color(color_mix(a, b, mixes[k]));
+		for (int k = 0; k < 6; k++) print_color(color_shade(a, shades[k]));
+		printf("\n");
+	}
+	for (int n = 1; n <= 4; n += n == 1 ? 2 : 1) {
+		printf("ramp %d", n);
+		for (int k = 0; k < 7; k++) print_color(color_ramp(set, n, shares[k]));
+		printf("\n");
+	}
+	for (uint32_t s = 0; s < 1000; s++) {
+		Rgba made[4];
+		pattern_made_up_colors(s, made);
+		printf("made %u", s);
+		for (int k = 0; k < 4; k++) print_color(made[k]);
+		printf("\n");
+	}
+}
+
 int main(int argc, char **argv) {
 	const struct {
 		const char *name;
 		void (*dump)(void);
-	} all[] = {{"num", dump_num}, {"options", dump_options}};
+	} all[] = {{"num", dump_num}, {"options", dump_options}, {"colors", dump_colors}};
 	for (size_t i = 0; argc == 2 && i < sizeof all / sizeof *all; i++) {
 		if (strcmp(argv[1], all[i].name) == 0) {
 			all[i].dump();
