@@ -111,6 +111,16 @@ static int saver(void) {
 	EXPECT(install_saver_set(false) && !install_saver_get());
 	read_registry(SAVERS, L"SCRNSAVE.EXE", got);
 	EXPECT(wcscmp(got, old) == 0 && GetFileAttributesW(mine) == INVALID_FILE_ATTRIBUTES);
+	/* Windows' dialog may write the short form of the path. */
+	wchar_t brief[PATH_ROOM];
+	EXPECT(install_saver_set(true));
+	EXPECT(GetShortPathNameW(mine, brief, PATH_ROOM));
+	EXPECT(lstrcmpiW(brief, mine) != 0); /* or this shows nothing */
+	write_registry(SAVERS, L"SCRNSAVE.EXE", brief);
+	EXPECT(install_saver_get());
+	EXPECT(install_saver_set(false));
+	read_registry(SAVERS, L"SCRNSAVE.EXE", got);
+	EXPECT(wcscmp(got, old) == 0);
 	/* One chosen since then isn't Skifte's to change. */
 	EXPECT(install_saver_set(true));
 	write_registry(SAVERS, L"SCRNSAVE.EXE", L"C:\\Windows\\System32\\Mystify.scr");

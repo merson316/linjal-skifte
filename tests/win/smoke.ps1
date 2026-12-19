@@ -148,6 +148,15 @@ else {
     Check ((Run '--self-test', 'restore') -eq 0 -and (Wallpaper) -eq $older) 'puts back a picture that was set the older way'
     Remove-Item $data -Recurse -Force
 
+    Set-Wallpaper $before
+    $null = Run '--render', 'next'
+    Set-Wallpaper $older
+    $null = Run '--render', 'same'
+    Check ((Wallpaper) -eq $older) 'a change of monitors leaves a picture chosen since then alone'
+    Set-Wallpaper $older
+    Check ((Run '--self-test', 'restore') -eq 0 -and (Wallpaper) -eq $older) 'and so does Remove'
+    Remove-Item $data -Recurse -Force
+
     $lost = Join-Path $folder 'lost.png'
     Copy-Item $png $lost
     Set-Wallpaper $lost
