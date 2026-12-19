@@ -46,7 +46,8 @@ static bool is_windows_own(const wchar_t *path) {
 
 /* The pictures that the monitors show; "" for a plain colour. Programs can also set one for all
  * monitors with an older call, and then IDesktopWallpaper goes on giving the pictures from
- * before that. So a picture that only the older call knows of is the newer one. */
+ * before that. So a picture that only the older call knows of is taken for the newer one. That's
+ * wrong for some seconds after IDesktopWallpaper was used, so this is only for the backup. */
 static void pictures_of(IDesktopWallpaper *desktop, wchar_t **monitors, int count,
 	wchar_t pictures[][PATH_ROOM]) {
 	wchar_t one[PATH_ROOM] = L"";
@@ -144,11 +145,12 @@ bool desktop_backup(void) {
 	if (type == BG_SLIDESHOW) keep_slideshow(desktop);
 	wchar_t *monitors[MOST_MONITORS];
 	int count = monitors_of(desktop, monitors);
-	static wchar_t pictures[MOST_MONITORS][PATH_ROOM];
-	pictures_of(desktop, monitors, count, pictures);
+	wchar_t(*pictures)[PATH_ROOM] = calloc(MOST_MONITORS, sizeof *pictures);
+	if (pictures) pictures_of(desktop, monitors, count, pictures);
+	else kept = false;
 	for (int i = 0; i < count; i++) {
 		wchar_t name[32], copy[PATH_ROOM], file[64];
-		const wchar_t *path = pictures[i];
+		const wchar_t *path = pictures ? pictures[i] : L"";
 		if (*path) {
 			numbered(name, L"monitor", i);
 			store_set(BEFORE, name, monitors[i]);
@@ -166,6 +168,7 @@ bool desktop_backup(void) {
 		com_free(monitors[i]);
 	}
 	IDesktopWallpaper_Release(desktop);
+	free(pictures);
 	return kept && keep_number(L"monitors", (unsigned long)count) && keep_number(L"kept", 1);
 }
 
@@ -240,18 +243,19 @@ static bool had_picture(void) {
 }
 
 bool desktop_shows_ours(void) {
-	static wchar_t pictures[MOST_MONITORS][PATH_ROOM];
 	wchar_t *monitors[MOST_MONITORS], start[PATH_ROOM];
 	if (!store_path(L"wall-", start)) return false;
 	IDesktopWallpaper *desktop = open_desktop();
 	if (!desktop) return false;
 	int count = monitors_of(desktop, monitors);
 	bool ours = false;
-	pictures_of(desktop, monitors, count, pictures);
 	for (int i = 0; i < count; i++) {
 		RECT place;
-		if (IDesktopWallpaper_GetMonitorRECT(desktop, monitors[i], &place) == S_OK)
-			ours |= _wcsnicmp(pictures[i], start, wcslen(start)) == 0;
+		wchar_t *path = NULL;
+		if (IDesktopWallpaper_GetMonitorRECT(desktop, monitors[i], &place) == S_OK &&
+			SUCCEEDED(IDesktopWallpaper_GetWallpaper(desktop, monitors[i], &path)) && path)
+			ours |= _wcsnicmp(path, start, wcslen(start)) == 0;
+		com_free(path);
 		com_free(monitors[i]);
 	}
 	IDesktopWallpaper_Release(desktop);

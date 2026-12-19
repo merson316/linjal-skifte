@@ -89,11 +89,18 @@ function Wallpaper-Old {
     $null = [Native]::SystemParametersInfo(0x73, 1024, $text, 0)
     $text.ToString()
 }
+function Until([scriptblock]$true_, [int]$seconds) {
+    for ($i = 0; $i -lt $seconds * 10; $i++) { if (& $true_) { return $true }; Start-Sleep -Milliseconds 100 }
+    return $false
+}
+# After the newer way was used, Windows takes some seconds to tell the older one.
+function Settle { if (-not (Until { (Wallpaper-Old) -like '*TranscodedWallpaper' } 10)) { Write-Host "---  not settled: $(Wallpaper-Old)" } }
 function Set-Wallpaper([string]$path) {
     [Desktop]::Set($path)
     Start-Sleep 1
 }
 function Set-Wallpaper-Old([string]$path) {
+    Settle
     $null = [Native]::SystemParametersInfo(0x14, 0, $path, 3)
     Start-Sleep 1
 }
@@ -125,6 +132,7 @@ else {
 
     Set-Wallpaper-Old ''
     $null = Run '--render', 'next'
+    Settle
     Check ((Run '--self-test', 'restore') -eq 0 -and (Wallpaper-Old) -eq '') 'puts a plain colour back'
     Remove-Item $data -Recurse -Force
 
@@ -160,10 +168,6 @@ function Changed {
     if (-not (Test-Path $state)) { return 0 }
     $line = Get-Content $state | Where-Object { $_ -like 'changed=*' }
     if ($line) { [long]($line -replace 'changed=', '') } else { 0 }
-}
-function Until([scriptblock]$true_, [int]$seconds) {
-    for ($i = 0; $i -lt $seconds * 10; $i++) { if (& $true_) { return $true }; Start-Sleep -Milliseconds 100 }
-    return $false
 }
 Check ((Run '--self-test', 'settings-usual') -eq 0) 'saves usual settings'
 $tray = Start-Process $exe -PassThru
