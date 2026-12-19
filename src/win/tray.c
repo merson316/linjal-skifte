@@ -27,7 +27,7 @@ static struct {
 	bool locked;
 	HANDLE drawing;    /* the process that's drawing, if there's one */
 	ULONGLONG started; /* when it was started */
-	bool again;        /* the monitors changed while it was drawing */
+	bool redraw;       /* the monitors changed, so the same patterns are to be drawn to fit */
 } tray;
 
 HANDLE start_self(const wchar_t *words) {
@@ -52,10 +52,7 @@ static void show_icon(DWORD action) {
 }
 
 static void render(bool same) {
-	if (tray.drawing) {
-		tray.again |= same;
-		return;
-	}
+	if (tray.drawing) return;
 	tray.drawing = start_self(same ? L"--render same" : L"--render next");
 	tray.started = GetTickCount64();
 	/* Failed or not, the next try is an interval away. */
@@ -65,7 +62,18 @@ static void render(bool same) {
 /* Works out what's next, after anything that could change it. */
 static void plan(void) {
 	KillTimer(tray.window, TIMER_CHANGE);
-	Moment moment = {.last_change = store_last_change(), .now = store_now(),
+	if (tray.redraw && !tray.drawing && !tray.locked) {
+		/* A game may have changed the monitors itself: not while it's running. */
+		if (desktop_is_busy()) {
+			SetCoalescableTimer(tray.window, TIMER_CHANGE, 60000, NULL, 1000);
+			return;
+		}
+		tray.redraw = false;
+		render(true);
+	}
+	int64_t now = store_now(), last = store_last_change(), anchor = schedule_anchor(last, now);
+	if (anchor != last) store_set_last_change(anchor);
+	Moment moment = {.last_change = anchor, .now = now,
 		.minutes = tray.settings.wallpaper_minutes, .paused = tray.settings.paused,
 		.locked = tray.locked, .drawing = tray.drawing != NULL};
 	Plan next = schedule_plan(&moment);
@@ -85,9 +93,6 @@ static void plan(void) {
 static void finish_drawing(void) {
 	CloseHandle(tray.drawing);
 	tray.drawing = NULL;
-	bool again = tray.again;
-	tray.again = false;
-	if (again) render(true);
 	plan();
 }
 
@@ -139,7 +144,7 @@ static LRESULT CALLBACK on_message(HWND window, UINT message, WPARAM w, LPARAM l
 	case WM_TIMER:
 		if (w == TIMER_SETTLE) {
 			KillTimer(window, TIMER_SETTLE);
-			render(true);
+			tray.redraw = true;
 		}
 		plan();
 		return 0;

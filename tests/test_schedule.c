@@ -20,6 +20,11 @@ int main(void) {
 	/* The clock went back: at most one whole interval, however far back it went. */
 	p = plan((Moment){.last_change = last, .now = last - 400 * 86400, .minutes = 60});
 	CHECK(!p.draw && p.wait_seconds == 3600);
+	/* And then it goes on as usual, rather than waiting until the old time comes round. */
+	const int64_t back = last - 400 * 86400, anchor = schedule_anchor(last, back);
+	CHECK(anchor == back);
+	CHECK(plan((Moment){.last_change = anchor, .now = back + 3600, .minutes = 60}).draw);
+	CHECK(schedule_anchor(last, last + 5) == last);
 	/* Due but something is in the way. */
 	p = plan((Moment){.last_change = last, .now = last + 7200, .minutes = 60, .busy = true});
 	CHECK(!p.draw && p.wait_seconds == 60);

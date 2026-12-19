@@ -53,17 +53,25 @@ bool install_startup_set(bool on) {
 	return write_value(RUN, APP_NAME, line);
 }
 
+/* Whether two paths are one. Windows may write them in the short form, as in LONGNA~1. */
+static bool is_same_path(const wchar_t *a, const wchar_t *b) {
+	wchar_t x[PATH_ROOM], y[PATH_ROOM];
+	DWORD m = GetLongPathNameW(a, x, PATH_ROOM), n = GetLongPathNameW(b, y, PATH_ROOM);
+	bool both = m > 0 && m < PATH_ROOM && n > 0 && n < PATH_ROOM;
+	return lstrcmpiW(both ? x : a, both ? y : b) == 0;
+}
+
 bool install_saver_get(void) {
 	wchar_t chosen[PATH_ROOM], copy[PATH_ROOM];
 	return read_value(SCREENSAVERS, L"SCRNSAVE.EXE", chosen) && store_path(COPY, copy) &&
-		lstrcmpiW(chosen, copy) == 0;
+		is_same_path(chosen, copy);
 }
 
 /* Makes the copy that Windows runs, unless this is it. */
 static bool copy_program(const wchar_t *copy) {
 	wchar_t path[PATH_ROOM];
 	if (!this_file(path)) return false;
-	return lstrcmpiW(path, copy) == 0 || CopyFileW(path, copy, FALSE);
+	return is_same_path(path, copy) || CopyFileW(path, copy, FALSE);
 }
 
 /* Keeps which screensaver is chosen, how long it waits and whether it's on. */

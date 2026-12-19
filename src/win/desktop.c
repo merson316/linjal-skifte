@@ -80,6 +80,16 @@ static void end_turn(HANDLE turn) {
 	CloseHandle(turn);
 }
 
+/* Whether a monitor shows a picture drawn here, and not one that the user has chosen since. */
+static bool shows_ours(IDesktopWallpaper *desktop, const wchar_t *monitor) {
+	wchar_t start[PATH_ROOM], *path = NULL;
+	bool ours = store_path(L"wall-", start) &&
+		SUCCEEDED(IDesktopWallpaper_GetWallpaper(desktop, monitor, &path)) && path &&
+		_wcsnicmp(path, start, wcslen(start)) == 0;
+	com_free(path);
+	return ours;
+}
+
 /* --- Before Skifte --- */
 
 /* What fills the background, as Windows' settings keep it. */
@@ -213,7 +223,7 @@ static bool picture_for(const wchar_t *monitor, int kept, wchar_t path[PATH_ROOM
 	return false;
 }
 
-/* Puts the pictures back on the monitors there are now. */
+/* Puts the pictures back on the monitors that show ours. */
 static bool put_back_pictures(IDesktopWallpaper *desktop) {
 	int kept = (int)kept_number(L"monitors"), done = 0;
 	bool failed = false;
@@ -221,7 +231,8 @@ static bool put_back_pictures(IDesktopWallpaper *desktop) {
 	int count = monitors_of(desktop, monitors);
 	for (int i = 0; i < count; i++) {
 		RECT place;
-		if (IDesktopWallpaper_GetMonitorRECT(desktop, monitors[i], &place) == S_OK) {
+		if (IDesktopWallpaper_GetMonitorRECT(desktop, monitors[i], &place) == S_OK &&
+			shows_ours(desktop, monitors[i])) {
 			if (picture_for(monitors[i], kept, path) &&
 				SUCCEEDED(IDesktopWallpaper_SetWallpaper(desktop, monitors[i], path))) done++;
 			else failed = true;
@@ -243,19 +254,15 @@ static bool had_picture(void) {
 }
 
 bool desktop_shows_ours(void) {
-	wchar_t *monitors[MOST_MONITORS], start[PATH_ROOM];
-	if (!store_path(L"wall-", start)) return false;
 	IDesktopWallpaper *desktop = open_desktop();
 	if (!desktop) return false;
+	wchar_t *monitors[MOST_MONITORS];
 	int count = monitors_of(desktop, monitors);
 	bool ours = false;
 	for (int i = 0; i < count; i++) {
 		RECT place;
-		wchar_t *path = NULL;
-		if (IDesktopWallpaper_GetMonitorRECT(desktop, monitors[i], &place) == S_OK &&
-			SUCCEEDED(IDesktopWallpaper_GetWallpaper(desktop, monitors[i], &path)) && path)
-			ours |= _wcsnicmp(path, start, wcslen(start)) == 0;
-		com_free(path);
+		ours |= IDesktopWallpaper_GetMonitorRECT(desktop, monitors[i], &place) == S_OK &&
+			shows_ours(desktop, monitors[i]);
 		com_free(monitors[i]);
 	}
 	IDesktopWallpaper_Release(desktop);
@@ -280,7 +287,7 @@ static enum Restore put_back(void) {
 	}
 	IDesktopWallpaper_SetPosition(desktop, (DESKTOP_WALLPAPER_POSITION)kept_number(L"position"));
 	IDesktopWallpaper_Release(desktop);
-	if (!done) return desktop_shows_ours() ? RESTORE_FAILED : RESTORED;
+	if (!done) return RESTORE_FAILED;
 	return type == BG_SPOTLIGHT ? RESTORED_NOT_SPOTLIGHT : RESTORED;
 }
 
@@ -288,7 +295,7 @@ enum Restore desktop_restore(void) {
 	if (!kept_number(L"kept")) return RESTORED; /* nothing was ever changed */
 	HANDLE turn = take_turn();
 	if (!turn) return RESTORE_FAILED;
-	enum Restore restored = put_back();
+	enum Restore restored = desktop_shows_ours() ? put_back() : RESTORED;
 	end_turn(turn);
 	return restored;
 }
@@ -302,7 +309,9 @@ static bool draw_monitor(IDesktopWallpaper *desktop, const Settings *settings,
 	int w = place.right - place.left, h = place.bottom - place.top;
 	if (w < 1 || h < 1 || w > RASTER_MOST || h > RASTER_MOST) return false;
 	uint32_t seed;
-	if (!same || !store_seed(monitor, &seed)) seed = store_new_seed();
+	bool drawn = store_seed(monitor, &seed);
+	if (same && drawn && !shows_ours(desktop, monitor)) return false;
+	if (!same || !drawn) seed = store_new_seed();
 	Pattern pattern = settings_pick(settings, seed, &seed);
 	/* A new name each time: Windows may take a file it has shown before for the same picture. */
 	wchar_t name[64], path[PATH_ROOM];

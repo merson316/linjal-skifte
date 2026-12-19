@@ -1,5 +1,9 @@
 #include "schedule.h"
 
+int64_t schedule_anchor(int64_t last_change, int64_t now) {
+	return last_change < now ? last_change : now;
+}
+
 Plan schedule_plan(const Moment *m) {
 	const Plan until_told = {false, -1};
 	if (m->paused || m->drawing) return until_told;

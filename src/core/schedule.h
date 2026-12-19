@@ -16,6 +16,9 @@ typedef struct {
 	int wait_seconds; /* until it's worth asking again; -1 until something happens */
 } Plan;
 
+/* When to count from: the last change, or now if the clock has gone back to before it. */
+int64_t schedule_anchor(int64_t last_change, int64_t now);
+
 Plan schedule_plan(const Moment *moment);
 
 #endif
