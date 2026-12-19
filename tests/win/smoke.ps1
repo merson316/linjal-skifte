@@ -34,6 +34,14 @@ Check ((Run '--render-file', '7', '64', '64', "`"$folder\none\x.png`"") -eq 1) '
 Check ((Run '--nonsense') -eq 2) 'refuses unknown words'
 Check ((Run '--render-file', '7') -eq 2) 'refuses missing words'
 
+Write-Host '--- time to draw and save 3840 x 2160'
+$kinds = 'Triangles', 'Shards', 'Splinters', 'Squares', 'Hexagons', 'Stripes', 'Rays', 'Waves', 'Peaks', 'Steps', 'Bubbles', 'Rings', 'Dots', 'Blobs', 'Color wash'
+$seeds = 4, 7, 6, 30, 10, 36, 15, 1, 25, 18, 2, 59, 3, 31, 23 # the first of each kind
+for ($i = 0; $i -lt $kinds.Count; $i++) {
+    $took = (Measure-Command { $script:code = Run '--render-file', "$($seeds[$i])", '3840', '2160', "`"$png`"" }).TotalSeconds
+    Check ($script:code -eq 0 -and $took -lt 1) ('{0,-10} {1:N2} s' -f $kinds[$i], $took)
+}
+
 Write-Host '--- settings'
 $data = Join-Path $env:LOCALAPPDATA 'Skifte'
 $null = New-Item -ItemType Directory $data -Force
@@ -88,6 +96,26 @@ else {
     Check ((Drawn).Count -eq $first.Count) 'only the current pictures are kept'
     Check ((Run '--self-test', 'restore') -eq 0) 'puts the old wallpaper back'
     Check ((Wallpaper) -eq $before) 'the old wallpaper is the one from before'
+    Remove-Item $data -Recurse -Force
+
+    $null = [Native]::SystemParametersInfo(0x14, 0, '', 3)
+    $null = Run '--render', 'next'
+    Check ((Run '--self-test', 'restore') -eq 0 -and (Wallpaper) -eq '') 'puts a plain colour back'
+    Remove-Item $data -Recurse -Force
+
+    $null = [Native]::SystemParametersInfo(0x14, 0, $before, 3)
+    $null = Run '--render', 'next'
+    Check ((Run '--self-test', 'other-monitor') -eq 0 -and (Run '--self-test', 'restore') -eq 0 -and (Wallpaper) -eq $before) 'a monitor that was not there before gets the old wallpaper too'
+    Remove-Item $data -Recurse -Force
+
+    $lost = Join-Path $folder 'lost.png'
+    Copy-Item $png $lost
+    $null = [Native]::SystemParametersInfo(0x14, 0, $lost, 3)
+    $null = Run '--render', 'next'
+    Remove-Item $lost, (Join-Path $data 'before-*')
+    Check ((Run '--self-test', 'restore') -gt 2) 'says so if the old picture is lost'
+    $null = [Native]::SystemParametersInfo(0x14, 0, $before, 3)
+    Check ((Run '--self-test', 'restore') -eq 0 -and (Wallpaper) -eq $before) 'but leaves one chosen since then alone'
     Remove-Item $data -Recurse -Force
 }
 
@@ -166,6 +194,7 @@ Check ((Run '/p', '0') -eq 1) 'refuses a window that is none'
 
 Write-Host '--- settings window'
 Remove-Item $data -Recurse -Force
+$null = [Native]::SystemParametersInfo(0x14, 0, $before, 3)
 function Dialog { [Native]::FindWindow('SkifteSettings', [NullString]::Value) }
 $pictures = Join-Path (Get-Location) 'pictures'
 $null = New-Item -ItemType Directory $pictures -Force

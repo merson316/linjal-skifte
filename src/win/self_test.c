@@ -128,6 +128,12 @@ static int remove_all(void) {
 	return 0;
 }
 
+/* Makes it look as if another monitor was plugged in before the first change. */
+static int other_monitor(void) {
+	EXPECT(store_set(L"before", L"monitor0", L"another"));
+	return 0;
+}
+
 static int restore(void) {
 	EXPECT(com_start());
 	EXPECT(desktop_restore() == RESTORED);
@@ -139,6 +145,7 @@ int self_test(const wchar_t *part) {
 	if (lstrcmpiW(part, L"settings-usual") == 0) return usual();
 	if (lstrcmpiW(part, L"desktop") == 0) return desktop();
 	if (lstrcmpiW(part, L"shown") == 0) return shown();
+	if (lstrcmpiW(part, L"other-monitor") == 0) return other_monitor();
 	if (lstrcmpiW(part, L"restore") == 0) return restore();
 	if (lstrcmpiW(part, L"startup") == 0) return startup();
 	if (lstrcmpiW(part, L"saver") == 0) return saver();
