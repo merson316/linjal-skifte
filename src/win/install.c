@@ -37,6 +37,16 @@ bool install_is_screensaver_file(void) {
 	return length > 4 && lstrcmpiW(&path[length - 4], L".scr") == 0;
 }
 
+bool install_is_temporary(void) {
+	wchar_t path[PATH_ROOM], folder[PATH_ROOM], x[PATH_ROOM], y[PATH_ROOM];
+	DWORD length = GetTempPathW(PATH_ROOM, folder);
+	if (!this_file(path) || length == 0 || length >= PATH_ROOM) return false;
+	/* Either may be in the short form, as in LONGNA~1. */
+	DWORD m = GetLongPathNameW(path, x, PATH_ROOM), n = GetLongPathNameW(folder, y, PATH_ROOM);
+	if (m == 0 || m >= PATH_ROOM || n == 0 || n >= PATH_ROOM) return false;
+	return _wcsnicmp(x, y, wcslen(y)) == 0;
+}
+
 bool install_startup_get(void) {
 	wchar_t value[PATH_ROOM];
 	return read_value(RUN, APP_NAME, value);
@@ -48,7 +58,7 @@ bool install_startup_set(bool on) {
 		return status == ERROR_SUCCESS || status == ERROR_FILE_NOT_FOUND;
 	}
 	wchar_t path[PATH_ROOM], line[PATH_ROOM + 2];
-	if (install_is_screensaver_file() || !this_file(path)) return false;
+	if (install_is_screensaver_file() || install_is_temporary() || !this_file(path)) return false;
 	_snwprintf(line, ARRAYSIZE(line), L"\"%ls\"", path);
 	return write_value(RUN, APP_NAME, line);
 }

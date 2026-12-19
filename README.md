@@ -13,7 +13,7 @@ allows sharing.**
 
 ## Using it
 
-Put `Skifte.exe` anywhere and start it. Right-click its icon for the settings; double-click for
+Put `Skifte.exe` in a folder where it can stay (not inside the zip) and start it. Right-click its icon for the settings; double-click for
 another wallpaper. Remove, in the settings, puts everything back; then delete the file.
 
 ## Building (Debian)

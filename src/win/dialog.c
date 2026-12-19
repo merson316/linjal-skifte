@@ -83,6 +83,13 @@ static bool save(HWND dialog) {
 	s.sets = ticks_in(dialog, IDC_SETS, SET_COUNT);
 	s.made_up = is_ticked(dialog, IDC_MADE_UP);
 	bool startup = is_ticked(dialog, IDC_STARTUP), saver = is_ticked(dialog, IDC_SAVER);
+	if (startup && !install_startup_get() && install_is_temporary()) {
+		say(dialog, L"Skifte is running from a temporary folder, perhaps from inside a zip, so it can't "
+			L"start when you sign in.\n\nQuit Skifte, move Skifte.exe to a folder where it can stay, "
+			L"and start it from there.", MB_ICONINFORMATION);
+		CheckDlgButton(dialog, IDC_STARTUP, BST_UNCHECKED);
+		return false;
+	}
 	if (startup != install_startup_get() && !install_startup_set(startup)) {
 		say(dialog, L"Windows didn't let Skifte change what starts when you sign in.", MB_ICONWARNING);
 		return false;

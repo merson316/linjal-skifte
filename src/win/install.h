@@ -8,7 +8,11 @@
 
 bool install_is_screensaver_file(void); /* whether this is the copy that Windows runs */
 
-/* Whether it starts when the user signs in. */
+/* Whether this file is in the temporary folder, as when it's run from inside a zip. Windows clears
+ * that folder, so it can't be started from there later. */
+bool install_is_temporary(void);
+
+/* Whether it starts when the user signs in. Can't be turned on from a temporary file. */
 bool install_startup_get(void);
 bool install_startup_set(bool on);
 
