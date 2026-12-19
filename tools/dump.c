@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "core/color.h"
+#include "core/mesh.h"
 #include "core/num.h"
 #include "core/pattern.h"
 
@@ -78,11 +79,47 @@ static void dump_colors(void) {
 	}
 }
 
+static void print_cells(enum Kind kind, double w, double h, uint32_t seed) {
+	Arena *arena = arena_new();
+	Pattern p = pattern_random(seed);
+	p.kind = kind;
+	Polys cells = mesh_cells(arena, &p, w, h);
+	double x = 0, y = 0, area = 0;
+	for (int i = 0; i < cells.n; i++) {
+		for (int k = 0; k < cells.v[i].n; k++) {
+			x += cells.v[i].p[k].x;
+			y += cells.v[i].p[k].y;
+		}
+		area += poly_area(cells.v[i]);
+	}
+	printf("%s %g %g %u %d %.17g %.17g %.17g\n", KINDS[kind], w, h, seed, cells.n, x, y, area);
+	for (int i = 0; i < cells.n; i++) {
+		if (i >= 20 && i < cells.n - 20) continue;
+		printf("%d %d", i, cells.v[i].n);
+		for (int k = 0; k < cells.v[i].n; k++)
+			printf(" %.17g %.17g", cells.v[i].p[k].x, cells.v[i].p[k].y);
+		printf("\n");
+	}
+	arena_free(arena);
+}
+
+static void dump_cells_of(const enum Kind *kinds, int count) {
+	for (int i = 0; i < count; i++)
+		for (int tall = 0; tall < 2; tall++)
+			for (uint32_t seed = 1; seed <= 12; seed++)
+				print_cells(kinds[i], tall ? 1080 : 1920, tall ? 1920 : 1080, seed);
+}
+
+static void dump_cells(void) {
+	const enum Kind kinds[] = {K_TRIANGLES, K_SHARDS, K_SQUARES, K_HEXAGONS, K_STRIPES, K_RAYS};
+	dump_cells_of(kinds, 6);
+}
+
 int main(int argc, char **argv) {
 	const struct {
 		const char *name;
 		void (*dump)(void);
-	} all[] = {{"num", dump_num}, {"options", dump_options}, {"colors", dump_colors}};
+	} all[] = {{"num", dump_num}, {"options", dump_options}, {"colors", dump_colors}, {"cells", dump_cells}};
 	for (size_t i = 0; argc == 2 && i < sizeof all / sizeof *all; i++) {
 		if (strcmp(argv[1], all[i].name) == 0) {
 			all[i].dump();

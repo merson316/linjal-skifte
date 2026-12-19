@@ -1,0 +1,95 @@
+#include "geom.h"
+
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define CHUNK (256 * 1024)
+
+typedef struct Chunk {
+	struct Chunk *next;
+	size_t used, size;
+	_Alignas(16) char data[];
+} Chunk;
+
+struct Arena {
+	Chunk *first;
+};
+
+static void *must(void *memory) {
+	if (!memory) exit(3);
+	return memory;
+}
+
+Arena *arena_new(void) { return must(calloc(1, sizeof(Arena))); }
+
+void *arena_alloc(Arena *arena, size_t size) {
+	size = (size + 15) & ~(size_t)15;
+	Chunk *chunk = arena->first;
+	if (!chunk || chunk->size - chunk->used < size) {
+		size_t room = size > CHUNK ? size : CHUNK;
+		chunk = must(calloc(1, sizeof(Chunk) + room));
+		chunk->size = room;
+		chunk->next = arena->first;
+		arena->first = chunk;
+	}
+	void *memory = chunk->data + chunk->used;
+	chunk->used += size;
+	return memory;
+}
+
+void arena_free(Arena *arena) {
+	while (arena->first) {
+		Chunk *next = arena->first->next;
+		free(arena->first);
+		arena->first = next;
+	}
+	free(arena);
+}
+
+void polys_add(Arena *arena, Polys *polys, const Vec *points, int count) {
+	if (polys->n == polys->cap) {
+		int cap = polys->cap ? polys->cap * 2 : 64;
+		Poly *grown = arena_alloc(arena, (size_t)cap * sizeof *grown);
+		if (polys->n) memcpy(grown, polys->v, (size_t)polys->n * sizeof *grown);
+		polys->v = grown;
+		polys->cap = cap;
+	}
+	Poly poly = {arena_alloc(arena, (size_t)count * sizeof(Vec)), count};
+	if (count) memcpy(poly.p, points, (size_t)count * sizeof(Vec));
+	polys->v[polys->n++] = poly;
+}
+
+static double side_of(Vec at, Vec on, Vec normal) {
+	return (at.x - on.x) * normal.x + (at.y - on.y) * normal.y;
+}
+
+Poly poly_clip(Arena *arena, Poly poly, Vec on, Vec normal) {
+	Poly kept = {arena_alloc(arena, (size_t)poly.n * 2 * sizeof(Vec)), 0};
+	for (int i = 0; i < poly.n; i++) {
+		Vec a = poly.p[i], b = poly.p[(i + 1) % poly.n];
+		double side_a = side_of(a, on, normal), side_b = side_of(b, on, normal);
+		if (side_a <= 0) kept.p[kept.n++] = a;
+		if ((side_a < 0) != (side_b < 0) && side_a != 0 && side_b != 0) {
+			double t = side_a / (side_a - side_b);
+			kept.p[kept.n++] = (Vec){a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t};
+		}
+	}
+	return kept;
+}
+
+Poly poly_in_box(Arena *arena, Poly poly, double w, double h) {
+	poly = poly_clip(arena, poly, (Vec){0, 0}, (Vec){-1, 0});
+	poly = poly_clip(arena, poly, (Vec){w, 0}, (Vec){1, 0});
+	poly = poly_clip(arena, poly, (Vec){0, 0}, (Vec){0, -1});
+	return poly_clip(arena, poly, (Vec){0, h}, (Vec){0, 1});
+}
+
+double poly_area(Poly poly) {
+	double twice = 0;
+	for (int i = 0; i < poly.n; i++) {
+		Vec a = poly.p[i], b = poly.p[(i + 1) % poly.n];
+		twice += a.x * b.y - b.x * a.y;
+	}
+	return fabs(twice) / 2;
+}
