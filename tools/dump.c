@@ -1,4 +1,5 @@
 /* Prints what the pattern engine makes, in the form of the files in tests/fixtures. */
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -6,6 +7,7 @@
 #include "core/mesh.h"
 #include "core/num.h"
 #include "core/pattern.h"
+#include "core/scene.h"
 #include "core/v8sort.h"
 
 static const char *const KINDS[] = {"triangles", "shards", "splinters", "squares", "hexagons",
@@ -117,6 +119,62 @@ static void dump_cells(void) {
 	dump_cells_of(kinds, 7);
 }
 
+static void print_mesh_scene(enum Kind kind, enum Coloring coloring, enum Shape shape, uint32_t seed) {
+	Arena *arena = arena_new();
+	Pattern p = pattern_random(seed);
+	p.kind = kind;
+	p.coloring = coloring;
+	p.shape = shape;
+	p.has_lines = true;
+	Scene scene = scene_make(arena, &p, 1920, 1080);
+	int cells = 0;
+	while (cells < scene.count && scene.items[cells].type == I_MESH_CELL) cells++;
+	if (cells == scene.count) {
+		printf("no lines\n");
+		arena_free(arena);
+		return;
+	}
+	const Item *line = &scene.items[cells];
+	printf("%s %s %s %u %d %d %g", KINDS[kind], COLORINGS[coloring], SHAPES[shape], seed, cells,
+		line->chain_count, line->width);
+	print_color(line->color);
+	printf(" %s %g %g\n", line->round_cap ? "round" : "butt", line->dash, line->gap);
+	int step = (cells + 49) / 50, skip = (line->chain_count + 19) / 20;
+	for (int i = 0; i < cells; i += step) {
+		Poly cell = scene.items[i].shape.v[0];
+		Vec at = {0, 0};
+		for (int k = 0; k < cell.n; k++) {
+			at.x += cell.p[k].x / cell.n;
+			at.y += cell.p[k].y / cell.n;
+		}
+		printf("%d %d %.17g %.17g %.17g", i, cell.n, at.x, at.y, poly_area(cell));
+		print_color(scene.items[i].color);
+		printf("\n");
+	}
+	for (int i = 0; i < line->chain_count; i += skip) {
+		Chain c = line->chains[i];
+		double length = 0;
+		for (int k = 1; k < c.n + c.closed; k++)
+			length += hypot(c.p[k % c.n].x - c.p[k - 1].x, c.p[k % c.n].y - c.p[k - 1].y);
+		Vec end = c.p[c.closed ? 0 : c.n - 1];
+		printf("line %d %d %d %.17g %.17g %.17g %.17g %.17g\n", i, c.n - 1 + c.closed, c.closed,
+			length, c.p[0].x, c.p[0].y, end.x, end.y);
+	}
+	arena_free(arena);
+}
+
+static void dump_mesh_scene(void) {
+	const struct {
+		enum Coloring coloring;
+		enum Shape shape;
+	} looks[] = {{C_GRADIENT, G_LINEAR}, {C_GRADIENT, G_RADIAL}, {C_GRADIENT, G_CONIC},
+		{C_GRADIENT, G_SPIRAL}, {C_PALETTE, G_LINEAR}, {C_FACETS, G_LINEAR}};
+	for (int kind = K_TRIANGLES; kind <= K_RAYS; kind++)
+		for (int i = 0; i < 6; i++)
+			for (uint32_t seed = 3; seed <= 5; seed++)
+				print_mesh_scene((enum Kind)kind, looks[i].coloring, looks[i].shape, seed);
+}
+
 static double at_random(void *rng, int a, int b) {
 	(void)a, (void)b;
 	return rng_next(rng) - 0.5;
@@ -163,7 +221,8 @@ int main(int argc, char **argv) {
 	const struct {
 		const char *name;
 		void (*dump)(void);
-	} all[] = {{"num", dump_num}, {"options", dump_options}, {"colors", dump_colors}, {"cells", dump_cells}, {"sort", dump_sort}};
+	} all[] = {{"num", dump_num}, {"options", dump_options}, {"colors", dump_colors}, {"cells", dump_cells}, {"sort", dump_sort},
+		{"mesh-scene", dump_mesh_scene}};
 	for (size_t i = 0; argc == 2 && i < sizeof all / sizeof *all; i++) {
 		if (strcmp(argv[1], all[i].name) == 0) {
 			all[i].dump();
