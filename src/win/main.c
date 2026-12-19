@@ -4,6 +4,7 @@
  *   --render next | same             draws and sets the wallpapers, then ends
  *   --render-file seed w h file      draws one PNG
  *   --settings, /c, /c:window        settings
+ *   --self-test part                 checks itself (tests/win/smoke.ps1)
  *   /s                               the screensaver
  *   /p window, /p:window             the screensaver inside Windows' own dialog
  */
@@ -16,6 +17,7 @@
 #include "com.h"
 #include "core/raster.h"
 #include "png.h"
+#include "self_test.h"
 
 static int render_file(wchar_t **words) {
 	int w = _wtoi(words[1]), h = _wtoi(words[2]);
@@ -33,6 +35,7 @@ static bool is(const wchar_t *word, const wchar_t *name) { return lstrcmpiW(word
 static int run(int count, wchar_t **words) {
 	if (count == 0) return EXIT_FAILED;
 	if (is(words[0], L"--render-file") && count == 5) return render_file(&words[1]);
+	if (is(words[0], L"--self-test") && count == 2) return self_test(words[1]);
 	return EXIT_USAGE;
 }
 

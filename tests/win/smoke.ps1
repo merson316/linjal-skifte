@@ -34,5 +34,12 @@ Check ((Run '--render-file', '7', '64', '64', "`"$folder\none\x.png`"") -eq 1) '
 Check ((Run '--nonsense') -eq 2) 'refuses unknown words'
 Check ((Run '--render-file', '7') -eq 2) 'refuses missing words'
 
+Write-Host '--- settings'
+$data = Join-Path $env:LOCALAPPDATA 'Skifte'
+$null = New-Item -ItemType Directory $data -Force
+Set-Content (Join-Path $data 'settings.ini') "[settings]`r`nminutes=lots`r`nseconds=-4`r`nkinds=0`r`n%%%`r`n[[["
+Check ((Run '--self-test', 'settings') -eq 0) 'mends a damaged settings file, and keeps what is saved'
+Remove-Item $data -Recurse -Force
+
 Write-Host "--- $script:failed failed"
 exit [int]($script:failed -gt 0)
