@@ -6,6 +6,19 @@
 #define APP_NAME L"Skifte"
 #define IDI_APP 1
 
+/* The settings window. */
+#define DIALOG_CLASS L"SkifteSettings"
+#define IDD_SETTINGS 100
+#define IDC_MINUTES 101
+#define IDC_SECONDS 102
+#define IDC_MADE_UP 103
+#define IDC_STARTUP 104
+#define IDC_SAVER 105
+#define IDC_WAIT_TIME 106
+#define IDC_REMOVE 107
+#define IDC_KINDS 200 /* and on, one for each */
+#define IDC_SETS 300
+
 /* What the program runs as, by how it was started (see main.c). Each gives its exit code. */
 enum { EXIT_DONE, EXIT_FAILED, EXIT_USAGE };
 

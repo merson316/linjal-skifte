@@ -11,6 +11,9 @@ bool desktop_backup(void);
 enum Restore { RESTORED, RESTORED_NOT_SPOTLIGHT, RESTORE_FAILED };
 enum Restore desktop_restore(void);
 
+/* Deletes the pictures kept and drawn, but for any that the desktop now shows. */
+void desktop_forget(void);
+
 /* Draws and sets a wallpaper for each monitor: new patterns, or the ones it has over again (for
  * when its size has changed). True if any was set; the others keep what they had. */
 bool desktop_render(bool same);

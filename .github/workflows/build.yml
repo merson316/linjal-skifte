@@ -27,3 +27,8 @@ jobs:
           path: build
       - run: tests\win\smoke.ps1 build\Skifte.exe
         shell: pwsh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pictures
+          path: pictures

@@ -1,11 +1,13 @@
 #include "self_test.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "app.h"
 #include "com.h"
 #include "desktop.h"
+#include "install.h"
 #include "store.h"
 
 #define EXPECT(x) \
@@ -65,6 +67,67 @@ static int shown(void) {
 	return 0;
 }
 
+static void read_registry(const wchar_t *key, const wchar_t *name, wchar_t value[PATH_ROOM]) {
+	DWORD size = PATH_ROOM * sizeof(wchar_t);
+	value[0] = 0;
+	RegGetValueW(HKEY_CURRENT_USER, key, name, RRF_RT_REG_SZ, NULL, value, &size);
+}
+
+static void write_registry(const wchar_t *key, const wchar_t *name, const wchar_t *value) {
+	RegSetKeyValueW(HKEY_CURRENT_USER, key, name, REG_SZ, value,
+		(DWORD)((wcslen(value) + 1) * sizeof(wchar_t)));
+}
+
+static const wchar_t RUN[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+static const wchar_t SAVERS[] = L"Control Panel\\Desktop";
+
+static int startup(void) {
+	wchar_t mine[PATH_ROOM], wanted[PATH_ROOM + 2], got[PATH_ROOM];
+	GetModuleFileNameW(NULL, mine, PATH_ROOM);
+	_snwprintf(wanted, ARRAYSIZE(wanted), L"\"%ls\"", mine);
+	EXPECT(install_startup_set(true) && install_startup_get());
+	read_registry(RUN, APP_NAME, got);
+	EXPECT(wcscmp(got, wanted) == 0);
+	write_registry(RUN, APP_NAME, L"\"C:\\Old\\Skifte.exe\"");
+	install_refresh();
+	read_registry(RUN, APP_NAME, got);
+	EXPECT(wcscmp(got, wanted) == 0);
+	EXPECT(install_startup_set(false) && !install_startup_get());
+	EXPECT(install_startup_set(false)); /* twice is fine */
+	install_refresh();
+	EXPECT(!install_startup_get());
+	return 0;
+}
+
+static int saver(void) {
+	const wchar_t *old = L"C:\\Windows\\System32\\Ribbons.scr";
+	wchar_t mine[PATH_ROOM], got[PATH_ROOM];
+	write_registry(SAVERS, L"SCRNSAVE.EXE", old);
+	EXPECT(com_start() && store_path(L"Skifte.scr", mine));
+	EXPECT(!install_saver_get());
+	EXPECT(install_saver_set(true) && install_saver_get());
+	read_registry(SAVERS, L"SCRNSAVE.EXE", got);
+	EXPECT(wcscmp(got, mine) == 0 && GetFileAttributesW(mine) != INVALID_FILE_ATTRIBUTES);
+	EXPECT(install_saver_set(false) && !install_saver_get());
+	read_registry(SAVERS, L"SCRNSAVE.EXE", got);
+	EXPECT(wcscmp(got, old) == 0 && GetFileAttributesW(mine) == INVALID_FILE_ATTRIBUTES);
+	/* One chosen since then isn't Skifte's to change. */
+	EXPECT(install_saver_set(true));
+	write_registry(SAVERS, L"SCRNSAVE.EXE", L"C:\\Windows\\System32\\Mystify.scr");
+	EXPECT(install_saver_set(false));
+	read_registry(SAVERS, L"SCRNSAVE.EXE", got);
+	EXPECT(wcscmp(got, L"C:\\Windows\\System32\\Mystify.scr") == 0);
+	return 0;
+}
+
+static int remove_all(void) {
+	EXPECT(com_start());
+	EXPECT(install_startup_set(true) && install_saver_set(true));
+	EXPECT(install_remove() == RESTORED);
+	EXPECT(!install_startup_get() && !install_saver_get());
+	return 0;
+}
+
 static int restore(void) {
 	EXPECT(com_start());
 	EXPECT(desktop_restore() == RESTORED);
@@ -77,5 +140,8 @@ int self_test(const wchar_t *part) {
 	if (lstrcmpiW(part, L"desktop") == 0) return desktop();
 	if (lstrcmpiW(part, L"shown") == 0) return shown();
 	if (lstrcmpiW(part, L"restore") == 0) return restore();
+	if (lstrcmpiW(part, L"startup") == 0) return startup();
+	if (lstrcmpiW(part, L"saver") == 0) return saver();
+	if (lstrcmpiW(part, L"remove") == 0) return remove_all();
 	return EXIT_USAGE;
 }

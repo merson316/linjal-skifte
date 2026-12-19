@@ -9,6 +9,7 @@
 
 #include "core/schedule.h"
 #include "desktop.h"
+#include "install.h"
 #include "store.h"
 
 #define TRAY_ICON (WM_APP + 4)
@@ -112,6 +113,12 @@ static void show_menu(void) {
 	DestroyMenu(menu);
 }
 
+static void quit(void) {
+	/* Let a picture be finished first, or it could be set after Remove has put the old one back. */
+	if (tray.drawing) WaitForSingleObject(tray.drawing, 10000);
+	DestroyWindow(tray.window);
+}
+
 static void choose(int item) {
 	switch (item) {
 	case MENU_NEXT: render(false); break;
@@ -122,7 +129,7 @@ static void choose(int item) {
 		show_icon(NIM_MODIFY);
 		break;
 	case MENU_SETTINGS: open_settings(); break;
-	case MENU_QUIT: DestroyWindow(tray.window); return;
+	case MENU_QUIT: quit(); return;
 	}
 	plan();
 }
@@ -147,7 +154,7 @@ static LRESULT CALLBACK on_message(HWND window, UINT message, WPARAM w, LPARAM l
 		plan();
 		return 0;
 	case TRAY_NEXT: choose(MENU_NEXT); return 0;
-	case TRAY_QUIT: DestroyWindow(window); return 0;
+	case TRAY_QUIT: quit(); return 0;
 	case WM_WTSSESSION_CHANGE:
 		if (w == WTS_SESSION_LOCK) tray.locked = true;
 		if (w == WTS_SESSION_UNLOCK) tray.locked = false;
@@ -202,6 +209,7 @@ int tray_run(HINSTANCE instance) {
 		return EXIT_DONE;
 	}
 	if (!has_settings()) return EXIT_DONE;
+	install_refresh();
 	tray.settings = store_load();
 	tray.icon = LoadImageW(instance, MAKEINTRESOURCEW(IDI_APP), IMAGE_ICON,
 		GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), 0);

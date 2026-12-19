@@ -49,6 +49,9 @@ public static class Native {
     public static extern bool SystemParametersInfo(uint action, uint number, StringBuilder text, uint flags);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     public static extern bool SystemParametersInfo(uint action, uint number, string text, uint flags);
+    public struct Place { public int Left, Top, Right, Bottom; }
+    [DllImport("user32.dll")]
+    public static extern bool GetWindowRect(IntPtr window, out Place place);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     public static extern IntPtr FindWindow(string kind, string name);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
@@ -148,7 +151,7 @@ if (-not $saver.HasExited) {
     $null = [Native]::PostMessage((Saver), 0x100, 0x20, 0)
     Check ($saver.WaitForExit(1000) -and $saver.ExitCode -eq 0) 'ends at a key'
 }
-Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 $form = New-Object Windows.Forms.Form -Property @{ Width = 300; Height = 240; TopMost = $true }
 $form.Show()
 $preview = Start-Process $exe -ArgumentList '/p', $form.Handle -PassThru
@@ -160,6 +163,56 @@ $form.Dispose()
 Check ($preview.WaitForExit(5000)) 'ends with the dialog'
 if (-not $preview.HasExited) { $preview.Kill() }
 Check ((Run '/p', '0') -eq 1) 'refuses a window that is none'
+
+Write-Host '--- settings window'
+Remove-Item $data -Recurse -Force
+function Dialog { [Native]::FindWindow('SkifteSettings', [NullString]::Value) }
+$pictures = Join-Path (Get-Location) 'pictures'
+$null = New-Item -ItemType Directory $pictures -Force
+function Photo([IntPtr]$window, [string]$file) {
+    $place = New-Object Native+Place
+    $null = [Native]::GetWindowRect($window, [ref]$place)
+    $bitmap = New-Object Drawing.Bitmap ([math]::Max($place.Right - $place.Left, 1)), ([math]::Max($place.Bottom - $place.Top, 1))
+    $graphics = [Drawing.Graphics]::FromImage($bitmap)
+    $graphics.CopyFromScreen($place.Left, $place.Top, 0, 0, $bitmap.Size)
+    $bitmap.Save((Join-Path $pictures $file))
+    $graphics.Dispose(); $bitmap.Dispose()
+}
+$tray = Start-Process $exe -PassThru
+$null = $tray.Handle
+Check (Until { (Dialog) -ne 0 } 10) 'the first start asks for settings'
+Start-Sleep 1
+Photo (Dialog) 'settings.png'
+Check (-not (Test-Path (Join-Path $data 'wall-*.png'))) 'nothing is changed before they are given'
+$null = [Native]::PostMessage((Dialog), 0x111, 2, 0)
+Check ($tray.WaitForExit(10000)) 'Cancel at the first start ends it'
+Check (-not (Test-Path (Join-Path $data 'settings.ini'))) 'Cancel saves nothing'
+$tray = Start-Process $exe -PassThru
+$null = $tray.Handle
+$null = Until { (Dialog) -ne 0 } 10
+$null = [Native]::PostMessage((Dialog), 0x111, 1, 0)
+Check (Until { (Tray) -ne 0 } 10) 'OK goes on to the tray'
+Check (Until { (Drawn).Count -gt 0 } 30) 'and to a first wallpaper'
+$null = Start-Process $exe
+Check (Until { (Dialog) -ne 0 } 10) 'a second start opens the settings'
+$null = [Native]::PostMessage((Dialog), 0x111, 2, 0)
+$null = [Native]::PostMessage((Tray), 0x8002, 0, 0)
+Check ($tray.WaitForExit(10000)) 'quits'
+
+Write-Host '--- in Windows'
+Check ((Run '--self-test', 'startup') -eq 0) 'starts at sign-in only when asked, and follows the file'
+$code = Run '--self-test', 'saver'
+Check ($code -eq 0) "is the screensaver when asked, and puts back the old one ($code)"
+if ($desktop) {
+    Set-Content (Join-Path $data 'mine.txt') 'not of Skifte'
+    $null = Run '--render', 'next'
+    $code = Run '--self-test', 'remove'
+    Check ($code -eq 0) "takes itself away ($code)"
+    Check ((Get-ChildItem $data).Name -eq 'mine.txt') "and leaves only what isn't its own: $((Get-ChildItem $data).Name)"
+    Check ((Wallpaper) -eq $before) 'and the old wallpaper'
+    Remove-Item (Join-Path $data 'mine.txt')
+    Check ((Run '--self-test', 'remove') -eq 0 -and -not (Test-Path $data)) 'leaves no folder behind'
+}
 
 Write-Host "--- $script:failed failed"
 exit [int]($script:failed -gt 0)

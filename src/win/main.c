@@ -17,6 +17,8 @@
 #include "com.h"
 #include "core/raster.h"
 #include "desktop.h"
+#include "dialog.h"
+#include "install.h"
 #include "png.h"
 #include "saver.h"
 #include "self_test.h"
@@ -55,13 +57,16 @@ static bool is_switch(const wchar_t *word, wchar_t letter) {
 }
 
 static int run(HINSTANCE instance, int count, wchar_t **words) {
-	if (count == 0) return tray_run(instance);
+	if (count == 0)
+		return install_is_screensaver_file() ? dialog_run(instance, NULL) : tray_run(instance);
 	if (is(words[0], L"--render-file") && count == 5) return render_file(&words[1]);
 	if (is(words[0], L"--render") && count == 2) {
 		if (is(words[1], L"next")) return render(false);
 		if (is(words[1], L"same")) return render(true);
 	}
 	if (is(words[0], L"--self-test") && count == 2) return self_test(words[1]);
+	if (is(words[0], L"--settings") && count == 1) return dialog_run(instance, NULL);
+	if (is_switch(words[0], L'c')) return dialog_run(instance, window_of(count, words));
 	if (is_switch(words[0], L's')) return saver_run(instance, NULL);
 	if (is_switch(words[0], L'p')) {
 		HWND window = window_of(count, words);

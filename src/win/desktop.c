@@ -40,6 +40,21 @@ static bool is_file(const wchar_t *path) {
 	return what != INVALID_FILE_ATTRIBUTES && !(what & FILE_ATTRIBUTE_DIRECTORY);
 }
 
+/* One process at a time changes the wallpaper, or each would take the other's pictures away. */
+static HANDLE take_turn(void) {
+	HANDLE turn = CreateMutexW(NULL, FALSE, L"Local\\SkifteRender");
+	if (!turn) return NULL;
+	DWORD waited = WaitForSingleObject(turn, 30000);
+	if (waited == WAIT_OBJECT_0 || waited == WAIT_ABANDONED) return turn;
+	CloseHandle(turn);
+	return NULL;
+}
+
+static void end_turn(HANDLE turn) {
+	ReleaseMutex(turn);
+	CloseHandle(turn);
+}
+
 /* --- Before Skifte --- */
 
 /* What fills the background, as Windows' settings keep it. */
@@ -178,8 +193,7 @@ static bool put_back_pictures(IDesktopWallpaper *desktop) {
 	return done > 0 && !failed;
 }
 
-enum Restore desktop_restore(void) {
-	if (!kept_number(L"kept")) return RESTORED; /* nothing was ever changed */
+static enum Restore put_back(void) {
 	IDesktopWallpaper *desktop = open_desktop();
 	if (!desktop) return RESTORE_FAILED;
 	unsigned long type = kept_number(L"type");
@@ -198,6 +212,15 @@ enum Restore desktop_restore(void) {
 	IDesktopWallpaper_Release(desktop);
 	if (!done) return RESTORE_FAILED;
 	return type == BG_SPOTLIGHT ? RESTORED_NOT_SPOTLIGHT : RESTORED;
+}
+
+enum Restore desktop_restore(void) {
+	if (!kept_number(L"kept")) return RESTORED; /* nothing was ever changed */
+	HANDLE turn = take_turn();
+	if (!turn) return RESTORE_FAILED;
+	enum Restore restored = put_back();
+	end_turn(turn);
+	return restored;
 }
 
 bool desktop_put_back_screensaver(void) {
@@ -247,10 +270,10 @@ static bool draw_monitor(IDesktopWallpaper *desktop, const Settings *settings,
 	return true;
 }
 
-/* Takes away the pictures that no monitor shows any more. */
-static void tidy(IDesktopWallpaper *desktop, wchar_t **monitors, int count) {
+/* Takes away those pictures that no monitor shows any more. */
+static void tidy(IDesktopWallpaper *desktop, wchar_t **monitors, int count, const wchar_t *which) {
 	wchar_t pattern[PATH_ROOM], path[PATH_ROOM];
-	if (!store_path(L"wall-*.png", pattern)) return;
+	if (!store_path(which, pattern)) return;
 	wchar_t *shown[MOST_MONITORS] = {0};
 	bool known = true;
 	for (int i = 0; i < count; i++)
@@ -268,12 +291,20 @@ static void tidy(IDesktopWallpaper *desktop, wchar_t **monitors, int count) {
 	for (int i = 0; i < count; i++) com_free(shown[i]);
 }
 
+void desktop_forget(void) {
+	IDesktopWallpaper *desktop = open_desktop();
+	if (!desktop) return;
+	wchar_t *monitors[MOST_MONITORS];
+	int count = monitors_of(desktop, monitors);
+	tidy(desktop, monitors, count, L"wall-*.png");
+	tidy(desktop, monitors, count, L"before-*");
+	for (int i = 0; i < count; i++) com_free(monitors[i]);
+	IDesktopWallpaper_Release(desktop);
+}
+
 bool desktop_render(bool same) {
-	/* One at a time, or each would take the other's pictures away. */
-	HANDLE turn = CreateMutexW(NULL, FALSE, L"Local\\SkifteRender");
+	HANDLE turn = take_turn();
 	if (!turn) return false;
-	DWORD waited = WaitForSingleObject(turn, 30000);
-	if (waited != WAIT_OBJECT_0 && waited != WAIT_ABANDONED) return false;
 	IDesktopWallpaper *desktop = open_desktop();
 	bool any = false;
 	if (desktop && desktop_backup()) {
@@ -281,12 +312,11 @@ bool desktop_render(bool same) {
 		wchar_t *monitors[MOST_MONITORS];
 		int count = monitors_of(desktop, monitors);
 		for (int i = 0; i < count; i++) any |= draw_monitor(desktop, &settings, monitors[i], i, same);
-		tidy(desktop, monitors, count);
+		tidy(desktop, monitors, count, L"wall-*.png");
 		for (int i = 0; i < count; i++) com_free(monitors[i]);
 	}
 	if (desktop) IDesktopWallpaper_Release(desktop);
-	ReleaseMutex(turn);
-	CloseHandle(turn);
+	end_turn(turn);
 	return any;
 }
 
