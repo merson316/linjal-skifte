@@ -154,7 +154,9 @@ enum Restore install_remove(void) {
 	/* The folder goes only if there's nothing left in it. */
 	if (store_path(L"", path)) {
 		path[wcslen(path) - 1] = 0;
-		RemoveDirectoryW(path);
+		/* A virus scanner may hold on to a file just deleted for a moment. */
+		for (int i = 0; i < 20 && !RemoveDirectoryW(path) && GetLastError() == ERROR_DIR_NOT_EMPTY; i++)
+			Sleep(100);
 	}
 	return restored;
 }

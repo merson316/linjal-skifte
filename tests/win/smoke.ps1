@@ -75,11 +75,19 @@ function Wallpaper {
     $null = [Native]::SystemParametersInfo(0x73, 1024, $text, 0)
     $text.ToString()
 }
+# Explorer hears of it a little later, and it's Explorer that Skifte asks.
+function Set-Wallpaper([string]$path) {
+    $null = [Native]::SystemParametersInfo(0x14, 0, $path, 3)
+    Start-Sleep 2
+}
+function Show-Kept {
+    Write-Host "---  now: $(Wallpaper)"
+    Get-Content (Join-Path $data 'state.ini') -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "---  $_" }
+}
 function Drawn { @(Get-ChildItem $data -Filter 'wall-*.png') }
 $before = Join-Path $folder 'before.png'
 Copy-Item $png $before
-$null = [Native]::SystemParametersInfo(0x14, 0, $before, 3)
-Start-Sleep 1
+Set-Wallpaper $before
 $desktop = (Wallpaper) -eq $before
 if ($desktop) { $desktop = (Run '--self-test', 'desktop') -eq 0 }
 if (-not $desktop) { Write-Host 'SKIPPED: desktop (none to set a wallpaper on here)' }
@@ -98,23 +106,25 @@ else {
     Check ((Wallpaper) -eq $before) 'the old wallpaper is the one from before'
     Remove-Item $data -Recurse -Force
 
-    $null = [Native]::SystemParametersInfo(0x14, 0, '', 3)
+    Set-Wallpaper ''
     $null = Run '--render', 'next'
     Check ((Run '--self-test', 'restore') -eq 0 -and (Wallpaper) -eq '') 'puts a plain colour back'
     Remove-Item $data -Recurse -Force
 
-    $null = [Native]::SystemParametersInfo(0x14, 0, $before, 3)
+    Set-Wallpaper $before
     $null = Run '--render', 'next'
     Check ((Run '--self-test', 'other-monitor') -eq 0 -and (Run '--self-test', 'restore') -eq 0 -and (Wallpaper) -eq $before) 'a monitor that was not there before gets the old wallpaper too'
     Remove-Item $data -Recurse -Force
 
     $lost = Join-Path $folder 'lost.png'
     Copy-Item $png $lost
-    $null = [Native]::SystemParametersInfo(0x14, 0, $lost, 3)
+    Set-Wallpaper $lost
     $null = Run '--render', 'next'
     Remove-Item $lost, (Join-Path $data 'before-*')
-    Check ((Run '--self-test', 'restore') -gt 2) 'says so if the old picture is lost'
-    $null = [Native]::SystemParametersInfo(0x14, 0, $before, 3)
+    $code = Run '--self-test', 'restore'
+    Check ($code -gt 2) "says so if the old picture is lost ($code)"
+    if ($code -le 2) { Show-Kept }
+    Set-Wallpaper $before
     Check ((Run '--self-test', 'restore') -eq 0 -and (Wallpaper) -eq $before) 'but leaves one chosen since then alone'
     Remove-Item $data -Recurse -Force
 }
@@ -194,7 +204,7 @@ Check ((Run '/p', '0') -eq 1) 'refuses a window that is none'
 
 Write-Host '--- settings window'
 Remove-Item $data -Recurse -Force
-$null = [Native]::SystemParametersInfo(0x14, 0, $before, 3)
+Set-Wallpaper $before
 function Dialog { [Native]::FindWindow('SkifteSettings', [NullString]::Value) }
 $pictures = Join-Path (Get-Location) 'pictures'
 $null = New-Item -ItemType Directory $pictures -Force
@@ -235,6 +245,7 @@ Check ($code -eq 0) "is the screensaver when asked, and puts back the old one ($
 if ($desktop) {
     Set-Content (Join-Path $data 'mine.txt') 'not of Skifte'
     $null = Run '--render', 'next'
+    Show-Kept
     $code = Run '--self-test', 'remove'
     Check ($code -eq 0) "takes itself away ($code)"
     Check ((Get-ChildItem $data).Name -eq 'mine.txt') "and leaves only what isn't its own: $((Get-ChildItem $data).Name)"
