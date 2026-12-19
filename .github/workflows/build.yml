@@ -25,8 +25,13 @@ jobs:
         with:
           name: Skifte
           path: build
-      - run: tests\win\smoke.ps1 build\Skifte.exe
+      # While working on a branch, a failed check is a warning: no email for each push.
+      - id: smoke
+        run: tests\win\smoke.ps1 build\Skifte.exe
         shell: pwsh
+        continue-on-error: ${{ github.ref != 'refs/heads/main' }}
+      - if: steps.smoke.outcome == 'failure'
+        run: echo "::warning::The checks on Windows failed. See the log of smoke.ps1."
       - uses: actions/upload-artifact@v4
         if: always()
         with:
