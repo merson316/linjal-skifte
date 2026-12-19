@@ -11,6 +11,11 @@ the author's permission.
 **This repo must stay private, without public releases, until Linjal has a licence that
 allows sharing.**
 
+## Using it
+
+Put `Skifte.exe` anywhere and start it. Right-click its icon for the settings; double-click for
+another wallpaper. Remove, in the settings, puts everything back; then delete the file.
+
 ## Building (Debian)
 
     sudo apt install gcc gcc-mingw-w64-x86-64 make python3
@@ -26,4 +31,17 @@ the browser's version.
 
 ## Measured
 
-Drawing one 3840 x 2160 picture on a Raspberry Pi 5 (`build/bench`): 0.04 to 0.27 s.
+On GitHub's Windows runner (`tests/win/smoke.ps1`) unless it says otherwise:
+
+| | Target | Measured |
+|---|---|---|
+| Tray, private memory | under 3 MB | 1.7 MB |
+| Tray, CPU while waiting | none | 0 ms in 20 s |
+| Drawing and saving one 3840 x 2160 wallpaper | under 1 s | 0.14 to 0.52 s, by kind |
+| Drawing alone, on a Raspberry Pi 5 (`build/bench`) | | 0.04 to 0.27 s |
+| Screensaver between fades | | 0 ms CPU in 5 s |
+| Program size | under 500 KB | 143 KB |
+
+Windows also counts about 10 MB of its own shared libraries in the tray's working set.
+
+`docs/windows-checklist.md` lists what has to be looked at on a real PC.
