@@ -35,7 +35,7 @@ Check ((Run '--nonsense') -eq 2) 'refuses unknown words'
 Check ((Run '--render-file', '7') -eq 2) 'refuses missing words'
 
 Write-Host '--- time to draw and save 3840 x 2160'
-$kinds = 'Triangles', 'Shards', 'Splinters', 'Squares', 'Hexagons', 'Stripes', 'Rays', 'Waves', 'Peaks', 'Steps', 'Bubbles', 'Rings', 'Dots', 'Blobs', 'Color wash'
+$kinds = 'Triangles', 'Shards', 'Splinters', 'Squares', 'Hexagons', 'Stripes', 'Rays', 'Waves', 'Peaks', 'Steps', 'Bubbles', 'Rings', 'Dots', 'Blobs', 'Colour wash'
 $seeds = 4, 7, 6, 30, 10, 36, 15, 1, 25, 18, 2, 59, 3, 31, 23 # the first of each kind
 for ($i = 0; $i -lt $kinds.Count; $i++) {
     $took = (Measure-Command { $script:code = Run '--render-file', "$($seeds[$i])", '3840', '2160', "`"$png`"" }).TotalSeconds

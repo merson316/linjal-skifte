@@ -7,7 +7,7 @@
 
 const char *const KIND_NAMES[KIND_COUNT] = {"Triangles", "Shards", "Splinters", "Squares",
 	"Hexagons", "Stripes", "Rays", "Waves", "Peaks", "Steps", "Bubbles", "Rings", "Dots", "Blobs",
-	"Color wash"};
+	"Colour wash"};
 
 const char *const SET_NAMES[SET_COUNT] = {"Dusk", "Woodland", "Deep sea", "Ember", "Forest",
 	"Candy", "Ice", "Neon", "Clay", "Ink", "Orchard", "Plum"};

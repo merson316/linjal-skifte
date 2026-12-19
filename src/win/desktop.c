@@ -16,7 +16,6 @@
 #include "store.h"
 
 static const wchar_t BEFORE[] = L"before"; /* where state.ini keeps what Remove puts back */
-static const wchar_t SCREENSAVERS[] = L"Control Panel\\Desktop";
 #define MOST_MONITORS 32
 
 static IDesktopWallpaper *open_desktop(void) {
@@ -84,13 +83,6 @@ static void numbered(wchar_t name[32], const wchar_t *what, int i) {
 	_snwprintf(name, 32, L"%ls%d", what, i);
 }
 
-static void keep_screensaver(const wchar_t *name) {
-	wchar_t value[PATH_ROOM] = L"";
-	DWORD size = sizeof value;
-	RegGetValueW(HKEY_CURRENT_USER, SCREENSAVERS, name, RRF_RT_REG_SZ, NULL, value, &size);
-	store_set(BEFORE, name, value);
-}
-
 /* The folder a slideshow takes its pictures from. */
 static void keep_slideshow(IDesktopWallpaper *desktop) {
 	IShellItemArray *items = NULL;
@@ -148,8 +140,6 @@ bool desktop_backup(void) {
 		com_free(monitors[i]);
 	}
 	IDesktopWallpaper_Release(desktop);
-	keep_screensaver(L"SCRNSAVE.EXE");
-	keep_screensaver(L"ScreenSaveActive");
 	return kept && keep_number(L"monitors", (unsigned long)count) && keep_number(L"kept", 1);
 }
 
@@ -169,28 +159,78 @@ static bool start_slideshow(IDesktopWallpaper *desktop, const wchar_t *folder) {
 	return SUCCEEDED(hr);
 }
 
-/* Puts each monitor's picture back. True if there was one and none failed. */
-static bool put_back_pictures(IDesktopWallpaper *desktop) {
-	int count = (int)kept_number(L"monitors"), done = 0;
-	bool failed = false;
-	for (int i = 0; i < count && i < MOST_MONITORS; i++) {
-		wchar_t name[32], monitor[PATH_ROOM], path[PATH_ROOM];
+/* The picture that a kept monitor had, or our copy of it. False if both are gone. */
+static bool kept_picture(int i, wchar_t path[PATH_ROOM]) {
+	wchar_t name[32];
+	numbered(name, L"picture", i);
+	store_get(BEFORE, name, path);
+	/* Windows writes the picture it shows to its own files, so those are ours by now. */
+	if (is_file(path) && !wcsstr(path, L"\\Microsoft\\Windows\\Themes\\")) return true;
+	numbered(name, L"copy", i);
+	store_get(BEFORE, name, path);
+	return is_file(path);
+}
+
+/* The picture to put back on a monitor: its own, or the first there is if it had none. */
+static bool picture_for(const wchar_t *monitor, int kept, wchar_t path[PATH_ROOM]) {
+	wchar_t name[32], other[PATH_ROOM];
+	for (int i = 0; i < kept; i++) {
 		numbered(name, L"monitor", i);
-		store_get(BEFORE, name, monitor);
-		if (!*monitor) continue;
-		numbered(name, L"picture", i);
-		store_get(BEFORE, name, path);
-		/* Windows writes the picture it shows to its own files, so those are ours by now. */
-		if (!is_file(path) || wcsstr(path, L"\\Microsoft\\Windows\\Themes\\")) {
-			numbered(name, L"copy", i);
-			store_get(BEFORE, name, path);
-		}
+		store_get(BEFORE, name, other);
+		if (wcscmp(other, monitor) == 0 && kept_picture(i, path)) return true;
+	}
+	for (int i = 0; i < kept; i++)
+		if (kept_picture(i, path)) return true;
+	return false;
+}
+
+/* Puts the pictures back on the monitors there are now. */
+static bool put_back_pictures(IDesktopWallpaper *desktop) {
+	int kept = (int)kept_number(L"monitors"), done = 0;
+	bool failed = false;
+	wchar_t *monitors[MOST_MONITORS], path[PATH_ROOM];
+	int count = monitors_of(desktop, monitors);
+	for (int i = 0; i < count; i++) {
 		RECT place;
-		bool here = IDesktopWallpaper_GetMonitorRECT(desktop, monitor, &place) == S_OK;
-		if (is_file(path) && SUCCEEDED(IDesktopWallpaper_SetWallpaper(desktop, monitor, path))) done++;
-		else if (here) failed = true; /* one that's unplugged can't be set, and needn't be */
+		if (IDesktopWallpaper_GetMonitorRECT(desktop, monitors[i], &place) == S_OK) {
+			if (picture_for(monitors[i], kept, path) &&
+				SUCCEEDED(IDesktopWallpaper_SetWallpaper(desktop, monitors[i], path))) done++;
+			else failed = true;
+		}
+		com_free(monitors[i]);
 	}
 	return done > 0 && !failed;
+}
+
+/* Whether there was any picture when Skifte came, or only a colour. */
+static bool had_picture(void) {
+	wchar_t name[32], path[PATH_ROOM];
+	for (int i = 0; i < (int)kept_number(L"monitors"); i++) {
+		numbered(name, L"picture", i);
+		store_get(BEFORE, name, path);
+		if (*path) return true;
+	}
+	return false;
+}
+
+bool desktop_shows_ours(void) {
+	wchar_t *monitors[MOST_MONITORS], start[PATH_ROOM];
+	if (!store_path(L"wall-", start)) return false;
+	IDesktopWallpaper *desktop = open_desktop();
+	if (!desktop) return false;
+	int count = monitors_of(desktop, monitors), ours = 0;
+	for (int i = 0; i < count; i++) {
+		RECT place;
+		wchar_t *path = NULL;
+		if (IDesktopWallpaper_GetMonitorRECT(desktop, monitors[i], &place) == S_OK) {
+			if (SUCCEEDED(IDesktopWallpaper_GetWallpaper(desktop, monitors[i], &path)) && path &&
+				_wcsnicmp(path, start, wcslen(start)) == 0) ours++;
+		}
+		com_free(path);
+		com_free(monitors[i]);
+	}
+	IDesktopWallpaper_Release(desktop);
+	return ours > 0;
 }
 
 static enum Restore put_back(void) {
@@ -199,7 +239,7 @@ static enum Restore put_back(void) {
 	unsigned long type = kept_number(L"type");
 	IDesktopWallpaper_SetBackgroundColor(desktop, kept_number(L"color"));
 	bool done;
-	if (type == BG_COLOR) {
+	if (type == BG_COLOR || !had_picture()) {
 		done = SystemParametersInfoW(SPI_SETDESKWALLPAPER, 0, (void *)L"",
 			SPIF_UPDATEINIFILE | SPIF_SENDCHANGE);
 	} else {
@@ -210,7 +250,7 @@ static enum Restore put_back(void) {
 	}
 	IDesktopWallpaper_SetPosition(desktop, (DESKTOP_WALLPAPER_POSITION)kept_number(L"position"));
 	IDesktopWallpaper_Release(desktop);
-	if (!done) return RESTORE_FAILED;
+	if (!done) return desktop_shows_ours() ? RESTORE_FAILED : RESTORED;
 	return type == BG_SPOTLIGHT ? RESTORED_NOT_SPOTLIGHT : RESTORED;
 }
 
@@ -221,23 +261,6 @@ enum Restore desktop_restore(void) {
 	enum Restore restored = put_back();
 	end_turn(turn);
 	return restored;
-}
-
-bool desktop_put_back_screensaver(void) {
-	wchar_t path[PATH_ROOM], active[PATH_ROOM];
-	store_get(BEFORE, L"SCRNSAVE.EXE", path);
-	store_get(BEFORE, L"ScreenSaveActive", active);
-	HKEY key;
-	if (RegOpenKeyExW(HKEY_CURRENT_USER, SCREENSAVERS, 0, KEY_SET_VALUE, &key)) return false;
-	LSTATUS status;
-	if (*path)
-		status = RegSetValueExW(key, L"SCRNSAVE.EXE", 0, REG_SZ, (BYTE *)path,
-			(DWORD)((wcslen(path) + 1) * sizeof(wchar_t)));
-	else status = RegDeleteValueW(key, L"SCRNSAVE.EXE");
-	RegCloseKey(key);
-	SystemParametersInfoW(SPI_SETSCREENSAVEACTIVE, *path && *active != L'0', NULL,
-		SPIF_UPDATEINIFILE | SPIF_SENDCHANGE);
-	return status == ERROR_SUCCESS || status == ERROR_FILE_NOT_FOUND;
 }
 
 /* --- New wallpapers --- */
@@ -318,26 +341,6 @@ bool desktop_render(bool same) {
 	if (desktop) IDesktopWallpaper_Release(desktop);
 	end_turn(turn);
 	return any;
-}
-
-bool desktop_shows_ours(void) {
-	IDesktopWallpaper *desktop = open_desktop();
-	wchar_t *monitors[MOST_MONITORS], start[PATH_ROOM];
-	if (!desktop || !store_path(L"wall-", start)) return false;
-	int count = monitors_of(desktop, monitors), ours = 0, others = 0;
-	for (int i = 0; i < count; i++) {
-		RECT place;
-		wchar_t *path = NULL;
-		if (IDesktopWallpaper_GetMonitorRECT(desktop, monitors[i], &place) == S_OK) {
-			bool ok = SUCCEEDED(IDesktopWallpaper_GetWallpaper(desktop, monitors[i], &path)) && path &&
-				_wcsnicmp(path, start, wcslen(start)) == 0 && is_file(path);
-			ok ? ours++ : others++;
-		}
-		com_free(path);
-		com_free(monitors[i]);
-	}
-	IDesktopWallpaper_Release(desktop);
-	return ours > 0 && others == 0;
 }
 
 bool desktop_is_busy(void) {

@@ -1,6 +1,7 @@
 #include "install.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "app.h"
@@ -9,6 +10,7 @@
 
 static const wchar_t RUN[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 static const wchar_t SCREENSAVERS[] = L"Control Panel\\Desktop";
+static const wchar_t EARLIER[] = L"screensaver"; /* where state.ini keeps the one before */
 static const wchar_t COPY[] = L"Skifte.scr";
 
 static bool this_file(wchar_t path[PATH_ROOM]) {
@@ -64,16 +66,47 @@ static bool copy_program(const wchar_t *copy) {
 	return lstrcmpiW(path, copy) == 0 || CopyFileW(path, copy, FALSE);
 }
 
+/* Keeps which screensaver is chosen, how long it waits and whether it's on. */
+static bool keep_screensaver(void) {
+	wchar_t path[PATH_ROOM], number[16];
+	UINT wait = 0;
+	BOOL active = FALSE;
+	read_value(SCREENSAVERS, L"SCRNSAVE.EXE", path);
+	SystemParametersInfoW(SPI_GETSCREENSAVETIMEOUT, 0, &wait, 0);
+	SystemParametersInfoW(SPI_GETSCREENSAVEACTIVE, 0, &active, 0);
+	_snwprintf(number, ARRAYSIZE(number), L"%u", wait);
+	return store_set(EARLIER, L"path", path) && store_set(EARLIER, L"wait", number) &&
+		store_set(EARLIER, L"active", active ? L"1" : L"0");
+}
+
+static bool put_back_screensaver(void) {
+	wchar_t path[PATH_ROOM], wait[PATH_ROOM], active[PATH_ROOM];
+	store_get(EARLIER, L"path", path);
+	store_get(EARLIER, L"wait", wait);
+	store_get(EARLIER, L"active", active);
+	if (*path) {
+		if (!write_value(SCREENSAVERS, L"SCRNSAVE.EXE", path)) return false;
+	} else if (RegDeleteKeyValueW(HKEY_CURRENT_USER, SCREENSAVERS, L"SCRNSAVE.EXE")) {
+		return false;
+	}
+	/* Only a wait that Skifte had to choose is undone; another may be the user's since. */
+	if (*wait && wcstoul(wait, NULL, 10) == 0)
+		SystemParametersInfoW(SPI_SETSCREENSAVETIMEOUT, 0, NULL, SPIF_UPDATEINIFILE | SPIF_SENDCHANGE);
+	SystemParametersInfoW(SPI_SETSCREENSAVEACTIVE, *active == L'1', NULL,
+		SPIF_UPDATEINIFILE | SPIF_SENDCHANGE);
+	return true;
+}
+
 bool install_saver_set(bool on) {
 	wchar_t copy[PATH_ROOM];
 	if (!store_path(COPY, copy)) return false;
 	if (!on) {
-		bool done = !install_saver_get() || desktop_put_back_screensaver();
+		bool done = !install_saver_get() || put_back_screensaver();
 		DeleteFileW(copy);
 		return done;
 	}
 	if (install_saver_get()) return true;
-	if (!desktop_backup() || !copy_program(copy)) return false;
+	if (!keep_screensaver() || !copy_program(copy)) return false;
 	if (!write_value(SCREENSAVERS, L"SCRNSAVE.EXE", copy)) return false;
 	UINT wait = 0;
 	SystemParametersInfoW(SPI_GETSCREENSAVETIMEOUT, 0, &wait, 0);

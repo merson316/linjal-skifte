@@ -3,6 +3,8 @@
 #include <commctrl.h>
 #include <shellapi.h>
 
+#include <stdio.h>
+
 #include "com.h"
 #include "install.h"
 #include "store.h"
@@ -85,7 +87,7 @@ static bool save(HWND dialog) {
 		say(dialog, L"Windows didn't let Skifte change what starts when you sign in.", MB_ICONWARNING);
 		return false;
 	}
-	if (saver != install_saver_get() && !(com_start() && install_saver_set(saver))) {
+	if (saver != install_saver_get() && !install_saver_set(saver)) {
 		say(dialog, L"Windows didn't let Skifte change the screensaver.", MB_ICONWARNING);
 		return false;
 	}
@@ -120,6 +122,16 @@ static bool take_away(HWND dialog) {
 	return true;
 }
 
+/* Windows' own dialog for how long to wait before the screensaver. Found by its full path: by
+ * name alone, one lying beside this program would be run. */
+static void open_wait_time(HWND dialog) {
+	wchar_t folder[MAX_PATH], path[MAX_PATH + 16];
+	UINT length = GetSystemDirectoryW(folder, MAX_PATH);
+	if (length == 0 || length >= MAX_PATH) return;
+	_snwprintf(path, ARRAYSIZE(path), L"%ls\\control.exe", folder);
+	ShellExecuteW(dialog, L"open", path, L"desk.cpl,,@screensaver", folder, SW_SHOWNORMAL);
+}
+
 static INT_PTR CALLBACK on_message(HWND dialog, UINT message, WPARAM w, LPARAM l) {
 	if (message == WM_INITDIALOG) {
 		fill(dialog, (HINSTANCE)l);
@@ -135,9 +147,7 @@ static INT_PTR CALLBACK on_message(HWND dialog, UINT message, WPARAM w, LPARAM l
 	case IDC_REMOVE:
 		if (take_away(dialog)) EndDialog(dialog, IDCANCEL);
 		return TRUE;
-	case IDC_WAIT_TIME:
-		ShellExecuteW(dialog, NULL, L"control.exe", L"desk.cpl,,@screensaver", NULL, SW_SHOWNORMAL);
-		return TRUE;
+	case IDC_WAIT_TIME: open_wait_time(dialog); return TRUE;
 	}
 	if (HIWORD(w) == BN_CLICKED) allow_ok(dialog);
 	return FALSE;
@@ -151,7 +161,7 @@ int dialog_run(HINSTANCE instance, HWND owner) {
 	}
 	/* The manifest asks for the version of the controls that looks like today's Windows; it
 	 * takes effect once this is loaded. */
-	HMODULE library = LoadLibraryW(L"comctl32.dll");
+	HMODULE library = LoadLibraryExW(L"comctl32.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
 	BOOL(WINAPI *prepare)(const INITCOMMONCONTROLSEX *) =
 		library ? (void *)GetProcAddress(library, "InitCommonControlsEx") : NULL;
 	if (prepare) prepare(&(INITCOMMONCONTROLSEX){sizeof(INITCOMMONCONTROLSEX), ICC_STANDARD_CLASSES});

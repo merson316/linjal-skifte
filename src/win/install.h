@@ -12,7 +12,7 @@ bool install_is_screensaver_file(void); /* whether this is the copy that Windows
 bool install_startup_get(void);
 bool install_startup_set(bool on);
 
-/* Whether it's the chosen screensaver. Needs com_start to be set. */
+/* Whether it's the chosen screensaver. Turned off, the one from before is chosen again. */
 bool install_saver_get(void);
 bool install_saver_set(bool on);
 
