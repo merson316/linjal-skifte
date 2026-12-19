@@ -240,7 +240,8 @@ if ($desktop) {
     Check ((Get-ChildItem $data).Name -eq 'mine.txt') "and leaves only what isn't its own: $((Get-ChildItem $data).Name)"
     Check ((Wallpaper) -eq $before) 'and the old wallpaper'
     Remove-Item (Join-Path $data 'mine.txt')
-    Check ((Run '--self-test', 'remove') -eq 0 -and -not (Test-Path $data)) 'leaves no folder behind'
+    $code = Run '--self-test', 'remove'
+    Check ($code -eq 0 -and -not (Test-Path $data)) "leaves no folder behind ($code): $(if (Test-Path $data) { (Get-ChildItem $data).Name })"
 }
 
 Write-Host "--- $script:failed failed"

@@ -57,7 +57,7 @@ static void end_turn(HANDLE turn) {
 /* --- Before Skifte --- */
 
 /* What fills the background, as Windows' settings keep it. */
-enum { BG_PICTURE, BG_COLOR, BG_SLIDESHOW, BG_SPOTLIGHT };
+enum { BG_PICTURE, BG_SLIDESHOW = 2, BG_SPOTLIGHT };
 
 static int background_type(void) {
 	DWORD type = BG_PICTURE, size = sizeof type;
@@ -239,7 +239,8 @@ static enum Restore put_back(void) {
 	unsigned long type = kept_number(L"type");
 	IDesktopWallpaper_SetBackgroundColor(desktop, kept_number(L"color"));
 	bool done;
-	if (type == BG_COLOR || !had_picture()) {
+	/* Not by the type, which Windows may only write some time after the change. */
+	if (!had_picture()) {
 		done = SystemParametersInfoW(SPI_SETDESKWALLPAPER, 0, (void *)L"",
 			SPIF_UPDATEINIFILE | SPIF_SENDCHANGE);
 	} else {
