@@ -15,6 +15,9 @@ enum Restore desktop_restore(void);
  * when its size has changed). True if any was set; the others keep what they had. */
 bool desktop_render(bool same);
 
+/* Whether every monitor that's plugged in shows a picture drawn here. */
+bool desktop_shows_ours(void);
+
 /* Whether a full-screen program or a presentation would be disturbed. */
 bool desktop_is_busy(void);
 

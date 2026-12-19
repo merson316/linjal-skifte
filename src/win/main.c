@@ -18,6 +18,7 @@
 #include "core/raster.h"
 #include "desktop.h"
 #include "png.h"
+#include "saver.h"
 #include "self_test.h"
 #include "tray.h"
 
@@ -40,6 +41,19 @@ static int render(bool same) {
 
 static bool is(const wchar_t *word, const wchar_t *name) { return lstrcmpiW(word, name) == 0; }
 
+/* A window given as "/p 123" or "/p:123"; NULL if it's none. */
+static HWND window_of(int count, wchar_t **words) {
+	const wchar_t *number = words[0][2] == L':' ? &words[0][3] : count > 1 ? words[1] : L"";
+	HWND window = (HWND)(UINT_PTR)_wcstoui64(number, NULL, 10);
+	return IsWindow(window) ? window : NULL;
+}
+
+/* Whether a word is a switch that Windows starts screensavers with, alone or with ":window". */
+static bool is_switch(const wchar_t *word, wchar_t letter) {
+	return (word[0] == L'/' || word[0] == L'-') && towlower(word[1]) == letter &&
+		(word[2] == 0 || word[2] == L':');
+}
+
 static int run(HINSTANCE instance, int count, wchar_t **words) {
 	if (count == 0) return tray_run(instance);
 	if (is(words[0], L"--render-file") && count == 5) return render_file(&words[1]);
@@ -48,6 +62,11 @@ static int run(HINSTANCE instance, int count, wchar_t **words) {
 		if (is(words[1], L"same")) return render(true);
 	}
 	if (is(words[0], L"--self-test") && count == 2) return self_test(words[1]);
+	if (is_switch(words[0], L's')) return saver_run(instance, NULL);
+	if (is_switch(words[0], L'p')) {
+		HWND window = window_of(count, words);
+		return window ? saver_run(instance, window) : EXIT_FAILED;
+	}
 	return EXIT_USAGE;
 }
 

@@ -290,6 +290,26 @@ bool desktop_render(bool same) {
 	return any;
 }
 
+bool desktop_shows_ours(void) {
+	IDesktopWallpaper *desktop = open_desktop();
+	wchar_t *monitors[MOST_MONITORS], start[PATH_ROOM];
+	if (!desktop || !store_path(L"wall-", start)) return false;
+	int count = monitors_of(desktop, monitors), ours = 0, others = 0;
+	for (int i = 0; i < count; i++) {
+		RECT place;
+		wchar_t *path = NULL;
+		if (IDesktopWallpaper_GetMonitorRECT(desktop, monitors[i], &place) == S_OK) {
+			bool ok = SUCCEEDED(IDesktopWallpaper_GetWallpaper(desktop, monitors[i], &path)) && path &&
+				_wcsnicmp(path, start, wcslen(start)) == 0 && is_file(path);
+			ok ? ours++ : others++;
+		}
+		com_free(path);
+		com_free(monitors[i]);
+	}
+	IDesktopWallpaper_Release(desktop);
+	return ours > 0 && others == 0;
+}
+
 bool desktop_is_busy(void) {
 	QUERY_USER_NOTIFICATION_STATE state;
 	if (FAILED(SHQueryUserNotificationState(&state))) return false;

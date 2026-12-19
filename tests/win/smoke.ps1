@@ -52,6 +52,8 @@ public static class Native {
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     public static extern IntPtr FindWindow(string kind, string name);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string kind, string name);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     public static extern bool PostMessage(IntPtr window, uint message, IntPtr a, IntPtr b);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     public static extern uint RegisterWindowMessage(string name);
@@ -73,13 +75,13 @@ if (-not $desktop) { Write-Host 'SKIPPED: desktop (none to set a wallpaper on he
 else {
     Check ((Run '--render', 'next') -eq 0) 'sets a new wallpaper'
     $first = Drawn
-    Check ($first.Count -ge 1 -and $first.FullName -contains (Wallpaper)) 'the wallpaper is the one drawn'
-    $hash = (Get-FileHash (Wallpaper)).Hash
+    Check ($first.Count -ge 1 -and (Run '--self-test', 'shown') -eq 0) 'the wallpaper is the one drawn'
+    $hash = (Get-FileHash $first[0].FullName).Hash
     Check ((Run '--render', 'same') -eq 0) 'draws the same again'
-    Check ((Get-FileHash (Wallpaper)).Hash -eq $hash) 'the same again is the same'
+    Check ((Get-FileHash (Drawn)[0].FullName).Hash -eq $hash -and (Drawn)[0].Name -ne $first[0].Name) 'the same again is the same'
     $null = Run '--render', 'next'
     $null = Run '--render', 'next'
-    Check ((Get-FileHash (Wallpaper)).Hash -ne $hash) 'the next is another'
+    Check ((Get-FileHash (Drawn)[0].FullName).Hash -ne $hash -and (Run '--self-test', 'shown') -eq 0) 'the next is another'
     Check ((Drawn).Count -eq $first.Count) 'only the current pictures are kept'
     Check ((Run '--self-test', 'restore') -eq 0) 'puts the old wallpaper back'
     Check ((Wallpaper) -eq $before) 'the old wallpaper is the one from before'
@@ -87,7 +89,7 @@ else {
 }
 
 Write-Host '--- tray'
-function Tray { [Native]::FindWindow('SkifteTray', $null) }
+function Tray { [Native]::FindWindow('SkifteTray', [NullString]::Value) }
 function Changed {
     $state = Join-Path $data 'state.ini'
     if (-not (Test-Path $state)) { return 0 }
@@ -129,6 +131,35 @@ Start-Sleep 1
 Check (-not $tray.HasExited) 'outlives the taskbar starting again'
 $null = [Native]::PostMessage((Tray), 0x8002, 0, 0)
 Check ($tray.WaitForExit(10000) -and $tray.ExitCode -eq 0) 'quits when asked'
+
+Write-Host '--- screensaver'
+function Saver { [Native]::FindWindow('SkifteSaver', [NullString]::Value) }
+$saver = Start-Process $exe -ArgumentList '/s' -PassThru
+$null = $saver.Handle
+Check (Until { (Saver) -ne 0 } 10) 'covers the screen'
+Start-Sleep 5
+$saver.Refresh()
+Check (-not $saver.HasExited) 'stays while nothing is touched'
+if (-not $saver.HasExited) {
+    $start = $saver.TotalProcessorTime.TotalMilliseconds
+    Start-Sleep 5
+    $saver.Refresh()
+    Write-Host "---  screensaver: $([math]::Round($saver.PrivateMemorySize64 / 1MB, 1)) MB private, $($saver.TotalProcessorTime.TotalMilliseconds - $start) ms CPU in 5 s between pictures"
+    $null = [Native]::PostMessage((Saver), 0x100, 0x20, 0)
+    Check ($saver.WaitForExit(1000) -and $saver.ExitCode -eq 0) 'ends at a key'
+}
+Add-Type -AssemblyName System.Windows.Forms
+$form = New-Object Windows.Forms.Form -Property @{ Width = 300; Height = 240; TopMost = $true }
+$form.Show()
+$preview = Start-Process $exe -ArgumentList '/p', $form.Handle -PassThru
+$null = $preview.Handle
+$inside = Until { [Windows.Forms.Application]::DoEvents(); [Native]::FindWindowEx($form.Handle, 0, 'SkifteSaver', [NullString]::Value) -ne 0 } 10
+Check $inside 'shows in the dialog'
+$form.Close()
+$form.Dispose()
+Check ($preview.WaitForExit(5000)) 'ends with the dialog'
+if (-not $preview.HasExited) { $preview.Kill() }
+Check ((Run '/p', '0') -eq 1) 'refuses a window that is none'
 
 Write-Host "--- $script:failed failed"
 exit [int]($script:failed -gt 0)

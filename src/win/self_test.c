@@ -58,6 +58,13 @@ static int desktop(void) {
 	return 0;
 }
 
+/* Every monitor's wallpaper is a picture of ours that's there. */
+static int shown(void) {
+	EXPECT(com_start());
+	EXPECT(desktop_shows_ours());
+	return 0;
+}
+
 static int restore(void) {
 	EXPECT(com_start());
 	EXPECT(desktop_restore() == RESTORED);
@@ -68,6 +75,7 @@ int self_test(const wchar_t *part) {
 	if (lstrcmpiW(part, L"settings") == 0) return settings();
 	if (lstrcmpiW(part, L"settings-usual") == 0) return usual();
 	if (lstrcmpiW(part, L"desktop") == 0) return desktop();
+	if (lstrcmpiW(part, L"shown") == 0) return shown();
 	if (lstrcmpiW(part, L"restore") == 0) return restore();
 	return EXIT_USAGE;
 }
