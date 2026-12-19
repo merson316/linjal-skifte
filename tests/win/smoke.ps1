@@ -2,6 +2,7 @@
 param([string]$Source)
 $ErrorActionPreference = 'Stop'
 $script:failed = 0
+trap { Write-Host "FAIL stopped at line $($_.InvocationInfo.ScriptLineNumber): $_"; exit 1 }
 function Check([bool]$ok, [string]$what) {
     if ($ok) { Write-Host "ok   $what" } else { Write-Host "FAIL $what"; $script:failed++ }
 }
@@ -175,7 +176,12 @@ function Tray { [Native]::FindWindow('SkifteTray', [NullString]::Value) }
 function Changed {
     $state = Join-Path $data 'state.ini'
     if (-not (Test-Path $state)) { return 0 }
-    $line = Get-Content $state | Where-Object { $_ -like 'changed=*' }
+    # Skifte may be writing it just now.
+    for ($i = 0; $i -lt 20; $i++) {
+        try { $lines = Get-Content $state -ErrorAction Stop; break } catch { Start-Sleep -Milliseconds 100 }
+        if ($i -eq 19) { throw "$state can't be read" }
+    }
+    $line = $lines | Where-Object { $_ -like 'changed=*' }
     if ($line) { [long]($line -replace 'changed=', '') } else { 0 }
 }
 Check ((Run '--self-test', 'settings-usual') -eq 0) 'saves usual settings'

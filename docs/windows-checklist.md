@@ -39,6 +39,8 @@ signed: choose "More info", then "Run anyway".
 
 **Remove** (do this last)
 
+- [ ] With two monitors showing different pictures before the first start, each gets its own back.
+- [ ] Anything you've chosen in Windows since then stays as it is.
 - [ ] In the settings, choose Remove. Your earlier wallpaper and screensaver are back, the icon is
       gone, and it no longer starts at sign-in. If you had Windows Spotlight, Skifte says that
       Windows doesn't let programs turn it on, and opens the page where you can.
