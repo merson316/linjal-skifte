@@ -16,6 +16,7 @@
 
 #include "com.h"
 #include "core/raster.h"
+#include "desktop.h"
 #include "png.h"
 #include "self_test.h"
 
@@ -30,11 +31,21 @@ static int render_file(wchar_t **words) {
 	return done ? EXIT_DONE : EXIT_FAILED;
 }
 
+static int render(bool same) {
+	/* It's done in the background, so anything else goes first. */
+	SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS);
+	return com_start() && desktop_render(same) ? EXIT_DONE : EXIT_FAILED;
+}
+
 static bool is(const wchar_t *word, const wchar_t *name) { return lstrcmpiW(word, name) == 0; }
 
 static int run(int count, wchar_t **words) {
 	if (count == 0) return EXIT_FAILED;
 	if (is(words[0], L"--render-file") && count == 5) return render_file(&words[1]);
+	if (is(words[0], L"--render") && count == 2) {
+		if (is(words[1], L"next")) return render(false);
+		if (is(words[1], L"same")) return render(true);
+	}
 	if (is(words[0], L"--self-test") && count == 2) return self_test(words[1]);
 	return EXIT_USAGE;
 }
