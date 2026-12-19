@@ -3,7 +3,7 @@ import { chainsOf } from "../src/doc/displayList.ts";
 import { colorOfGradientAt } from "../src/doc/paint.ts";
 import { makePattern, randomPattern } from "../src/doc/patterns-open.ts";
 import { freshTopologyOf, indexShape, polygonsOfSurface } from "../src/doc/topology.ts";
-import { hashToUnit } from "../src/lib/math.ts";
+import { hashToUnit, seededRandom } from "../src/lib/math.ts";
 const full = (c) => (c.length === 7 ? `${c}ff` : c);
 const box = { minX: 0, minY: 0, maxX: 1920, maxY: 1080 };
 const areaOf = (cell) => Math.abs(cell.reduce((sum, a, i) => {
@@ -20,7 +20,8 @@ for (const kind of ["triangles", "shards", "splinters", "squares", "hexagons", "
 			const topology = freshTopologyOf(shape);
 			const index = indexShape(shape, topology);
 			// Keys of our own in place of the random ones, so a seed is always the same picture.
-			const surfaces = topology.surfaces.map((surface, i) => ({ ...surface, key: `${p.seed}:${i}` }));
+			const next = seededRandom(p.seed * 6007 + 29);
+			const surfaces = topology.surfaces.map((surface) => ({ ...surface, key: String(Math.floor(next() * 4294967296)) }));
 			const facets = coloring === "facets"
 				? facetColorsOf(shape.fill.color, surfaces, index, box, shape.facets) : null;
 			const chains = chainsOf(shape.edges, index);

@@ -18,3 +18,12 @@ allows sharing.**
     make win         # build/Skifte.exe
 
 `tests/ref/setup.sh` and `make fixtures` make the reference output again (needs Node).
+
+`tests/look/compare.py` draws the same seeds with Linjal's own canvas code and puts them
+beside ours. They match, but for two things that are random in Linjal itself: how much each
+mesh cell strays from its neighbours, and how splinters are put together, which depends on
+the browser's version.
+
+## Measured
+
+Drawing one 3840 x 2160 picture on a Raspberry Pi 5 (`build/bench`): 0.04 to 0.27 s.

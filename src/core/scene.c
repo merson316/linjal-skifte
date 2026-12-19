@@ -90,9 +90,11 @@ static void add_mesh(Maker *m) {
 	const Pattern *p = m->p;
 	Topology topology = topology_find(m->arena, mesh_cells(m->arena, p, m->w, m->h));
 	Rng deal = rng_make((double)p->seed * 7919 + 13);
+	/* Linjal's cells stray by their random names; these get names from the seed. */
+	Rng names = rng_make((double)p->seed * 6007 + 29);
 	for (int i = 0; i < topology.cells.n; i++) {
 		char key[32];
-		snprintf(key, sizeof key, "%u:%d", p->seed, i);
+		snprintf(key, sizeof key, "%.0f", rng_next(&names) * 4294967296.0);
 		double stray = hash_unit(key) - 0.5;
 		Vec at = middle_of(topology.cells.v[i]);
 		Rgba color = p->coloring == C_PALETTE ? p->colors[(int)(rng_next(&deal) * p->color_count)]

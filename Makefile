@@ -18,6 +18,10 @@ build/dump: tools/dump.c $(CORE:src/%.c=build/%.o)
 	@mkdir -p build
 	$(CC) $(TESTFLAGS) $^ -o $@ -lm
 
+build/bench build/sheet: build/%: tools/%.c $(CORE) $(HDRS)
+	@mkdir -p build
+	$(CC) $(WARN) -O2 $< $(CORE) -o $@ -lm
+
 $(FIXTURES:%=check-%): check-%: build/dump
 	@build/dump $* > build/$*.out
 	@python3 tests/compare.py tests/fixtures/$*.txt build/$*.out
