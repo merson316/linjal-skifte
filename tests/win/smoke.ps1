@@ -86,5 +86,49 @@ else {
     Remove-Item $data -Recurse -Force
 }
 
+Write-Host '--- tray'
+function Tray { [Native]::FindWindow('SkifteTray', $null) }
+function Changed {
+    $state = Join-Path $data 'state.ini'
+    if (-not (Test-Path $state)) { return 0 }
+    $line = Get-Content $state | Where-Object { $_ -like 'changed=*' }
+    if ($line) { [long]($line -replace 'changed=', '') } else { 0 }
+}
+function Until([scriptblock]$true_, [int]$seconds) {
+    for ($i = 0; $i -lt $seconds * 10; $i++) { if (& $true_) { return $true }; Start-Sleep -Milliseconds 100 }
+    return $false
+}
+Check ((Run '--self-test', 'settings-usual') -eq 0) 'saves usual settings'
+$tray = Start-Process $exe -PassThru
+$null = $tray.Handle
+Check (Until { (Tray) -ne 0 } 10) 'starts'
+Check (Until { (Changed) -gt 0 } 30) 'changes the wallpaper at first'
+Check ((Run @('--render', 'none')) -eq 2) 'refuses to render something else'
+$second = Start-Process $exe -PassThru
+$null = $second.Handle
+Check ($second.WaitForExit(10000) -and $second.ExitCode -eq 0) 'a second start ends'
+Get-Process Skifte -ErrorAction SilentlyContinue | Where-Object { $_.Id -ne $tray.Id } | Stop-Process -Force
+Start-Sleep 3
+$tray.Refresh()
+$busy = $tray.TotalProcessorTime.TotalMilliseconds
+Start-Sleep 20
+$tray.Refresh()
+$used = $tray.TotalProcessorTime.TotalMilliseconds - $busy
+$private = [math]::Round($tray.PrivateMemorySize64 / 1MB, 2)
+$working = [math]::Round($tray.WorkingSet64 / 1MB, 2)
+Write-Host "---  tray: $private MB private, $working MB working set, $used ms CPU in 20 s, $($tray.Modules.Count) modules"
+Write-Host "---  $(($tray.Modules | ForEach-Object { $_.ModuleName }) -join ' ')"
+Check ($private -lt 3) 'private memory is under 3 MB'
+Check ($used -eq 0) 'takes no CPU when idle'
+$last = Changed
+$null = [Native]::PostMessage((Tray), 0x8003, 0, 0)
+Check (Until { (Changed) -gt $last } 30) 'changes when asked'
+$created = [Native]::RegisterWindowMessage('TaskbarCreated')
+$null = [Native]::PostMessage((Tray), $created, 0, 0)
+Start-Sleep 1
+Check (-not $tray.HasExited) 'outlives the taskbar starting again'
+$null = [Native]::PostMessage((Tray), 0x8002, 0, 0)
+Check ($tray.WaitForExit(10000) -and $tray.ExitCode -eq 0) 'quits when asked'
+
 Write-Host "--- $script:failed failed"
 exit [int]($script:failed -gt 0)

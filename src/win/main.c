@@ -19,6 +19,7 @@
 #include "desktop.h"
 #include "png.h"
 #include "self_test.h"
+#include "tray.h"
 
 static int render_file(wchar_t **words) {
 	int w = _wtoi(words[1]), h = _wtoi(words[2]);
@@ -39,8 +40,8 @@ static int render(bool same) {
 
 static bool is(const wchar_t *word, const wchar_t *name) { return lstrcmpiW(word, name) == 0; }
 
-static int run(int count, wchar_t **words) {
-	if (count == 0) return EXIT_FAILED;
+static int run(HINSTANCE instance, int count, wchar_t **words) {
+	if (count == 0) return tray_run(instance);
 	if (is(words[0], L"--render-file") && count == 5) return render_file(&words[1]);
 	if (is(words[0], L"--render") && count == 2) {
 		if (is(words[1], L"next")) return render(false);
@@ -51,9 +52,9 @@ static int run(int count, wchar_t **words) {
 }
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE before, wchar_t *line, int show) {
-	(void)instance, (void)before, (void)line, (void)show;
+	(void)before, (void)line, (void)show;
 	int count;
 	wchar_t **words = CommandLineToArgvW(GetCommandLineW(), &count);
 	if (!words) return EXIT_FAILED;
-	return run(count - 1, words + 1);
+	return run(instance, count - 1, words + 1);
 }

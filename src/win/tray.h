@@ -1,0 +1,16 @@
+#ifndef TRAY_H
+#define TRAY_H
+#include "app.h"
+
+/* The tray's window, for other processes of the program to find and post to. */
+#define TRAY_CLASS L"SkifteTray"
+#define TRAY_RELOAD (WM_APP + 1) /* settings were saved */
+#define TRAY_QUIT (WM_APP + 2)
+#define TRAY_NEXT (WM_APP + 3) /* change the wallpaper now */
+
+int tray_run(HINSTANCE instance);
+
+/* Starts this program again with other words; NULL if it couldn't be. Close the handle. */
+HANDLE start_self(const wchar_t *words);
+
+#endif
