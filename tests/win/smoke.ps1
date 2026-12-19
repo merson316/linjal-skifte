@@ -131,10 +131,20 @@ else {
     Check ((Wallpaper) -eq $before) 'the old wallpaper is the one from before'
     Remove-Item $data -Recurse -Force
 
-    Set-Wallpaper-Old ''
-    $null = Run '--render', 'next'
-    Settle
-    Check ((Run '--self-test', 'restore') -eq 0 -and (Wallpaper-Old) -eq '') 'puts a plain colour back'
+    # More than once, as Explorer does its part some time later.
+    $left = @()
+    foreach ($i in 1..4) {
+        Set-Wallpaper-Old ''
+        $null = Run '--render', 'next'
+        Settle
+        $code = Run '--self-test', 'restore'
+        Start-Sleep 2
+        if ($code -ne 0 -or (Wallpaper-Old) -ne '') { $left += "$i ($code): $(Wallpaper-Old)"; Show-Kept }
+        Remove-Item $data -Recurse -Force
+        Set-Wallpaper $before
+    }
+    Check ($left.Count -eq 0) "puts a plain colour back $left"
+    $null = New-Item -ItemType Directory $data
     Remove-Item $data -Recurse -Force
 
     Set-Wallpaper $before

@@ -273,6 +273,9 @@ static enum Restore put_back(void) {
 	IDesktopWallpaper *desktop = open_desktop();
 	if (!desktop) return RESTORE_FAILED;
 	unsigned long type = kept_number(L"type");
+	/* These first: Explorer may write the old picture again when it hears of them, over a plain
+	 * colour set before. */
+	IDesktopWallpaper_SetPosition(desktop, (DESKTOP_WALLPAPER_POSITION)kept_number(L"position"));
 	IDesktopWallpaper_SetBackgroundColor(desktop, kept_number(L"color"));
 	bool done;
 	/* Not by the type, which Windows may only write some time after the change. */
@@ -285,7 +288,6 @@ static enum Restore put_back(void) {
 		store_get(BEFORE, L"slideshow", folder);
 		if (type == BG_SLIDESHOW && *folder) done = start_slideshow(desktop, folder);
 	}
-	IDesktopWallpaper_SetPosition(desktop, (DESKTOP_WALLPAPER_POSITION)kept_number(L"position"));
 	IDesktopWallpaper_Release(desktop);
 	if (!done) return RESTORE_FAILED;
 	return type == BG_SPOTLIGHT ? RESTORED_NOT_SPOTLIGHT : RESTORED;

@@ -25,6 +25,16 @@ jobs:
         with:
           name: Skifte
           path: build
+      - name: scan with Defender
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          # This machine is thrown away afterwards. Nothing is to be sent to Microsoft from here.
+          Set-MpPreference -SubmitSamplesConsent NeverSend
+          Get-MpComputerStatus | Format-List AMServiceEnabled, AntivirusEnabled, RealTimeProtectionEnabled, AntivirusSignatureVersion
+          & "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -Scan -ScanType 3 -File "$PWD\build\Skifte.exe" -DisableRemediation
+          Write-Host "defender exit $LASTEXITCODE"
+          exit 0
       # While working on a branch, a failed check is a warning: no email for each push.
       - id: smoke
         run: tests\win\smoke.ps1 build\Skifte.exe
