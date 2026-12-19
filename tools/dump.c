@@ -175,6 +175,50 @@ static void dump_mesh_scene(void) {
 				print_mesh_scene((enum Kind)kind, looks[i].coloring, looks[i].shape, seed);
 }
 
+static void print_shapes(enum Kind kind, double w, double h, uint32_t seed) {
+	Arena *arena = arena_new();
+	Pattern p = pattern_random(seed);
+	p.kind = kind;
+	Scene scene = scene_make(arena, &p, w, h);
+	printf("%s %g %g %u %d\n", KINDS[kind], w, h, seed, scene.count);
+	for (int i = 0; i < scene.count; i++) {
+		const Item *item = &scene.items[i];
+		if (item->type == I_RADIAL) {
+			printf("radial");
+			print_color(item->color);
+			printf(" %.17g %.17g %.17g\n", item->center.x, item->center.y, item->radius);
+			continue;
+		}
+		double x = 0, y = 0, both = 0;
+		int points = 0;
+		Vec first[6];
+		for (int k = 0; k < item->shape.n; k++) {
+			for (int at = 0; at < item->shape.v[k].n; at++) {
+				Vec v = item->shape.v[k].p[at];
+				if (points < 6) first[points] = v;
+				points++;
+				x += v.x;
+				y += v.y;
+				both += v.x * v.y;
+			}
+		}
+		printf("fill");
+		print_color(item->color);
+		printf(" %g %d %d %.17g %.17g %.17g", item->opacity, item->shape.n, points, x, y, both / 1000);
+		for (int k = 0; k < 6 && k < points; k++) printf(" %.17g %.17g", first[k].x, first[k].y);
+		printf("\n");
+	}
+	arena_free(arena);
+}
+
+static void dump_shapes(void) {
+	const enum Kind kinds[] = {K_WAVES, K_PEAKS, K_STEPS, K_BUBBLES, K_RINGS, K_DOTS, K_BLOBS, K_WASH};
+	for (int i = 0; i < 8; i++)
+		for (int tall = 0; tall < 2; tall++)
+			for (uint32_t seed = 1; seed <= 10; seed++)
+				print_shapes(kinds[i], tall ? 1080 : 1920, tall ? 1920 : 1080, seed);
+}
+
 static double at_random(void *rng, int a, int b) {
 	(void)a, (void)b;
 	return rng_next(rng) - 0.5;
@@ -222,7 +266,7 @@ int main(int argc, char **argv) {
 		const char *name;
 		void (*dump)(void);
 	} all[] = {{"num", dump_num}, {"options", dump_options}, {"colors", dump_colors}, {"cells", dump_cells}, {"sort", dump_sort},
-		{"mesh-scene", dump_mesh_scene}};
+		{"mesh-scene", dump_mesh_scene}, {"shapes", dump_shapes}};
 	for (size_t i = 0; argc == 2 && i < sizeof all / sizeof *all; i++) {
 		if (strcmp(argv[1], all[i].name) == 0) {
 			all[i].dump();
