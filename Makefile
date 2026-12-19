@@ -6,7 +6,12 @@ TESTFLAGS := $(WARN) -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=a
 FIXTURES := $(patsubst tests/fixtures/%.txt,%,$(wildcard tests/fixtures/*.txt))
 UNITS := $(patsubst tests/test_%.c,%,$(wildcard tests/test_*.c))
 
-.PHONY: test fixtures clean $(FIXTURES:%=check-%) $(UNITS:%=unit-%)
+MINGW := x86_64-w64-mingw32
+WIN := $(wildcard src/win/*.c)
+WINFLAGS := $(WARN) -Os -municode -mwindows -DUNICODE -D_UNICODE -D_WIN32_WINNT=0x0A00 \
+	-ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables
+
+.PHONY: win test fixtures clean $(FIXTURES:%=check-%) $(UNITS:%=unit-%)
 test: $(FIXTURES:%=check-%) $(UNITS:%=unit-%)
 
 build/core/%.o: src/core/%.c $(HDRS)
@@ -27,6 +32,16 @@ $(FIXTURES:%=check-%): check-%: build/dump
 	@python3 tests/compare.py tests/fixtures/$*.txt build/$*.out
 $(UNITS:%=unit-%): unit-%: build/test_%
 	@$< && echo "ok   $*"
+
+win: build/Skifte.exe
+build/win/%.o: src/%.c $(HDRS)
+	@mkdir -p $(@D)
+	$(MINGW)-gcc $(WINFLAGS) -c $< -o $@
+build/win/app.res: src/win/app.rc src/win/app.ico src/win/app.manifest $(HDRS)
+	@mkdir -p $(@D)
+	$(MINGW)-windres -Isrc/win -O coff $< -o $@
+build/Skifte.exe: $(CORE:src/%.c=build/win/%.o) $(WIN:src/%.c=build/win/%.o) build/win/app.res
+	$(MINGW)-gcc $(WINFLAGS) -static-libgcc -Wl,--gc-sections -s $^ -o $@
 
 fixtures:
 	tests/ref/make.sh

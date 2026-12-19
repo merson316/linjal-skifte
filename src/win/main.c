@@ -1,0 +1,45 @@
+/* One program that runs in several ways, by how it's started:
+ *
+ *   (nothing)                        the tray, or settings if the file is a .scr
+ *   --render next | same             draws and sets the wallpapers, then ends
+ *   --render-file seed w h file      draws one PNG
+ *   --settings, /c, /c:window        settings
+ *   /s                               the screensaver
+ *   /p window, /p:window             the screensaver inside Windows' own dialog
+ */
+#include <stdlib.h>
+
+#include "app.h"
+
+#include <shellapi.h>
+
+#include "com.h"
+#include "core/raster.h"
+#include "png.h"
+
+static int render_file(wchar_t **words) {
+	int w = _wtoi(words[1]), h = _wtoi(words[2]);
+	if (w < 1 || h < 1 || w > RASTER_MOST || h > RASTER_MOST) return EXIT_FAILED;
+	Pattern pattern = pattern_random(wcstoul(words[0], NULL, 10));
+	uint8_t *pixels = malloc((size_t)w * h * 4);
+	bool done = pixels && com_start() && draw_pattern(&pattern, w, h, pixels) &&
+		png_write(words[3], pixels, w, h);
+	free(pixels);
+	return done ? EXIT_DONE : EXIT_FAILED;
+}
+
+static bool is(const wchar_t *word, const wchar_t *name) { return lstrcmpiW(word, name) == 0; }
+
+static int run(int count, wchar_t **words) {
+	if (count == 0) return EXIT_FAILED;
+	if (is(words[0], L"--render-file") && count == 5) return render_file(&words[1]);
+	return EXIT_USAGE;
+}
+
+int WINAPI wWinMain(HINSTANCE instance, HINSTANCE before, wchar_t *line, int show) {
+	(void)instance, (void)before, (void)line, (void)show;
+	int count;
+	wchar_t **words = CommandLineToArgvW(GetCommandLineW(), &count);
+	if (!words) return EXIT_FAILED;
+	return run(count - 1, words + 1);
+}
