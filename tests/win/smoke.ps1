@@ -69,26 +69,43 @@ public static class Native {
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     public static extern uint RegisterWindowMessage(string name);
 }
+[ComImport, Guid("B92B56A9-8B55-4E14-9A89-0199BBB6F93B"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+public interface IDesktopWallpaper {
+    void SetWallpaper([MarshalAs(UnmanagedType.LPWStr)] string monitor, [MarshalAs(UnmanagedType.LPWStr)] string path);
+    [return: MarshalAs(UnmanagedType.LPWStr)] string GetWallpaper([MarshalAs(UnmanagedType.LPWStr)] string monitor);
+    [return: MarshalAs(UnmanagedType.LPWStr)] string GetMonitorDevicePathAt(uint index);
+}
+public static class Desktop {
+    static readonly IDesktopWallpaper it = (IDesktopWallpaper)Activator.CreateInstance(
+        Type.GetTypeFromCLSID(new Guid("C2CF3110-460E-4FC1-B9D0-8A1C0C9CC4BD")));
+    public static string Get() { return it.GetWallpaper(it.GetMonitorDevicePathAt(0)); }
+    public static void Set(string path) { it.SetWallpaper(null, path); }
+}
 '@
-function Wallpaper {
+# There are two ways to set and ask for the wallpaper, and they don't always agree.
+function Wallpaper { [Desktop]::Get() }
+function Wallpaper-Old {
     $text = New-Object Text.StringBuilder 1024
     $null = [Native]::SystemParametersInfo(0x73, 1024, $text, 0)
     $text.ToString()
 }
-# Explorer hears of it a little later, and it's Explorer that Skifte asks.
 function Set-Wallpaper([string]$path) {
+    [Desktop]::Set($path)
+    Start-Sleep 1
+}
+function Set-Wallpaper-Old([string]$path) {
     $null = [Native]::SystemParametersInfo(0x14, 0, $path, 3)
-    Start-Sleep 2
+    Start-Sleep 1
 }
 function Show-Kept {
-    Write-Host "---  now: $(Wallpaper)"
+    Write-Host "---  now: $(Wallpaper) or $(Wallpaper-Old)"
     Get-Content (Join-Path $data 'state.ini') -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "---  $_" }
 }
 function Drawn { @(Get-ChildItem $data -Filter 'wall-*.png') }
 $before = Join-Path $folder 'before.png'
 Copy-Item $png $before
-Set-Wallpaper $before
-$desktop = (Wallpaper) -eq $before
+$desktop = $false
+try { Set-Wallpaper $before; $desktop = (Wallpaper) -eq $before } catch { Write-Host "---  $_" }
 if ($desktop) { $desktop = (Run '--self-test', 'desktop') -eq 0 }
 if (-not $desktop) { Write-Host 'SKIPPED: desktop (none to set a wallpaper on here)' }
 else {
@@ -106,14 +123,21 @@ else {
     Check ((Wallpaper) -eq $before) 'the old wallpaper is the one from before'
     Remove-Item $data -Recurse -Force
 
-    Set-Wallpaper ''
+    Set-Wallpaper-Old ''
     $null = Run '--render', 'next'
-    Check ((Run '--self-test', 'restore') -eq 0 -and (Wallpaper) -eq '') 'puts a plain colour back'
+    Check ((Run '--self-test', 'restore') -eq 0 -and (Wallpaper-Old) -eq '') 'puts a plain colour back'
     Remove-Item $data -Recurse -Force
 
     Set-Wallpaper $before
     $null = Run '--render', 'next'
     Check ((Run '--self-test', 'other-monitor') -eq 0 -and (Run '--self-test', 'restore') -eq 0 -and (Wallpaper) -eq $before) 'a monitor that was not there before gets the old wallpaper too'
+    Remove-Item $data -Recurse -Force
+
+    $older = Join-Path $folder 'older.png'
+    Copy-Item $png $older
+    Set-Wallpaper-Old $older
+    $null = Run '--render', 'next'
+    Check ((Run '--self-test', 'restore') -eq 0 -and (Wallpaper) -eq $older) 'puts back a picture that was set the older way'
     Remove-Item $data -Recurse -Force
 
     $lost = Join-Path $folder 'lost.png'

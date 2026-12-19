@@ -39,6 +39,31 @@ static bool is_file(const wchar_t *path) {
 	return what != INVALID_FILE_ATTRIBUTES && !(what & FILE_ATTRIBUTE_DIRECTORY);
 }
 
+/* A copy that Windows makes of the picture it shows. */
+static bool is_windows_own(const wchar_t *path) {
+	return wcsstr(path, L"\\Microsoft\\Windows\\Themes\\") != NULL;
+}
+
+/* The pictures that the monitors show; "" for a plain colour. Programs can also set one for all
+ * monitors with an older call, and then IDesktopWallpaper goes on giving the pictures from
+ * before that. So a picture that only the older call knows of is the newer one. */
+static void pictures_of(IDesktopWallpaper *desktop, wchar_t **monitors, int count,
+	wchar_t pictures[][PATH_ROOM]) {
+	wchar_t one[PATH_ROOM] = L"";
+	bool asked = SystemParametersInfoW(SPI_GETDESKWALLPAPER, PATH_ROOM, one, 0);
+	bool known = false;
+	for (int i = 0; i < count; i++) {
+		wchar_t *path = NULL;
+		pictures[i][0] = 0;
+		if (SUCCEEDED(IDesktopWallpaper_GetWallpaper(desktop, monitors[i], &path)) && path)
+			lstrcpynW(pictures[i], path, PATH_ROOM);
+		com_free(path);
+		known |= lstrcmpiW(pictures[i], one) == 0;
+	}
+	if (!asked || known || is_windows_own(one)) return;
+	for (int i = 0; i < count; i++) lstrcpynW(pictures[i], one, PATH_ROOM);
+}
+
 /* One process at a time changes the wallpaper, or each would take the other's pictures away. */
 static HANDLE take_turn(void) {
 	HANDLE turn = CreateMutexW(NULL, FALSE, L"Local\\SkifteRender");
@@ -119,16 +144,18 @@ bool desktop_backup(void) {
 	if (type == BG_SLIDESHOW) keep_slideshow(desktop);
 	wchar_t *monitors[MOST_MONITORS];
 	int count = monitors_of(desktop, monitors);
+	static wchar_t pictures[MOST_MONITORS][PATH_ROOM];
+	pictures_of(desktop, monitors, count, pictures);
 	for (int i = 0; i < count; i++) {
-		wchar_t name[32], copy[PATH_ROOM], *path = NULL;
-		if (SUCCEEDED(IDesktopWallpaper_GetWallpaper(desktop, monitors[i], &path)) && path && *path) {
+		wchar_t name[32], copy[PATH_ROOM], file[64];
+		const wchar_t *path = pictures[i];
+		if (*path) {
 			numbered(name, L"monitor", i);
 			store_set(BEFORE, name, monitors[i]);
 			numbered(name, L"picture", i);
 			store_set(BEFORE, name, path);
 			/* The file may be one that Windows writes over, so a copy is kept too. */
 			const wchar_t *dot = wcsrchr(path, L'.');
-			wchar_t file[64];
 			_snwprintf(file, ARRAYSIZE(file), L"before-%d%ls", i,
 				dot && wcslen(dot) < 8 && !wcschr(dot, L'\\') ? dot : L".jpg");
 			if (store_path(file, copy) && CopyFileW(path, copy, FALSE)) {
@@ -136,7 +163,6 @@ bool desktop_backup(void) {
 				store_set(BEFORE, name, copy);
 			}
 		}
-		com_free(path);
 		com_free(monitors[i]);
 	}
 	IDesktopWallpaper_Release(desktop);
@@ -165,7 +191,7 @@ static bool kept_picture(int i, wchar_t path[PATH_ROOM]) {
 	numbered(name, L"picture", i);
 	store_get(BEFORE, name, path);
 	/* Windows writes the picture it shows to its own files, so those are ours by now. */
-	if (is_file(path) && !wcsstr(path, L"\\Microsoft\\Windows\\Themes\\")) return true;
+	if (is_file(path) && !is_windows_own(path)) return true;
 	numbered(name, L"copy", i);
 	store_get(BEFORE, name, path);
 	return is_file(path);
@@ -214,23 +240,22 @@ static bool had_picture(void) {
 }
 
 bool desktop_shows_ours(void) {
+	static wchar_t pictures[MOST_MONITORS][PATH_ROOM];
 	wchar_t *monitors[MOST_MONITORS], start[PATH_ROOM];
 	if (!store_path(L"wall-", start)) return false;
 	IDesktopWallpaper *desktop = open_desktop();
 	if (!desktop) return false;
-	int count = monitors_of(desktop, monitors), ours = 0;
+	int count = monitors_of(desktop, monitors);
+	bool ours = false;
+	pictures_of(desktop, monitors, count, pictures);
 	for (int i = 0; i < count; i++) {
 		RECT place;
-		wchar_t *path = NULL;
-		if (IDesktopWallpaper_GetMonitorRECT(desktop, monitors[i], &place) == S_OK) {
-			if (SUCCEEDED(IDesktopWallpaper_GetWallpaper(desktop, monitors[i], &path)) && path &&
-				_wcsnicmp(path, start, wcslen(start)) == 0) ours++;
-		}
-		com_free(path);
+		if (IDesktopWallpaper_GetMonitorRECT(desktop, monitors[i], &place) == S_OK)
+			ours |= _wcsnicmp(pictures[i], start, wcslen(start)) == 0;
 		com_free(monitors[i]);
 	}
 	IDesktopWallpaper_Release(desktop);
-	return ours > 0;
+	return ours;
 }
 
 static enum Restore put_back(void) {

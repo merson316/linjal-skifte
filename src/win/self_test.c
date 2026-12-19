@@ -124,7 +124,10 @@ static int remove_all(void) {
 	EXPECT(com_start());
 	EXPECT(install_startup_set(true) && install_saver_set(true));
 	EXPECT(install_remove() == RESTORED);
-	EXPECT(!install_startup_get() && !install_saver_get());
+	/* Not through install_saver_get, which would make the folder again. */
+	wchar_t chosen[PATH_ROOM];
+	read_registry(SAVERS, L"SCRNSAVE.EXE", chosen);
+	EXPECT(!install_startup_get() && !wcsstr(chosen, L"Skifte"));
 	return 0;
 }
 
