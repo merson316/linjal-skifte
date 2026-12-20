@@ -25,6 +25,7 @@ The first design still holds: resource usage is key, and the tray process stays 
 
 - The preview shows a pattern as the choices now stand, and changes with each of them. "Another" shows the next; "Use this" saves and puts it on the desktop.
 - Light or dark as Windows is, with its accent colour. In a high contrast theme, that theme's colours.
+- The preview has the shape and layout of the main monitor. "Use this" puts that one pattern on every monitor; after that each gets its own again, if that's chosen.
 - Nothing is changed before Save (or "Use this"). On the first run, what was previewed is the first wallpaper.
 
 ## The choices
@@ -54,7 +55,7 @@ Left out, as few would miss them: hotkeys, different choices for each monitor, t
     Quit
 
 - Windows' own menu, dark when Windows is, with icons.
-- Previous goes back up to nine. Save copies the picture to `Pictures\Skifte` and shows it there.
+- Previous goes back up to nine. Earlier patterns are drawn with the choices as they are now, so one that's no longer wanted comes back as another. Save copies the picture to `Pictures\Skifte` and shows it there.
 
 ## Limits
 

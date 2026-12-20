@@ -19,7 +19,8 @@ bool install_startup_set(bool on);
 
 /* The screensaver is a copy of the program in Windows' system folder, beside Windows' own. Only an
  * administrator can write there, so Windows asks for approval when it's put there, brought up to
- * date or taken away; which screensaver is chosen is this user's own setting and needs none. */
+ * date or taken away; which screensaver is chosen is this user's own setting and needs none.
+ * Other users of the PC share the copy, and lose it too if one of them has it taken away. */
 
 /* Where the copy is. */
 bool install_saver_path(wchar_t *path, int room);

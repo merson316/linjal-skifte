@@ -18,4 +18,8 @@ bool draw_pattern(const Pattern *pattern, int width, int height, uint8_t *pixels
 /* The same with everything in it larger or smaller, in percent. */
 bool draw_pattern_sized(const Pattern *pattern, int percent, int width, int height, uint8_t *pixels);
 
+/* The same, small: what a screen of the first size would show, drawn in the second. */
+bool draw_preview_of(const Pattern *pattern, int percent, int screen_w, int screen_h, int width,
+	int height, uint8_t *pixels);
+
 #endif

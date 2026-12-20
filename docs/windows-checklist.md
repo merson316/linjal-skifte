@@ -7,10 +7,12 @@ signed: choose "More info", then "Run anyway".
 
 **Wallpaper**
 
-- [ ] Start `Skifte.exe` for the first time. The settings open, and nothing changes until OK.
-- [ ] Press OK. A pattern appears within a few seconds, a different one on each monitor, and the
-      icon is by the clock (perhaps behind the small arrow).
-- [ ] Double-click the icon. The wallpaper changes.
+- [ ] Start `Skifte.exe` for the first time. The settings open, and nothing changes until Save.
+- [ ] Press Save. The pattern from the preview appears within a few seconds, on every monitor, and
+      the icon is by the clock (perhaps behind the small arrow).
+- [ ] Double-click the icon. The wallpaper changes, to a different one on each monitor.
+- [ ] Right-click the icon. The menu is dark if Windows is. Previous brings the last one back; Save
+      this picture opens `Pictures\Skifte` with it.
 - [ ] Set "1 minute" and wait. It changes each minute. Set it back afterwards.
 - [ ] Choose Pause. It stops changing, and the icon's tip says "paused". Next still works.
 - [ ] Unplug a monitor and plug it in again. Each monitor keeps its pattern, drawn to fit.
@@ -26,22 +28,30 @@ signed: choose "More info", then "Run anyway".
 
 **Screensaver**
 
-- [ ] Tick "Use as my screensaver" and press OK. Windows asks for approval. "Wait time..." opens Windows' own dialog with
-      Skifte chosen and a small preview running.
+- [ ] Turn on "Use as my screensaver" and press Save. Windows asks for approval. "When it starts"
+      opens Windows' own dialog with Skifte chosen and a small preview running.
 - [ ] Press Preview there. A pattern covers each monitor and fades to others; a key, a click or
       the mouse ends it.
+
+**Settings window**
+
+- [ ] The preview changes with each choice, and "Use this" puts that very pattern on the desktop.
+- [ ] Change Windows between light and dark while it's open. It follows.
+- [ ] With Tab, the arrows and Space everything can be reached and chosen, and you see where you are.
+- [ ] Drag it to a monitor with another scaling, if you have one. It changes size once, smoothly.
+- [ ] On a laptop, turn on "Wait while on battery" and unplug. It changes once you plug in.
 
 **Looks and weight**
 
 - [ ] The settings window is sharp and nothing is cut off at your text size.
 - [ ] In Task Manager's Details, Skifte has under 3 MB in "Memory (private working set)" and 0 CPU.
-- [ ] Tick "Start when I sign in", sign out and in. The icon is there.
+- [ ] Turn on "Start when I sign in", sign out and in. The icon is there.
 
 **Remove** (do this last)
 
 - [ ] With two monitors showing different pictures before the first start, each gets its own back.
 - [ ] Anything you've chosen in Windows since then stays as it is.
-- [ ] In the settings, choose Remove. Your earlier wallpaper and screensaver are back, the icon is
+- [ ] In the settings, under Advanced, choose Remove. Your earlier wallpaper and screensaver are back, the icon is
       gone, and it no longer starts at sign-in. Windows asks for approval if the screensaver was on. If you had Windows Spotlight, Skifte says that
       Windows doesn't let programs turn it on, and opens the page where you can.
 - [ ] `%LOCALAPPDATA%\Skifte` is gone. One picture stays there only if it's the wallpaper you

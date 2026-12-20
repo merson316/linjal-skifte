@@ -30,6 +30,7 @@ bool store_set(const wchar_t *section, const wchar_t *name, const wchar_t *value
  * going back drops the newest. */
 bool store_seed(const wchar_t *monitor, uint32_t *seed);
 void store_set_seed(const wchar_t *monitor, uint32_t seed);
+void store_replace_seed(const wchar_t *monitor, uint32_t seed); /* without keeping the newest */
 bool store_seed_before(const wchar_t *monitor, uint32_t *seed);
 void store_go_back(const wchar_t *monitor);
 

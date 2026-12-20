@@ -13,9 +13,17 @@ allows sharing.**
 
 ## Using it
 
-Put `Skifte.exe` in a folder where it can stay (not inside the zip) and start it. Right-click its icon for the settings; double-click for
-another wallpaper. Windows asks for an administrator's approval when the screensaver is turned on
-or off, as its file goes with Windows' own in `System32`; nothing else needs that. Remove, in the settings, puts everything back; then delete the file.
+Put `Skifte.exe` in a folder where it can stay (not inside the zip) and start it. Double-click its
+icon for another wallpaper. Right-click it to go back to the previous one, save the picture, change
+how often it changes, pause, or open the settings.
+
+The settings show a preview of what you choose: which of the 15 patterns, which colours (or four of
+your own), when it changes, the screensaver, and under Advanced the size, brightness and colour
+strength. The window is light or dark as Windows is.
+
+Windows asks for an administrator's approval when the screensaver is turned on or off, as its file
+goes with Windows' own in `System32`; nothing else needs that. Remove, under Advanced, puts
+everything back; then delete the file.
 
 ## Building (Debian)
 
@@ -41,7 +49,7 @@ On GitHub's Windows runner (`tests/win/smoke.ps1`) unless it says otherwise:
 | Drawing and saving one 3840 x 2160 wallpaper | under 1 s | 0.14 to 0.52 s, by kind |
 | Drawing alone, on a Raspberry Pi 5 (`build/bench`) | | 0.04 to 0.27 s |
 | Screensaver between fades | | 0 ms CPU in 5 s |
-| Program size | under 500 KB | 143 KB |
+| Program size | under 500 KB | 184 KB |
 
 Windows also counts about 10 MB of its own shared libraries in the tray's working set.
 

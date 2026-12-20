@@ -46,6 +46,9 @@ static int settings(void) {
 	for (uint32_t i = 1; i <= 12; i++) store_set_seed(monitor, i);
 	store_set_seed(monitor, 12); /* the same again isn't another */
 	EXPECT(store_any_before() && store_any_seed(&seed) && seed == 12);
+	store_replace_seed(monitor, 13);
+	EXPECT(store_seed(monitor, &seed) && seed == 13);
+	EXPECT(store_seed_before(monitor, &seed) && seed == 11);
 	for (uint32_t i = 11; i >= 3; i--) {
 		EXPECT(store_seed_before(monitor, &seed) && seed == i);
 		store_go_back(monitor);

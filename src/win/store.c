@@ -173,6 +173,13 @@ void store_set_seed(const wchar_t *monitor, uint32_t seed) {
 	put_seeds(monitor, seeds, count < SEEDS_MOST ? count + 1 : SEEDS_MOST);
 }
 
+void store_replace_seed(const wchar_t *monitor, uint32_t seed) {
+	uint32_t seeds[SEEDS_MOST];
+	int count = get_seeds(monitor, seeds);
+	seeds[0] = seed;
+	put_seeds(monitor, seeds, count > 0 ? count : 1);
+}
+
 bool store_seed_before(const wchar_t *monitor, uint32_t *seed) {
 	uint32_t seeds[SEEDS_MOST] = {0};
 	int count = get_seeds(monitor, seeds);

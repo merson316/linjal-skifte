@@ -1,6 +1,7 @@
 #ifndef DESKTOP_H
 #define DESKTOP_H
 #include <stdbool.h>
+#include <stdint.h>
 
 /* The wallpaper. All but desktop_is_busy need com_start first. */
 
@@ -23,8 +24,9 @@ enum Render {
 	                  * that the user has chosen since are left alone */
 };
 
-/* Draws and sets a wallpaper for each monitor. True if any was set; the others keep theirs. */
-bool desktop_render(enum Render what);
+/* Draws and sets a wallpaper for each monitor. True if any was set; the others keep theirs. With a
+ * seed, which only goes with RENDER_NEXT, that pattern is drawn on every monitor. */
+bool desktop_render(enum Render what, const uint32_t *wanted);
 
 /* Copies the pictures on the desktop to the user's own and shows them there. */
 bool desktop_save_pictures(void);

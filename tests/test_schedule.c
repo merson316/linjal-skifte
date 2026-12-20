@@ -38,5 +38,7 @@ int main(void) {
 	CHECK(!p.draw && p.wait_seconds == -1);
 	p = plan((Moment){.last_change = last, .now = last + 50 * 60, .minutes = 60, .on_battery = true});
 	CHECK(!p.draw && p.wait_seconds == 600);
+	/* The first wallpaper is wanted now, whatever comes after. */
+	CHECK(plan((Moment){.last_change = 0, .now = last, .minutes = 60, .on_battery = true}).draw);
 	CHECK_DONE();
 }

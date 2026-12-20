@@ -36,6 +36,8 @@ static struct {
 	ULONGLONG started; /* when it was started */
 	bool redraw;       /* the monitors or settings changed: draw the same patterns again */
 	enum Render asked; /* what the user asked for while it was drawing */
+	uint32_t seed;     /* the pattern asked for, if has_seed */
+	bool has_seed;
 } tray;
 
 HANDLE start_self(const wchar_t *words) {
@@ -66,15 +68,24 @@ static bool on_battery(void) {
 
 static void render(enum Render what) {
 	if (tray.drawing) return;
-	tray.drawing = start_self(what == RENDER_SAME ? L"--render same" :
+	wchar_t words[32];
+	if (what == RENDER_NEXT && tray.has_seed)
+		_snwprintf(words, ARRAYSIZE(words), L"--render next %lu", (unsigned long)tray.seed);
+	else wcscpy(words, what == RENDER_SAME ? L"--render same" :
 		what == RENDER_PREVIOUS ? L"--render previous" : L"--render next");
+	if (what != RENDER_SAME) tray.has_seed = false;
+	tray.drawing = start_self(words);
 	tray.started = GetTickCount64();
 	/* Failed or not, the next try is an interval away. */
 	if (what != RENDER_SAME) store_set_last_change(store_now());
 }
 
 /* What the user asks for comes at once, or after what's being drawn. */
-static void ask(enum Render what) {
+static void ask(enum Render what, const uint32_t *seed) {
+	tray.has_seed = seed != NULL;
+	if (seed) tray.seed = *seed;
+	/* It's drawn as the settings and monitors are now. */
+	if (what == RENDER_NEXT) tray.redraw = false;
 	if (tray.drawing) tray.asked = what;
 	else render(what);
 }
@@ -208,8 +219,8 @@ static void start_and_forget(const wchar_t *words) {
 
 static void choose(int item) {
 	switch (item) {
-	case MENU_NEXT: ask(RENDER_NEXT); break;
-	case MENU_PREVIOUS: ask(RENDER_PREVIOUS); break;
+	case MENU_NEXT: ask(RENDER_NEXT, NULL); break;
+	case MENU_PREVIOUS: ask(RENDER_PREVIOUS, NULL); break;
 	case MENU_SAVE: start_and_forget(L"--save"); break;
 	case MENU_SETTINGS: start_and_forget(L"--settings"); break;
 	case MENU_QUIT: quit(); return;
@@ -224,7 +235,9 @@ static void choose(int item) {
 static void reload(void) {
 	Settings before = tray.settings;
 	tray.settings = store_load();
-	if (store_last_change() && !settings_look_alike(&before, &tray.settings)) tray.redraw = true;
+	bool alike = settings_look_alike(&before, &tray.settings) &&
+		(before.one_for_all || !tray.settings.one_for_all);
+	if (store_last_change() && !alike) tray.redraw = true;
 	show_icon(NIM_MODIFY);
 	plan();
 }
@@ -247,7 +260,8 @@ static LRESULT CALLBACK on_message(HWND window, UINT message, WPARAM w, LPARAM l
 	case TRAY_NEXT:
 		tray.settings = store_load();
 		show_icon(NIM_MODIFY);
-		choose(MENU_NEXT);
+		ask(RENDER_NEXT, w ? &(uint32_t){(uint32_t)l} : NULL);
+		plan();
 		return 0;
 	case TRAY_QUIT: quit(); return 0;
 	case WM_WTSSESSION_CHANGE:

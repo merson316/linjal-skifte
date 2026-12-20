@@ -103,8 +103,9 @@ static void fade(void) {
 		(double)(GetTickCount64() - saver.fade_start) / saver.settings.fade_ms : 1;
 	bool done = at >= 1 || !saver.blend;
 	BYTE share = done ? 255 : (BYTE)(255 * (at - saver.faded) / (1 - saver.faded));
-	if (!done && share == 0) return;
-	saver.faded = at;
+	/* With less, colours that are close would be rounded to no change at all. */
+	if (!done && share < 8) return;
+	saver.faded += (1 - saver.faded) * share / 255;
 	for (int i = 0; i < saver.count; i++) {
 		Screen *screen = &saver.screens[i];
 		if (!screen->next.dc) continue;

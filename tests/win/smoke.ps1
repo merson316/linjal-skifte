@@ -68,6 +68,8 @@ public static class Native {
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     public static extern bool PostMessage(IntPtr window, uint message, IntPtr a, IntPtr b);
     [DllImport("user32.dll")]
+    public static extern bool IsIconic(IntPtr window);
+    [DllImport("user32.dll")]
     public static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     public static extern uint RegisterWindowMessage(string name);
@@ -132,8 +134,16 @@ else {
     $last = (Get-FileHash (Drawn)[0].FullName).Hash
     $null = Run '--render', 'next'
     Check ((Run '--render', 'previous') -eq 0 -and (Get-FileHash (Drawn)[0].FullName).Hash -eq $last) 'goes back to the one before'
+    $null = Run '--render', 'next', '42'
+    $size = [Drawing.Image]::FromFile((Drawn)[0].FullName)
+    $null = Run '--render-file', '42', $size.Width, $size.Height, "`"$(Join-Path $folder '42.png')`""
+    $size.Dispose()
+    Check ((Get-FileHash (Drawn)[0].FullName).Hash -eq (Get-FileHash (Join-Path $folder '42.png')).Hash) 'draws the one it is given'
+    $null = Run '--render', 'previous'
     $saved = Join-Path ([Environment]::GetFolderPath('MyPictures')) 'Skifte'
     Check ((Run '--save') -eq 0 -and (Get-FileHash (Get-ChildItem $saved)[0].FullName).Hash -eq $last) 'saves the picture'
+    $null = Run '--save'
+    Check (@(Get-ChildItem $saved).Count -eq 2 * (Drawn).Count) 'saving again keeps the one there was'
     Remove-Item $saved -Recurse -Force
     Check ((Run '--self-test', 'restore') -eq 0) 'puts the old wallpaper back'
     Check ((Wallpaper) -eq $before) 'the old wallpaper is the one from before'
@@ -310,7 +320,15 @@ Start-Sleep 1
 $null = [Native]::PostMessage((Dialog), 0x111, 111, 0)
 Check (Until { (Changed) -gt $last } 20) 'puts the preview on the desktop'
 Check ((Dialog) -ne 0) 'and stays open'
-$null = [Native]::PostMessage((Dialog), 0x111, 2, 0)
+function Minutes { (Get-Content (Join-Path $data 'settings.ini')) -match '^minutes=' }
+$null = [Native]::PostMessage((Dialog), 0x112, 0xf020, 0)
+Check (Until { [Native]::IsIconic((Dialog)) } 5) 'can be minimised'
+$null = Start-Process $exe
+Check (Until { -not [Native]::IsIconic((Dialog)) } 10) 'and is brought back by another start'
+$null = [Native]::PostMessage((Tray), 0x111, 101, 0)
+Check (Until { (Minutes) -eq 'minutes=5' } 5) 'the menu changes how often'
+$null = [Native]::PostMessage((Dialog), 0x111, 1, 0)
+Check ((Until { (Dialog) -eq 0 } 10) -and (Minutes) -eq 'minutes=5') 'and saving the settings leaves that alone'
 $null = Until { (Dialog) -eq 0 } 10
 Set-Dark 1
 $null = Start-Process $exe

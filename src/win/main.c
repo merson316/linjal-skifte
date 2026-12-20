@@ -1,7 +1,8 @@
 /* One program that runs in several ways, by how it's started:
  *
  *   (nothing)                        the tray, or settings if the file is a .scr
- *   --render next | same             draws and sets the wallpapers, then ends
+ *   --render next [seed]             draws and sets the wallpapers, then ends
+ *   --render previous | same         draws and sets the wallpapers, then ends
  *   --render-file seed w h file      draws one PNG
  *   --settings, /c, /c:window        settings
  *   --self-test part                 checks itself (tests/win/smoke.ps1)
@@ -35,10 +36,10 @@ static int render_file(wchar_t **words) {
 	return done ? EXIT_DONE : EXIT_FAILED;
 }
 
-static int render(enum Render what) {
+static int render(enum Render what, const uint32_t *wanted) {
 	/* It's done in the background, so anything else goes first. */
 	SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS);
-	return com_start() && desktop_render(what) ? EXIT_DONE : EXIT_FAILED;
+	return com_start() && desktop_render(what, wanted) ? EXIT_DONE : EXIT_FAILED;
 }
 
 static int save_pictures(void) {
@@ -68,9 +69,13 @@ static int run(HINSTANCE instance, int count, wchar_t **words) {
 		return install_is_screensaver_file() ? dialog_run(instance, NULL) : tray_run(instance);
 	if (is(words[0], L"--render-file") && count == 5) return render_file(&words[1]);
 	if (is(words[0], L"--render") && count == 2) {
-		if (is(words[1], L"next")) return render(RENDER_NEXT);
-		if (is(words[1], L"previous")) return render(RENDER_PREVIOUS);
-		if (is(words[1], L"same")) return render(RENDER_SAME);
+		if (is(words[1], L"next")) return render(RENDER_NEXT, NULL);
+		if (is(words[1], L"previous")) return render(RENDER_PREVIOUS, NULL);
+		if (is(words[1], L"same")) return render(RENDER_SAME, NULL);
+	}
+	if (is(words[0], L"--render") && count == 3 && is(words[1], L"next")) {
+		uint32_t seed = wcstoul(words[2], NULL, 10);
+		return render(RENDER_NEXT, &seed);
 	}
 	if (is(words[0], L"--self-test") && count == 2) return self_test(words[1]);
 	if (is(words[0], L"--settings") && count == 1) return dialog_run(instance, NULL);

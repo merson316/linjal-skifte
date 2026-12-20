@@ -76,6 +76,9 @@ static struct {
 
 	Settings settings;
 	bool first_run, startup, saver;
+	/* As they were before the user changed them here; they can be changed elsewhere too. */
+	bool startup_before, saver_before, asked_to_update;
+	int minutes_before;
 	uint32_t seed; /* of the preview */
 	Pattern shown;
 	uint32_t *pictures[KIND_COUNT + 1];
@@ -93,19 +96,20 @@ static struct {
 	int kinds_drawn;
 	Pattern pattern;
 	int size;
-	SIZE preview, tile;
-} artist;
+	SIZE screen, preview, tile;
+} artist = {.kinds_drawn = KIND_COUNT};
 
 /* A seed that gives each kind, for its picture. */
 static const uint32_t SEEDS[KIND_COUNT] = {4, 7, 6, 30, 10, 36, 15, 1, 25, 18, 2, 59, 3, 31, 23};
 
 /* Takes the next picture to draw; the preview goes first. False if there's none. */
-static bool next_picture(int *number, Pattern *pattern, int *percent, SIZE *size) {
+static bool next_picture(int *number, Pattern *pattern, int *percent, SIZE *screen, SIZE *size) {
 	if (artist.preview_wanted) {
 		artist.preview_wanted = false;
 		*number = PREVIEW;
 		*pattern = artist.pattern;
 		*percent = artist.size;
+		*screen = artist.screen;
 		*size = artist.preview;
 		return true;
 	}
@@ -113,7 +117,7 @@ static bool next_picture(int *number, Pattern *pattern, int *percent, SIZE *size
 	*number = artist.kinds_drawn++;
 	*pattern = pattern_random(SEEDS[*number]);
 	*percent = 160; /* or there'd be too much in it to see at this size */
-	*size = artist.tile;
+	*screen = *size = artist.tile;
 	return true;
 }
 
@@ -121,9 +125,9 @@ static DWORD WINAPI draw_pictures(void *window) {
 	for (;;) {
 		int number = 0, percent = 100;
 		Pattern pattern = {0};
-		SIZE size = {0};
+		SIZE screen = {0}, size = {0};
 		EnterCriticalSection(&artist.lock);
-		bool quit = artist.quit, any = !quit && next_picture(&number, &pattern, &percent, &size);
+		bool quit = artist.quit, any = !quit && next_picture(&number, &pattern, &percent, &screen, &size);
 		LeaveCriticalSection(&artist.lock);
 		if (quit) return 0;
 		if (!any) {
@@ -131,7 +135,7 @@ static DWORD WINAPI draw_pictures(void *window) {
 			continue;
 		}
 		uint32_t *pixels = malloc((size_t)size.cx * size.cy * 4);
-		if (pixels && draw_pattern_sized(&pattern, percent, size.cx, size.cy, (uint8_t *)pixels) &&
+		if (pixels && draw_preview_of(&pattern, percent, screen.cx, screen.cy, size.cx, size.cy, (uint8_t *)pixels) &&
 			PostMessageW(window, PICTURE, (WPARAM)(number | size.cx << 8), (LPARAM)pixels))
 			continue;
 		free(pixels);
@@ -154,11 +158,29 @@ static void stop_artist(void) {
 	while (PeekMessageW(&left, dialog.window, PICTURE, PICTURE, PM_REMOVE)) free((void *)left.lParam);
 }
 
+/* The main monitor, and how large it is when all of it has to fit in the preview's place. */
+static SIZE screen_size(void) {
+	SIZE screen = {GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)};
+	if (screen.cx < 1 || screen.cy < 1) screen = (SIZE){1920, 1080};
+	return screen;
+}
+
+static SIZE preview_size(void) {
+	SIZE screen = screen_size(), most = {px(PREVIEW_W), px(PREVIEW_H)}, size = most;
+	if ((int64_t)screen.cx * most.cy > (int64_t)screen.cy * most.cx) size.cy = MulDiv(most.cx, screen.cy, screen.cx);
+	else size.cx = MulDiv(most.cy, screen.cx, screen.cy);
+	if (size.cx < 1) size.cx = 1;
+	if (size.cy < 1) size.cy = 1;
+	return size;
+}
+
 static void want_pictures(bool kinds) {
+	if (!artist.thread) return; /* it starts once the window has its size */
 	EnterCriticalSection(&artist.lock);
 	artist.pattern = look_colors(dialog.shown, &dialog.settings.look);
 	artist.size = dialog.settings.look.size;
-	artist.preview = (SIZE){px(PREVIEW_W), px(PREVIEW_H)};
+	artist.screen = screen_size();
+	artist.preview = preview_size();
 	artist.tile = (SIZE){px(TILE_W), px(TILE_PICTURE_H)};
 	artist.preview_wanted = true;
 	if (kinds) artist.kinds_drawn = 0;
@@ -209,6 +231,8 @@ static void show_choice(void) {
 	invalidate(0, 0, RAIL, 230);
 }
 
+static void name_choice(int id);
+
 /* Puts what's chosen into the controls. */
 static void fill(void) {
 	const Settings *s = &dialog.settings;
@@ -220,6 +244,9 @@ static void fill(void) {
 	tick(IDC_BATTERY, s->battery_waits);
 	tick(IDC_STARTUP, dialog.startup);
 	tick(IDC_SAVER, dialog.saver);
+	name_choice(IDC_MINUTES);
+	name_choice(IDC_SECONDS);
+	name_choice(IDC_FADE);
 	SendMessageW(control_of(IDC_LOOK_SIZE)->window, TBM_SETPOS, TRUE, s->look.size);
 	SendMessageW(control_of(IDC_BRIGHTNESS)->window, TBM_SETPOS, TRUE, s->look.brightness);
 	SendMessageW(control_of(IDC_STRENGTH)->window, TBM_SETPOS, TRUE, s->look.strength);
@@ -278,6 +305,15 @@ static const wchar_t *choice_of(int id) {
 	int value = id == IDC_MINUTES ? s->wallpaper_minutes : id == IDC_SECONDS ? s->saver_seconds : s->fade_ms;
 	for (int i = 0;; i++)
 		if (values[i] == value) return texts[i];
+}
+
+/* Screen readers get a list's choice with its name. */
+static void name_choice(int id) {
+	const Control *c = control_of(id);
+	wchar_t text[96];
+	_snwprintf(text, ARRAYSIZE(text), L"%ls: %ls", c->text, choice_of(id));
+	SetWindowTextW(c->window, text);
+	InvalidateRect(c->window, NULL, FALSE);
 }
 
 static void draw_page(Canvas *c, const Control *control, State state) {
@@ -443,7 +479,8 @@ static void draw_slider(const NMCUSTOMDRAW *draw) {
 
 static void draw_preview(Canvas *c) {
 	const Palette *p = &dialog.colors;
-	int x = px(16), y = px(16), w = px(PREVIEW_W), h = px(PREVIEW_H);
+	SIZE size = preview_size();
+	int w = size.cx, h = size.cy, x = px(16) + (px(PREVIEW_W) - w) / 2, y = px(16) + (px(PREVIEW_H) - h) / 2;
 	const uint32_t *picture = dialog.pictures[PREVIEW];
 	if (picture && dialog.sizes[PREVIEW].cx == w && dialog.sizes[PREVIEW].cy == h)
 		canvas_picture(c, picture, x, y, w, h, px(8));
@@ -453,7 +490,7 @@ static void draw_preview(Canvas *c) {
 	int set = dialog.shown.set;
 	_snwprintf(text, ARRAYSIZE(text), L"%hs  \x00b7  %hs", KIND_NAMES[dialog.shown.kind],
 		set == SET_OWN ? "Your colours" : set == SET_MADE_UP ? "Made-up colours" : SET_NAMES[set]);
-	canvas_text(c, text, (RECT){x, px(193), x + w, px(215)}, dialog.small, p->faint, DT_CENTER | ONE_LINE);
+	canvas_text(c, text, (RECT){px(16), px(193), px(16 + PREVIEW_W), px(215)}, dialog.small, p->faint, DT_CENTER | ONE_LINE);
 }
 
 /* The cards behind the sliders, and how far each is. */
@@ -613,10 +650,11 @@ static void take_looks(void) {
 	RedrawWindow(dialog.window, NULL, NULL, RDW_INVALIDATE | RDW_ALLCHILDREN);
 }
 
-/* Sizes the window for its monitor, and puts it in the middle if it's new there. */
-static void place_window(int dpi, bool center) {
+/* Sizes the window for its monitor, and puts it where Windows says or else in the middle. */
+static void place_window(int dpi, const RECT *place) {
 	MONITORINFO monitor = {.cbSize = sizeof monitor};
-	GetMonitorInfoW(MonitorFromWindow(dialog.window, MONITOR_DEFAULTTONEAREST), &monitor);
+	GetMonitorInfoW(place ? MonitorFromRect(place, MONITOR_DEFAULTTONEAREST) :
+		MonitorFromWindow(dialog.window, MONITOR_DEFAULTTONEAREST), &monitor);
 	RECT work = monitor.rcWork;
 	/* Smaller than the user's text size asks for if it wouldn't fit. */
 	int tall = MulDiv(work.bottom - work.top, 96, HEIGHT + 40), across = MulDiv(work.right - work.left, 96, WIDTH + 16);
@@ -627,16 +665,18 @@ static void place_window(int dpi, bool center) {
 	AdjustWindowRectExForDpi(&size, (DWORD)GetWindowLongPtrW(dialog.window, GWL_STYLE), FALSE,
 		(DWORD)GetWindowLongPtrW(dialog.window, GWL_EXSTYLE), GetDpiForWindow(dialog.window));
 	int w = size.right - size.left, h = size.bottom - size.top;
-	SetWindowPos(dialog.window, NULL, (work.left + work.right - w) / 2, (work.top + work.bottom - h) / 2, w, h,
-		SWP_NOZORDER | SWP_NOACTIVATE | (center ? 0 : SWP_NOMOVE));
+	int x = place ? place->left : (work.left + work.right - w) / 2;
+	int y = place ? place->top : (work.top + work.bottom - h) / 2;
+	SetWindowPos(dialog.window, NULL, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
 	take_looks();
 }
 
 static void start(void) {
 	dialog.first_run = !store_exists() && !install_is_screensaver_file();
 	dialog.settings = store_load();
-	dialog.startup = install_startup_get();
-	dialog.saver = install_saver_get();
+	dialog.minutes_before = dialog.settings.wallpaper_minutes;
+	dialog.startup = dialog.startup_before = install_startup_get();
+	dialog.saver = dialog.saver_before = install_saver_get();
 	if (!store_any_seed(&dialog.seed)) dialog.seed = store_new_seed();
 	HINSTANCE instance = dialog.instance;
 	SendMessageW(dialog.window, WM_SETICON, ICON_BIG, (LPARAM)LoadIconW(instance, MAKEINTRESOURCEW(IDI_APP)));
@@ -649,7 +689,7 @@ static void start(void) {
 	if (leave) leave(dialog.window, DDC_DISABLE_ALL, DDC_DISABLE_ALL);
 	ui_dark_menus();
 	add_all();
-	place_window((int)GetDpiForWindow(dialog.window), true);
+	place_window((int)GetDpiForWindow(dialog.window), NULL);
 	start_artist();
 	if (install_is_screensaver_file()) {
 		/* Opened from Windows' dialog, this is the screensaver's copy: it can't start the tray
@@ -681,39 +721,53 @@ static void say_if_left(HWND owner) {
 
 /* Saves what's chosen. False, with the window left open, if something couldn't be done. */
 static bool save(void) {
-	HWND dialog_window = dialog.window;
-	/* Pausing is done from the menu, perhaps while this was open. */
-	dialog.settings.paused = store_load().paused;
+	HWND window = dialog.window;
 	bool startup = dialog.startup, saver = dialog.saver;
-	if (startup && !install_startup_get() && install_is_temporary()) {
-		say(dialog_window, L"Skifte is running from a temporary folder, perhaps from inside a zip, so it can't "
+	/* Only what was changed here: the rest may have been changed elsewhere while this was open. */
+	bool new_startup = startup != dialog.startup_before && startup != install_startup_get();
+	bool new_saver = saver != dialog.saver_before && saver != install_saver_get();
+	if (startup && new_startup && install_is_temporary()) {
+		say(window, L"Skifte is running from a temporary folder, perhaps from inside a zip, so it can't "
 			L"start when you sign in.\n\nQuit Skifte, move Skifte.exe to a folder where it can stay, "
 			L"and start it from there.", MB_ICONINFORMATION);
 		dialog.startup = false;
 		tick(IDC_STARTUP, false);
 		return false;
 	}
-	if (startup != install_startup_get() && !install_startup_set(startup)) {
-		say(dialog_window, L"Windows didn't let Skifte change what starts when you sign in.", MB_ICONWARNING);
-		return false;
-	}
-	if (saver != install_saver_get()) {
+	/* The screensaver first, as the user may not approve, and then nothing should be changed. */
+	if (new_saver) {
 		if (!install_saver_set(saver)) {
-			say(dialog_window, L"The screensaver wasn't changed. Windows needs an administrator's approval to "
+			say(window, L"The screensaver wasn't changed. Windows needs an administrator's approval to "
 				L"put it with its own screensavers.", MB_ICONWARNING);
 			return false;
 		}
-		if (!saver) say_if_left(dialog_window);
-	} else if (saver && install_saver_is_old()) {
+		if (!saver) say_if_left(window);
+	} else if (!dialog.asked_to_update && install_saver_get() && install_saver_is_old()) {
+		dialog.asked_to_update = true;
 		install_saver_set(true); /* if it isn't approved, the older version goes on working */
 	}
-	if (!store_save(&dialog.settings)) {
-		say(dialog_window, L"The settings couldn't be saved.", MB_ICONWARNING);
+	dialog.saver_before = saver;
+	if (new_startup && !install_startup_set(startup)) {
+		say(window, L"Windows didn't let Skifte change what starts when you sign in.", MB_ICONWARNING);
 		return false;
 	}
-	HWND tray = FindWindowW(TRAY_CLASS, NULL);
-	if (tray) PostMessageW(tray, TRAY_RELOAD, 0, 0);
+	dialog.startup_before = startup;
+	/* The tray's menu changes these two. */
+	Settings now = store_load(), *s = &dialog.settings;
+	s->paused = now.paused;
+	if (!dialog.first_run && s->wallpaper_minutes == dialog.minutes_before) s->wallpaper_minutes = now.wallpaper_minutes;
+	if (!store_save(s)) {
+		say(window, L"The settings couldn't be saved.", MB_ICONWARNING);
+		return false;
+	}
+	dialog.minutes_before = s->wallpaper_minutes;
+	name_choice(IDC_MINUTES);
 	return true;
+}
+
+static void tell_tray(UINT message, WPARAM w, LPARAM l) {
+	HWND tray = FindWindowW(TRAY_CLASS, NULL);
+	if (tray) PostMessageW(tray, message, w, l);
 }
 
 /* True if it's all gone. */
@@ -752,10 +806,9 @@ static void open_wait_time(HWND owner) {
 /* Saves, and puts the preview on the desktop. True if the window is done with. */
 static bool use_preview(void) {
 	if (!save()) return false;
-	store_set_wanted(dialog.seed);
-	HWND tray = FindWindowW(TRAY_CLASS, NULL);
-	if (tray) PostMessageW(tray, TRAY_NEXT, 0, 0);
-	return dialog.first_run; /* the tray is waiting for it */
+	if (dialog.first_run) store_set_wanted(dialog.seed); /* the tray is waiting for the window to close */
+	else tell_tray(TRAY_NEXT, 1, (LPARAM)dialog.seed);
+	return dialog.first_run;
 }
 
 /* --- What the user does --- */
@@ -778,7 +831,7 @@ static void choose_from_list(int id) {
 		at.bottom - px(8), 0, dialog.window, NULL);
 	DestroyMenu(menu);
 	if (chosen > 0) *value = values[chosen - 1];
-	repaint(id);
+	name_choice(id);
 }
 
 static void choose_color(int number) {
@@ -836,6 +889,7 @@ static void command(int id) {
 	switch (id) {
 	case IDOK:
 		if (!save()) return;
+		tell_tray(TRAY_RELOAD, 0, 0);
 		/* The first wallpaper is the one that was shown. */
 		if (dialog.first_run) store_set_wanted(dialog.seed);
 		EndDialog(dialog.window, IDOK);
@@ -859,7 +913,10 @@ static void command(int id) {
 		return;
 	case IDC_ALL_KINDS: s->kinds = usual.kinds; break;
 	case IDC_NO_KINDS: s->kinds = 0; break;
-	case IDC_ALL_SETS: s->sets = usual.sets; break;
+	case IDC_ALL_SETS:
+		s->sets = usual.sets;
+		s->made_up = s->own = true;
+		break;
 	case IDC_NO_SETS:
 		s->sets = 0;
 		s->made_up = s->own = false;
@@ -885,7 +942,7 @@ static void slid(HWND slider) {
 static void keep_picture(int number, int w, uint32_t *pixels) {
 	free(dialog.pictures[number]);
 	dialog.pictures[number] = pixels;
-	dialog.sizes[number] = (SIZE){w, number == PREVIEW ? px(PREVIEW_H) : px(TILE_PICTURE_H)};
+	dialog.sizes[number] = (SIZE){w, number == PREVIEW ? preview_size().cy : px(TILE_PICTURE_H)};
 	if (number == PREVIEW) invalidate(0, 0, RAIL, 220);
 	else repaint(IDC_KINDS + number);
 }
@@ -930,7 +987,7 @@ static INT_PTR CALLBACK on_message(HWND window, UINT message, WPARAM w, LPARAM l
 	case WM_HSCROLL: slid((HWND)l); return TRUE;
 	case PICTURE: keep_picture(w & 0xff, (int)(w >> 8), (uint32_t *)l); return TRUE;
 	case WM_DPICHANGED:
-		place_window(LOWORD(w), false);
+		place_window(LOWORD(w), (const RECT *)l);
 		want_pictures(true);
 		return TRUE;
 	case WM_SETTINGCHANGE:
@@ -946,6 +1003,7 @@ static INT_PTR CALLBACK on_message(HWND window, UINT message, WPARAM w, LPARAM l
 int dialog_run(HINSTANCE instance, HWND owner) {
 	HWND open = FindWindowW(DIALOG_CLASS, NULL);
 	if (open) {
+		if (IsIconic(open)) ShowWindow(open, SW_RESTORE);
 		SetForegroundWindow(open);
 		return EXIT_DONE;
 	}

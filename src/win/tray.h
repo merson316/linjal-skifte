@@ -7,7 +7,8 @@
 #define TRAY_CLASS L"SkifteTray"
 #define TRAY_RELOAD (WM_APP + 1) /* settings were saved */
 #define TRAY_QUIT (WM_APP + 2)
-#define TRAY_NEXT (WM_APP + 3) /* change the wallpaper now */
+#define TRAY_NEXT (WM_APP + 3) /* take over the settings and change the wallpaper now: to the seed in
+                                * the second value if the first isn't 0 */
 
 extern const wchar_t *const MINUTES_TEXT[MINUTES_COUNT]; /* MINUTES in words */
 

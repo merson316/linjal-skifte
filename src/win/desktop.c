@@ -306,7 +306,7 @@ enum Restore desktop_restore(void) {
 /* --- New wallpapers --- */
 
 static bool draw_monitor(IDesktopWallpaper *desktop, const Settings *settings,
-	const wchar_t *monitor, int number, enum Render what, uint32_t fresh) {
+	const wchar_t *monitor, int number, enum Render what, uint32_t given, bool for_all) {
 	RECT place;
 	if (IDesktopWallpaper_GetMonitorRECT(desktop, monitor, &place) != S_OK) return false;
 	int w = place.right - place.left, h = place.bottom - place.top;
@@ -314,8 +314,8 @@ static bool draw_monitor(IDesktopWallpaper *desktop, const Settings *settings,
 	uint32_t seed;
 	bool drawn = store_seed(monitor, &seed);
 	if (what == RENDER_SAME && drawn && !shows_ours(desktop, monitor)) return false;
-	if (what == RENDER_PREVIOUS && !store_seed_before(monitor, &seed)) return false;
-	if (what == RENDER_NEXT || !drawn) seed = fresh;
+	if (what == RENDER_PREVIOUS && !for_all && !store_seed_before(monitor, &seed)) return false;
+	if (what == RENDER_NEXT || !drawn || for_all) seed = given;
 	Pattern pattern = look_colors(settings_pick(settings, seed, &seed), &settings->look);
 	/* A new name each time: Windows may take a file it has shown before for the same picture. */
 	wchar_t name[64], path[PATH_ROOM];
@@ -333,8 +333,22 @@ static bool draw_monitor(IDesktopWallpaper *desktop, const Settings *settings,
 		return false;
 	}
 	if (what == RENDER_PREVIOUS) store_go_back(monitor);
-	else store_set_seed(monitor, seed);
+	/* An earlier seed may give another now, when the choices have changed. */
+	if (what == RENDER_NEXT) store_set_seed(monitor, seed);
+	else store_replace_seed(monitor, seed);
 	return true;
+}
+
+/* The seed to draw again, or to go back to, when all monitors have the same: that of the first
+ * one that has any. */
+static bool seed_for_all(IDesktopWallpaper *desktop, wchar_t **monitors, int count,
+	enum Render what, uint32_t *seed) {
+	for (int i = 0; i < count; i++) {
+		if (what == RENDER_SAME ? shows_ours(desktop, monitors[i]) && store_seed(monitors[i], seed) :
+			store_seed_before(monitors[i], seed))
+			return true;
+	}
+	return false;
 }
 
 /* Takes away those pictures that no monitor shows any more. */
@@ -369,7 +383,7 @@ void desktop_forget(void) {
 	IDesktopWallpaper_Release(desktop);
 }
 
-bool desktop_render(enum Render what) {
+bool desktop_render(enum Render what, const uint32_t *wanted) {
 	HANDLE turn = take_turn();
 	if (!turn) return false;
 	IDesktopWallpaper *desktop = open_desktop();
@@ -379,10 +393,16 @@ bool desktop_render(enum Render what) {
 		wchar_t *monitors[MOST_MONITORS];
 		int count = monitors_of(desktop, monitors);
 		uint32_t seed = store_new_seed();
-		bool wanted = what == RENDER_NEXT && store_take_wanted(&seed);
+		bool for_all = settings.one_for_all;
+		if (what == RENDER_NEXT) {
+			if (wanted) seed = *wanted;
+			for_all |= wanted || store_take_wanted(&seed);
+		} else if (for_all) {
+			for_all = seed_for_all(desktop, monitors, count, what, &seed);
+		}
 		for (int i = 0; i < count; i++) {
-			any |= draw_monitor(desktop, &settings, monitors[i], i, what, seed);
-			if (!wanted && !settings.one_for_all) seed = store_new_seed();
+			any |= draw_monitor(desktop, &settings, monitors[i], i, what, seed, for_all);
+			if (!for_all) seed = store_new_seed();
 		}
 		tidy(desktop, monitors, count, L"wall-*.png");
 		for (int i = 0; i < count; i++) com_free(monitors[i]);
@@ -424,12 +444,20 @@ bool desktop_save_pictures(void) {
 		if (IDesktopWallpaper_GetMonitorRECT(desktop, monitors[i], &place) == S_OK &&
 			shows_ours(desktop, monitors[i]) && store_seed(monitors[i], &seed) &&
 			SUCCEEDED(IDesktopWallpaper_GetWallpaper(desktop, monitors[i], &path)) && path) {
-			/* The size is in the name, as monitors may show the same one in their own sizes. */
-			length = _snwprintf(name, PATH_ROOM, L"%ls\\" APP_NAME L" %lu (%ld x %ld).png", folder,
-				(unsigned long)seed, place.right - place.left, place.bottom - place.top);
-			if (length > 0 && length < PATH_ROOM && CopyFileW(path, name, FALSE)) {
-				saved++;
-				wcscpy(to, name);
+			/* The size is in the name, as monitors may show the same one in their own sizes. One
+			 * that's there stays: it may have been drawn with other choices. */
+			for (int copy = 1; copy < 100; copy++) {
+				wchar_t again[16] = L"";
+				if (copy > 1) _snwprintf(again, ARRAYSIZE(again), L" %d", copy);
+				length = _snwprintf(name, PATH_ROOM, L"%ls\\" APP_NAME L" %lu (%ld x %ld)%ls.png", folder,
+					(unsigned long)seed, place.right - place.left, place.bottom - place.top, again);
+				if (length <= 0 || length >= PATH_ROOM) break;
+				if (CopyFileW(path, name, TRUE)) {
+					saved++;
+					wcscpy(to, name);
+					break;
+				}
+				if (GetLastError() != ERROR_FILE_EXISTS) break;
 			}
 		}
 		com_free(path);
