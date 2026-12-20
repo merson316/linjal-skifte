@@ -415,6 +415,7 @@ int tray_run(HINSTANCE instance) {
 	}
 	if (!has_settings()) return EXIT_DONE;
 	install_refresh();
+	store_note_kinds();
 	tray.settings = store_load();
 	tray.night = -1;
 	tray.icon = LoadImageW(instance, MAKEINTRESOURCEW(IDI_APP), IMAGE_ICON,

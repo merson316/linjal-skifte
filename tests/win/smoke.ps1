@@ -82,6 +82,8 @@ public static class Native {
     public static extern bool PostMessage(IntPtr window, uint message, IntPtr a, IntPtr b);
     [DllImport("user32.dll")]
     public static extern bool IsIconic(IntPtr window);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+    public static extern bool WritePrivateProfileString(string section, string name, string value, string file);
     [DllImport("user32.dll")]
     public static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
@@ -379,6 +381,10 @@ $null = Until { (Dialog) -ne 0 } 10
 $null = [Native]::PostMessage((Dialog), 0x111, 1, 0)
 Check (Until { (Tray) -ne 0 } 10) 'OK goes on to the tray'
 Check (Until { (Drawn).Count -gt 0 } 30) 'and to a first wallpaper'
+function Seen { "$((Get-Content (Join-Path $data 'state.ini')) -match '^kinds-seen=')" }
+Check ((Seen) -eq 'kinds-seen=536870911') 'all the patterns there are are seen at the first start'
+# As if Penrose had come with an update.
+$null = [Native]::WritePrivateProfileString('state', 'kinds-seen', '534773759', (Join-Path $data 'state.ini'))
 $null = Start-Process $exe
 Check (Until { (Dialog) -ne 0 } 10) 'a second start opens the settings'
 Start-Sleep 1
@@ -387,9 +393,19 @@ Start-Sleep 1
 $null = [Native]::PostMessage((Dialog), 0x111, 111, 0)
 Check (Until { (Changed) -gt $last } 20) 'puts the preview on the desktop'
 Check ((Dialog) -ne 0) 'and stays open'
-$null = [Native]::PostMessage((Dialog), 0x111, (5 -shl 16) -bor 221, 0) # a double click on Penrose
 Start-Sleep 2
-Photo (Dialog) 'double-click.png'
+Photo (Dialog) 'new.png'
+$chosen = (Get-Content (Join-Path $data 'settings.ini')) -match '^(kinds|sets)='
+$null = [Native]::PostMessage((Dialog), 0x111, 621, 0) # a click on Penrose's tile
+Start-Sleep 2
+Photo (Dialog) 'try.png'
+Check ((Seen) -eq 'kinds-seen=536870911') 'a new pattern is marked until it is tried'
+$null = [Native]::PostMessage((Dialog), 0x111, 665, 0) # and on Rust Belt's
+Start-Sleep 1
+$null = [Native]::PostMessage((Dialog), 0x111, 128, 0) # Another
+Start-Sleep 1
+$null = [Native]::PostMessage((Dialog), 0x111, 621, 0)
+Start-Sleep 1
 $last = Changed
 Start-Sleep 1
 $null = [Native]::PostMessage((Dialog), 0x111, 111, 0)
@@ -398,7 +414,7 @@ Set-Clipboard 'nothing'
 $code = Run '--link'
 $text = ("$(Get-Clipboard)" -replace '^.*#', '').Replace('-', '+').Replace('_', '/')
 $json = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($text + '=' * ((4 - $text.Length % 4) % 4)))
-Check ($code -eq 0 -and $json -like '*"kind":"penrose"*') 'a double click on a pattern puts it in the preview'
+Check ($code -eq 0 -and $json -like '*"kind":"penrose"*') 'a click on a pattern puts it in the preview'
 function Minutes { (Get-Content (Join-Path $data 'settings.ini')) -match '^minutes=' }
 $null = [Native]::PostMessage((Dialog), 0x112, 0xf020, 0)
 Check (Until { [Native]::IsIconic((Dialog)) } 5) 'can be minimised'
@@ -408,6 +424,7 @@ $null = [Native]::PostMessage((Tray), 0x111, 101, 0)
 Check (Until { (Minutes) -eq 'minutes=5' } 5) 'the menu changes how often'
 $null = [Native]::PostMessage((Dialog), 0x111, 1, 0)
 Check ((Until { (Dialog) -eq 0 } 10) -and (Minutes) -eq 'minutes=5') 'and saving the settings leaves that alone'
+Check ("$((Get-Content (Join-Path $data 'settings.ini')) -match '^(kinds|sets)=')" -eq "$chosen" -and $chosen.Count -eq 2) 'trying patterns and colours turns nothing on or off'
 $null = Until { (Dialog) -eq 0 } 10
 $hotkey = "$((Get-Content (Join-Path $data 'state.ini')) -match '^hotkey-taken=')"
 $last = Changed

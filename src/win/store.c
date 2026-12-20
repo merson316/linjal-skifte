@@ -323,6 +323,18 @@ bool store_set_favourites(const uint64_t *seeds, int count) {
 	return put(STATE, L"state", L"favourites", text);
 }
 
+#define ALL_KINDS ((((uint64_t)1 << (KIND_COUNT - 1)) << 1) - 1)
+
+uint64_t store_kinds_seen(void) {
+	return (uint64_t)get_number(STATE, L"state", L"kinds-seen", (int64_t)ALL_KINDS);
+}
+
+void store_set_kinds_seen(uint64_t seen) { put_number(STATE, L"state", L"kinds-seen", (int64_t)seen); }
+
+void store_note_kinds(void) {
+	if (get_number(STATE, L"state", L"kinds-seen", -1) == -1) store_set_kinds_seen(ALL_KINDS);
+}
+
 bool store_is_favourite(uint64_t seed) {
 	uint64_t seeds[FAVOURITES_MOST];
 	int count = store_favourites(seeds);

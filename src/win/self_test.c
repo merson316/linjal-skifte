@@ -112,6 +112,18 @@ static int settings(void) {
 	store_set_seed(monitor, 99);
 	EXPECT(!store_shown_are_favourites());
 	EXPECT(store_set_favourites(NULL, 0) && store_favourites(favourites) == 0);
+
+	/* The kinds that are new to the user. */
+	uint64_t all = store_kinds_seen();
+	EXPECT(all >> (KIND_COUNT - 1) == 1);
+	store_set_kinds_seen(all & ~((uint64_t)1 << K_PENROSE));
+	store_note_kinds();
+	EXPECT(store_kinds_seen() == (all & ~((uint64_t)1 << K_PENROSE)));
+	store_set(L"state", L"kinds-seen", NULL);
+	EXPECT(store_kinds_seen() == all);
+	store_note_kinds();
+	store_get(L"state", L"kinds-seen", text);
+	EXPECT(text[0] != 0);
 	return 0;
 }
 

@@ -23,10 +23,6 @@
 #define IDC_BATTERY 109
 #define IDC_ANOTHER 110
 #define IDC_USE 111
-#define IDC_ALL_KINDS 112
-#define IDC_NO_KINDS 113
-#define IDC_ALL_SETS 114
-#define IDC_NO_SETS 115
 #define IDC_USUAL 116
 #define IDC_LOCK 117
 #define IDC_SHAPE 118
@@ -39,12 +35,17 @@
 #define IDC_FAVOURITES 125
 #define IDC_OPEN_LINK 126
 #define IDC_HEART 127
-#define IDC_KINDS 200 /* and on, one for each */
-#define IDC_SETS 300  /* the same, then the made up colours and the user's own */
+#define IDC_LIKE 128 /* Another: like the preview; IDC_ANOTHER is Random */
+#define IDC_KINDS 200 /* and on, the tick of each */
+#define IDC_SETS 300  /* the same, then the made up colours, the user's own and the accent's */
 #define IDC_OWN 330   /* the four colours */
 #define IDC_PAGES 400
 #define IDC_RECENT 500 /* the pictures of the last few */
 #define IDC_FAVOURITE 510 /* and of the favourites */
+#define IDC_TRY_KINDS 600 /* the tiles, to try one in the preview */
+#define IDC_TRY_SETS 650
+#define IDC_GROUP_ALL 700 /* Select all, for each group of tiles */
+#define IDC_GROUP_NONE 710 /* and Clear */
 
 /* What the program runs as, by how it was started (see main.c). Each gives its exit code. */
 enum { EXIT_DONE, EXIT_FAILED, EXIT_USAGE };

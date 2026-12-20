@@ -61,6 +61,12 @@ bool store_set_favourites(const uint64_t *seeds, int count);
 bool store_is_favourite(uint64_t seed);
 bool store_shown_are_favourites(void); /* what the monitors show, by what's kept */
 
+/* The kinds of pattern the user has seen, a bit each: those that came with an update aren't, until
+ * they're tried. Before the tray has first started, all there are now. */
+uint64_t store_kinds_seen(void);
+void store_set_kinds_seen(uint64_t seen);
+void store_note_kinds(void); /* at the tray's start: the first time, all there are now are seen */
+
 /* Keeps a link's pattern, and gives a seed for it. False if it isn't a link to a pattern. */
 #define LINK_TEXT_MOST 8192
 bool store_add_link(const char *link, uint64_t *seed);

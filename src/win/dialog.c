@@ -29,8 +29,12 @@ enum {
 	WIDTH = 860, HEIGHT = 584, RAIL = 340,
 	LEFT = RAIL + 24, ACROSS = WIDTH - LEFT - 24, /* of a page */
 	PREVIEW_W = 308, PREVIEW_H = 173,
-	TILE_W = 72, TILE_H = 72, TILE_PICTURE_H = 52, TILES = 6, /* across */
-	SET_W = 88, SET_H = 60, SETS_ACROSS = 5,
+	VIEW_TOP = 80, VIEW_BOTTOM = 522, /* of the part of the page that scrolls */
+	TILE_W = 110, TILE_STEP = 120, TILES = 4, /* across */
+	TILE_IN = 3, /* to the picture, for the ring of the one in the preview */
+	KIND_PICTURE_H = 72, KIND_H = KIND_PICTURE_H + 2 * TILE_IN + 18, SET_H = 66,
+	TICK = 30, /* the button in a tile's corner */
+	PICK_W = 72, PICK_H = 52, PICKS = 6, /* the gallery's */
 	CARD_H = 60,
 };
 
@@ -61,8 +65,9 @@ enum Type {
 	T_BUTTON,
 	T_MAIN,    /* a button in the accent colour */
 	T_LINK,    /* only words */
-	T_KIND,    /* a pattern's picture to tick */
-	T_SET,     /* colours to tick */
+	T_KIND,    /* a pattern's picture, to try it */
+	T_SET,     /* colours, to try them */
+	T_TICK,    /* the round mark in a tile's corner, to choose it */
 	T_OWN,     /* one of the user's colours */
 	T_SWITCH,  /* a whole line with something to turn on */
 	T_CHOICE,  /* a whole line with a list to choose from */
@@ -78,9 +83,15 @@ typedef struct {
 	int page, x, y, w, h;
 	const wchar_t *text, *more;
 	HWND window;
+	bool scrolls; /* on a page that scrolls, in the window that does */
 } Control;
 
-#define MOST_CONTROLS 140
+#define MOST_CONTROLS 200
+
+/* The headings over the tiles: the families of patterns, then Linjal's colours and the user's. */
+enum { GROUP_SETS = FAMILY_COUNT, GROUP_YOURS, GROUP_COUNT };
+static const wchar_t *const GROUP_NAMES[GROUP_COUNT] = {L"Mosaics", L"Layers", L"Scattered shapes", L"Lines",
+	L"Linjal's sets", L"Yours"};
 
 static struct {
 	HWND window;
@@ -91,6 +102,12 @@ static struct {
 	HFONT body, strong, title, small, icons, small_icons;
 	Control controls[MOST_CONTROLS];
 	int count, page;
+	HWND scroller;            /* holds the controls of the pages that scroll */
+	int scroll[PAGE_COUNT];   /* how far each is scrolled, in pixels */
+	int tall[PAGE_COUNT];     /* and how tall it is, at 96 to the inch */
+	int group_y[GROUP_COUNT], group_count[GROUP_COUNT], own_y;
+	int drag_y, drag_scroll;  /* where the scroll bar was taken */
+	uint64_t kinds_seen;      /* those without a "New" mark */
 
 	Settings settings;
 	bool first_run, startup, saver;
@@ -99,7 +116,6 @@ static struct {
 	int minutes_before;
 	uint64_t seed; /* of the preview */
 	Recent recent; /* those before it */
-	Pattern before_click; /* what the preview showed before a tile was last clicked */
 	Pattern shown;
 	int monitors; /* one of MONITORS_VALUES */
 	bool gallery_changed; /* its pictures are to be drawn again */
@@ -121,7 +137,7 @@ static struct {
 	bool in_gallery[GALLERY_COUNT];
 	Pattern pattern;
 	int size;
-	SIZE screen, preview, tile;
+	SIZE screen, preview, tile, pick;
 } artist = {.kinds_drawn = KIND_COUNT, .gallery_drawn = GALLERY_COUNT};
 
 /* A seed for each kind that makes a picture which shows well in a tile. */
@@ -146,13 +162,13 @@ static bool next_picture(int *number, Pattern *pattern, int *percent, SIZE *scre
 		*pattern = artist.gallery[at];
 		*percent = artist.size;
 		*screen = artist.screen;
-		*size = artist.tile;
+		*size = artist.pick;
 		return true;
 	}
 	if (artist.kinds_drawn == KIND_COUNT) return false;
 	*number = KIND_ORDER[artist.kinds_drawn++];
 	*pattern = pattern_random_of(SEEDS[*number], (enum Kind)*number);
-	*percent = 160; /* or there'd be too much in it to see at this size */
+	*percent = 130; /* or there'd be too much in it to see at this size */
 	*screen = *size = artist.tile;
 	return true;
 }
@@ -217,7 +233,8 @@ static void want_pictures(bool kinds) {
 	artist.size = dialog.settings.look.size;
 	artist.screen = screen_size();
 	artist.preview = preview_size();
-	artist.tile = (SIZE){px(TILE_W), px(TILE_PICTURE_H)};
+	artist.tile = (SIZE){px(TILE_W - 2 * TILE_IN), px(KIND_PICTURE_H)};
+	artist.pick = (SIZE){px(PICK_W), px(PICK_H)};
 	artist.preview_wanted = true;
 	if (kinds) artist.kinds_drawn = 0;
 	if (kinds || dialog.gallery_changed) {
@@ -252,6 +269,41 @@ static void tick(int id, bool on) {
 	SendMessageW(control_of(id)->window, BM_SETCHECK, on ? BST_CHECKED : BST_UNCHECKED, 0);
 }
 
+/* A tile and the tick in its corner, by the tile's id or the tick's. */
+static bool is_kind(int id) {
+	return (id >= IDC_KINDS && id < IDC_KINDS + KIND_COUNT) || (id >= IDC_TRY_KINDS && id < IDC_TRY_KINDS + KIND_COUNT);
+}
+
+static bool is_set(int id) {
+	return (id >= IDC_SETS && id < IDC_SETS + SET_COUNT + 3) || (id >= IDC_TRY_SETS && id < IDC_TRY_SETS + SET_COUNT + 3);
+}
+
+static int number_of(int id) {
+	return id - (id >= IDC_TRY_SETS ? IDC_TRY_SETS : id >= IDC_TRY_KINDS ? IDC_TRY_KINDS : id >= IDC_SETS ? IDC_SETS : IDC_KINDS);
+}
+
+static void repaint_tile(int id) {
+	if (is_kind(id)) {
+		repaint(IDC_TRY_KINDS + number_of(id));
+		repaint(IDC_KINDS + number_of(id));
+	} else if (is_set(id)) {
+		repaint(IDC_TRY_SETS + number_of(id));
+		repaint(IDC_SETS + number_of(id));
+	}
+}
+
+/* Whether a tile's pattern or colours are chosen, and whether the preview shows them. */
+static bool tile_on(int id) {
+	const Settings *s = &dialog.settings;
+	int n = number_of(id);
+	if (is_kind(id)) return s->kinds >> n & 1;
+	return n < SET_COUNT ? s->sets >> n & 1 : n == SET_MADE_UP ? s->made_up : n == SET_OWN ? s->own : s->accent;
+}
+
+static bool tile_shown(int id) {
+	return is_kind(id) ? (int)dialog.shown.kind == number_of(id) : dialog.shown.set == number_of(id);
+}
+
 static void enable(int id, bool on) {
 	HWND window = control_of(id)->window;
 	if (!on && GetFocus() == window) SendMessageW(dialog.window, WM_NEXTDLGCTL, 0, FALSE);
@@ -270,9 +322,18 @@ static void show_choice(void) {
 	enable(IDOK, possible);
 	enable(IDC_USE, possible && (dialog.first_run || FindWindowW(TRAY_CLASS, NULL)));
 	enable(IDC_ANOTHER, possible);
-	if (possible) {
+	/* A seed that's kept exact gives its pattern whatever is chosen, so that turning things on
+	 * or off never changes the preview. */
+	if (possible || seed_is_link(dialog.seed) || seed_set_of(dialog.seed) >= 0) {
 		uint64_t used;
+		Pattern was = dialog.shown;
 		dialog.shown = store_pick(s, dialog.seed, &used);
+		if (!seed_is_link(used)) dialog.seed = seed_exact(used, dialog.shown.set);
+		repaint_tile(IDC_TRY_KINDS + was.kind);
+		repaint_tile(IDC_TRY_KINDS + dialog.shown.kind);
+		if (was.set <= SET_ACCENT) repaint_tile(IDC_TRY_SETS + was.set);
+		if (dialog.shown.set <= SET_ACCENT) repaint_tile(IDC_TRY_SETS + dialog.shown.set);
+		repaint_tile(IDC_TRY_SETS + SET_MADE_UP); /* its colours come from the seed */
 		repaint(IDC_HEART);
 		for (int i = 0; i < GALLERY_COUNT; i++) repaint(IDC_RECENT + i);
 		want_pictures(false);
@@ -308,6 +369,7 @@ static void fill(void) {
 	SendMessageW(control_of(IDC_BRIGHTNESS)->window, TBM_SETPOS, TRUE, s->look.brightness);
 	SendMessageW(control_of(IDC_STRENGTH)->window, TBM_SETPOS, TRUE, s->look.strength);
 	invalidate(LEFT, 0, ACROSS, HEIGHT);
+	RedrawWindow(dialog.scroller, NULL, NULL, RDW_INVALIDATE | RDW_ALLCHILDREN);
 	show_choice();
 }
 
@@ -343,11 +405,12 @@ static void card_words(Canvas *canvas, int x, int y, int w, const wchar_t *text,
 	canvas_text(canvas, text, at, dialog.body, color, ONE_LINE);
 }
 
-/* The round mark of what's ticked. */
-static void badge(Canvas *canvas, int x, int y) {
-	int size = px(20);
-	canvas_round(canvas, x, y, size, size, size / 2.0, dialog.colors.accent);
-	icon(canvas, 0xe73e, (RECT){x, y, x + size, y + size}, dialog.small_icons, dialog.colors.on_accent);
+static int text_width(Canvas *canvas, HFONT font, const wchar_t *text) {
+	HGDIOBJ was = SelectObject(canvas->dc, font);
+	SIZE size = {0};
+	GetTextExtentPoint32W(canvas->dc, text, lstrlenW(text), &size);
+	SelectObject(canvas->dc, was);
+	return size.cx;
 }
 
 typedef struct {
@@ -410,26 +473,38 @@ static void draw_button(Canvas *c, const Control *control, State state) {
 		state.off ? p->off : main ? p->on_accent : p->text, DT_CENTER | ONE_LINE);
 }
 
+/* Faded, towards what's behind it: the rows from `top` down. */
+static void fade(Canvas *c, int top, int rows) {
+	const Palette *p = &dialog.colors;
+	GdiFlush();
+	uint32_t behind = (uint32_t)GetRValue(p->page) << 16 | (uint32_t)GetGValue(p->page) << 8 | GetBValue(p->page);
+	for (int i = top * c->w; i < (top + rows) * c->w && i < c->w * c->h; i++)
+		c->pixels[i] = ((c->pixels[i] >> 2 & 0x3f3f3f) + (behind >> 1 & 0x7f7f7f) + (behind >> 2 & 0x3f3f3f));
+}
+
+/* The ring round the tile that the preview shows. */
+static void shown_ring(Canvas *c, int h, const Control *control) {
+	if (tile_shown(control->id)) canvas_ring(c, 0, 0, c->w, h, px(8), px(2), dialog.colors.text);
+}
+
 static void draw_kind(Canvas *c, const Control *control, State state) {
 	const Palette *p = &dialog.colors;
-	int number = control->id - IDC_KINDS, w = c->w, h = px(TILE_PICTURE_H);
+	int number = number_of(control->id), in = px(TILE_IN), w = c->w - 2 * in, h = px(KIND_PICTURE_H);
 	const uint32_t *picture = dialog.pictures[number];
 	if (picture && dialog.sizes[number].cx == w && dialog.sizes[number].cy == h)
-		canvas_picture(c, picture, 0, 0, w, h, px(6));
-	else canvas_round(c, 0, 0, w, h, px(6), p->card);
-	if (!state.ticked) {
-		/* Faded, towards what's behind it. */
-		GdiFlush();
-		uint32_t behind = (uint32_t)GetRValue(p->page) << 16 | (uint32_t)GetGValue(p->page) << 8 | GetBValue(p->page);
-		for (int i = 0; i < w * h; i++)
-			c->pixels[i] = ((c->pixels[i] >> 2 & 0x3f3f3f) + (behind >> 1 & 0x7f7f7f) + (behind >> 2 & 0x3f3f3f));
+		canvas_picture(c, picture, in, in, w, h, px(6));
+	else canvas_round(c, in, in, w, h, px(6), p->card);
+	if (!state.ticked) fade(c, in, h);
+	if (state.ticked) canvas_ring(c, in, in, w, h, px(6), px(2), p->accent);
+	else canvas_ring(c, in, in, w, h, px(6), 1, state.hot ? p->faint : p->border);
+	if (!(dialog.kinds_seen >> number & 1)) {
+		RECT mark = {in + px(5), in + h - px(21), in + px(41), in + h - px(5)};
+		canvas_round(c, mark.left, mark.top, mark.right - mark.left, mark.bottom - mark.top, px(4), p->accent);
+		canvas_text(c, L"New", mark, dialog.small, p->on_accent, DT_CENTER | ONE_LINE);
 	}
-	if (state.ticked) {
-		canvas_ring(c, 0, 0, w, h, px(6), px(2), p->accent);
-		badge(c, w - px(25), px(5));
-	} else canvas_ring(c, 0, 0, w, h, px(6), 1, state.hot ? p->faint : p->border);
-	canvas_text(c, control->text, (RECT){0, h, w, c->h}, dialog.small, state.ticked ? p->text : p->faint,
-		DT_CENTER | ONE_LINE);
+	shown_ring(c, h + 2 * in, control);
+	canvas_text(c, control->text, (RECT){0, h + 2 * in, c->w, c->h}, dialog.small,
+		state.ticked || tile_shown(control->id) ? p->text : p->faint, DT_CENTER | ONE_LINE);
 }
 
 /* The colours that a tile stands for, and how many. */
@@ -447,23 +522,51 @@ static int colors_of_tile(int number, COLORREF out[MOST_COLORS]) {
 static void draw_set(Canvas *c, const Control *control, State state) {
 	const Palette *p = &dialog.colors;
 	COLORREF colors[MOST_COLORS];
-	int count = colors_of_tile(control->id - IDC_SETS, colors), last = count - 1;
-	int bar = px(30), w = c->w;
-	card(c, 0, 0, w, c->h, state.down ? p->card_down : state.hot ? p->card_hot : p->card);
+	int count = colors_of_tile(number_of(control->id), colors), last = count - 1;
+	int in = px(TILE_IN), bar = in + px(30), w = c->w - 2 * in, h = c->h - 2 * in;
+	card(c, in, in, w, h, state.down ? p->card_down : state.hot ? p->card_hot : p->card);
 	/* Round at the ends and straight between. */
-	int x = px(8), across = w - 2 * x, y = px(8);
+	int x = in + px(8), across = w - 2 * px(8), y = in + px(8);
 	for (int i = 0; i < count; i++) {
 		int from = x + across * i / count, to = x + across * (i + 1) / count, over = px(4);
 		canvas_round(c, from, y, to - from, bar - y + px(4), i == 0 || i == last ? over : 0, colors[i]);
 		if (i == 0) canvas_round(c, to - over, y, over, bar - y + px(4), 0, colors[i]);
 		if (i == last) canvas_round(c, from, y, over, bar - y + px(4), 0, colors[i]);
 	}
-	canvas_text(c, control->text, (RECT){px(7), px(34), w - px(3), c->h - px(2)}, dialog.small,
-		state.ticked ? p->text : p->faint, ONE_LINE);
-	if (state.ticked) {
-		canvas_ring(c, 0, 0, w, c->h, px(6), px(2), p->accent);
-		badge(c, w - px(25), px(5));
+	if (!state.ticked) fade(c, in, h);
+	canvas_text(c, control->text, (RECT){in + px(8), in + px(34), in + w - px(4), in + h - px(2)}, dialog.small,
+		state.ticked || tile_shown(control->id) ? p->text : p->faint, ONE_LINE);
+	if (state.ticked) canvas_ring(c, in, in, w, h, px(6), px(2), p->accent);
+	shown_ring(c, c->h, control);
+}
+
+/* The tick paints the tile's corner under it, as the tile leaves that out. */
+static void draw_tick(Canvas *c, const Control *control, State state) {
+	const Palette *p = &dialog.colors;
+	int n = number_of(control->id);
+	const Control *tile = control_of(is_kind(control->id) ? IDC_TRY_KINDS + n : IDC_TRY_SETS + n);
+	Canvas whole;
+	RECT at, place;
+	GetWindowRect(tile->window, &place);
+	GetWindowRect(control->window, &at);
+	if (canvas_make(&whole, place.right - place.left, place.bottom - place.top)) {
+		canvas_fill(&whole, p->page);
+		State look = {.ticked = state.ticked};
+		if (tile->type == T_KIND) draw_kind(&whole, tile, look);
+		else draw_set(&whole, tile, look);
+		GdiFlush();
+		BitBlt(c->dc, 0, 0, c->w, c->h, whole.dc, at.left - place.left, at.top - place.top, SRCCOPY);
+		canvas_free(&whole);
 	}
+	int size = px(20), x = px(TICK) - px(TILE_IN) - px(22), y = px(TILE_IN) + px(2);
+	if (state.ticked) {
+		canvas_round(c, x, y, size, size, size / 2.0, state.hot ? p->accent_hot : p->accent);
+		icon(c, 0xe73e, (RECT){x, y, x + size, y + size}, dialog.small_icons, p->on_accent);
+	} else {
+		canvas_round(c, x, y, size, size, size / 2.0, p->page);
+		canvas_ring(c, x, y, size, size, size / 2.0, px(2), state.hot ? p->text : p->faint);
+	}
+	if (state.focus) canvas_ring(c, x - px(3), y - px(3), size + px(6), size + px(6), size / 2.0 + px(3), px(2), p->text);
 }
 
 static void draw_own(Canvas *c, const Control *control, State state) {
@@ -544,12 +647,13 @@ static void draw_control(HDC dc, const Control *control, State state) {
 		break;
 	case T_KIND: draw_kind(&canvas, control, state); break;
 	case T_SET: draw_set(&canvas, control, state); break;
+	case T_TICK: draw_tick(&canvas, control, state); break;
 	case T_OWN: draw_own(&canvas, control, state); break;
 	case T_PICK: draw_pick(&canvas, control, state); break;
 	case T_HEART: draw_heart(&canvas, state); break;
 	default: draw_line(&canvas, control, state);
 	}
-	if (state.focus) canvas_ring(&canvas, 0, 0, canvas.w, canvas.h, px(6), px(2), p->text);
+	if (state.focus && control->type != T_TICK) canvas_ring(&canvas, 0, 0, canvas.w, canvas.h, px(6), px(2), p->text);
 	BitBlt(dc, 0, 0, canvas.w, canvas.h, canvas.dc, 0, 0, SRCCOPY);
 	canvas_free(&canvas);
 }
@@ -615,7 +719,6 @@ static void draw_slider_cards(Canvas *c) {
 	}
 }
 
-#define OWN_Y 396 /* of the card with the user's colours */
 #define RECENT_Y 92
 #define FAVOURITES_Y 184
 
@@ -656,9 +759,11 @@ static void paint(void) {
 			dialog.small, p->faint, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 		if (dialog.page == P_ADVANCED) draw_slider_cards(&c);
 		if (dialog.page == P_GALLERY) draw_gallery_words(&c);
-		if (dialog.page == P_COLORS) {
-			card(&c, px(LEFT), px(OWN_Y), px(ACROSS), px(CARD_H), p->card);
-			card_words(&c, px(LEFT), px(OWN_Y), px(260), L"Your colours", L"The background first", p->text);
+		if (dialog.page == P_PATTERNS || dialog.page == P_COLORS) {
+			canvas_text(&c, dialog.page == P_PATTERNS ? L"Click a pattern to try it in the preview. Tick it to use it." :
+				L"Click colours to try them on the pattern in the preview. Tick them to use them.",
+				(RECT){px(LEFT), px(52), px(LEFT + ACROSS), px(72)}, dialog.small, p->faint, ONE_LINE);
+			canvas_round(&c, px(LEFT), px(VIEW_BOTTOM), px(ACROSS), px(1), 0, p->border);
 		}
 		BitBlt(dc, 0, 0, c.w, c.h, c.dc, 0, 0, SRCCOPY);
 		canvas_free(&c);
@@ -666,21 +771,155 @@ static void paint(void) {
 	EndPaint(dialog.window, &painting);
 }
 
+/* --- The part of a page that scrolls --- */
+
+#define SCROLL_CLASS L"SkifteScroll"
+
+static bool scrolls(int page) { return page == P_PATTERNS || page == P_COLORS; }
+
+static int view_h(void) { return px(VIEW_BOTTOM - VIEW_TOP); }
+
+static int scroll_most(int page) {
+	int most = px(dialog.tall[page]) - view_h();
+	return most > 0 ? most : 0;
+}
+
+static void place(const Control *c) {
+	int x = px(c->x), y = px(c->y);
+	if (c->scrolls) {
+		x = px(c->x - RAIL);
+		y = px(c->y - VIEW_TOP) - dialog.scroll[c->page];
+	}
+	SetWindowPos(c->window, NULL, x, y, px(c->w), px(c->h), SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
+static void scroll_to(int value) {
+	int page = dialog.page, most = scroll_most(page);
+	if (value > most) value = most;
+	if (value < 0) value = 0;
+	if (value == dialog.scroll[page]) return;
+	dialog.scroll[page] = value;
+	SendMessageW(dialog.scroller, WM_SETREDRAW, FALSE, 0);
+	for (int i = 0; i < dialog.count; i++)
+		if (dialog.controls[i].page == page) place(&dialog.controls[i]);
+	SendMessageW(dialog.scroller, WM_SETREDRAW, TRUE, 0);
+	RedrawWindow(dialog.scroller, NULL, NULL, RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_UPDATENOW);
+}
+
+static void scroll_by(int pixels) {
+	if (scrolls(dialog.page)) scroll_to(dialog.scroll[dialog.page] + pixels);
+}
+
+/* Brings a control that has the focus into view, with its group's heading if that fits. */
+static void show_control(int id) {
+	const Control *c = control_of(id);
+	/* Not for a click, which the tile moving from under the mouse would lose. */
+	if (!c || !c->scrolls || c->page != dialog.page || GetKeyState(VK_LBUTTON) < 0) return;
+	int top = px(c->y - VIEW_TOP), bottom = top + px(c->h), now = dialog.scroll[c->page];
+	if (top - px(8) < now) scroll_to(top - px(44));
+	else if (bottom + px(8) > now + view_h()) scroll_to(bottom + px(12) - view_h());
+}
+
+/* The thumb of the scroll bar. False if there's nothing to scroll. */
+static bool scroll_thumb(RECT *thumb) {
+	int most = scroll_most(dialog.page);
+	if (!scrolls(dialog.page) || !most) return false;
+	RECT all;
+	GetClientRect(dialog.scroller, &all);
+	int view = all.bottom, h = MulDiv(view, view, view + most);
+	if (h < px(32)) h = px(32);
+	int y = MulDiv(dialog.scroll[dialog.page], view - h, most);
+	*thumb = (RECT){all.right - px(12), y, all.right - px(6), y + h};
+	return true;
+}
+
+static void paint_scroller(HWND window) {
+	PAINTSTRUCT painting;
+	HDC dc = BeginPaint(window, &painting);
+	const Palette *p = &dialog.colors;
+	RECT all;
+	GetClientRect(window, &all);
+	Canvas c;
+	if (canvas_make(&c, all.right, all.bottom)) {
+		canvas_fill(&c, p->page);
+		int top = -dialog.scroll[dialog.page], x = px(LEFT - RAIL);
+		for (int g = 0; g < GROUP_COUNT; g++) {
+			if ((g < GROUP_SETS ? P_PATTERNS : P_COLORS) != dialog.page) continue;
+			int y = top + px(dialog.group_y[g] - VIEW_TOP), w = text_width(&c, dialog.strong, GROUP_NAMES[g]);
+			canvas_text(&c, GROUP_NAMES[g], (RECT){x, y, x + w + 1, y + px(28)}, dialog.strong, p->text, ONE_LINE);
+			wchar_t count[16];
+			_snwprintf(count, ARRAYSIZE(count), L"\x00b7  %d", dialog.group_count[g]);
+			canvas_text(&c, count, (RECT){x + w + px(8), y, x + w + px(80), y + px(28)}, dialog.body, p->faint, ONE_LINE);
+		}
+		if (dialog.page == P_COLORS) {
+			int y = top + px(dialog.own_y - VIEW_TOP);
+			card(&c, x, y, px(ACROSS), px(CARD_H), p->card);
+			card_words(&c, x, y, px(260), L"Your colours", L"The background first", p->text);
+		}
+		RECT thumb;
+		if (scroll_thumb(&thumb))
+			canvas_round(&c, thumb.left, thumb.top, thumb.right - thumb.left, thumb.bottom - thumb.top,
+				(thumb.right - thumb.left) / 2.0, GetCapture() == window ? p->faint : p->off);
+		BitBlt(dc, 0, 0, c.w, c.h, c.dc, 0, 0, SRCCOPY);
+		canvas_free(&c);
+	}
+	EndPaint(window, &painting);
+}
+
+static LRESULT custom_draw(const NMCUSTOMDRAW *draw);
+static void on_command(int id, int code);
+
+static LRESULT CALLBACK on_scroller(HWND window, UINT message, WPARAM w, LPARAM l) {
+	int x = (short)LOWORD(l), y = (short)HIWORD(l);
+	RECT thumb;
+	switch (message) {
+	case WM_PAINT: paint_scroller(window); return 0;
+	case WM_ERASEBKGND: return 1;
+	case WM_CTLCOLORBTN: return (LRESULT)dialog.page_brush;
+	case WM_NOTIFY:
+		if (((NMHDR *)l)->code == NM_CUSTOMDRAW) return custom_draw((const NMCUSTOMDRAW *)l);
+		break;
+	case WM_COMMAND: on_command(LOWORD(w), HIWORD(w)); return 0;
+	case WM_MOUSEWHEEL: scroll_by(-GET_WHEEL_DELTA_WPARAM(w) * px(60) / WHEEL_DELTA); return 0;
+	case WM_LBUTTONDOWN:
+		if (!scroll_thumb(&thumb) || x < thumb.left - px(6)) return 0;
+		if (y >= thumb.top && y < thumb.bottom) {
+			dialog.drag_y = y;
+			dialog.drag_scroll = dialog.scroll[dialog.page];
+			SetCapture(window);
+			InvalidateRect(window, NULL, FALSE);
+		} else scroll_by(y < thumb.top ? -view_h() * 9 / 10 : view_h() * 9 / 10);
+		return 0;
+	case WM_MOUSEMOVE:
+		if (GetCapture() == window && scroll_thumb(&thumb)) {
+			int room = view_h() - (thumb.bottom - thumb.top);
+			if (room > 0) scroll_to(dialog.drag_scroll + MulDiv(y - dialog.drag_y, scroll_most(dialog.page), room));
+		}
+		return 0;
+	case WM_LBUTTONUP:
+	case WM_CAPTURECHANGED:
+		if (message == WM_LBUTTONUP) ReleaseCapture();
+		InvalidateRect(window, NULL, FALSE);
+		return 0;
+	}
+	return DefWindowProcW(window, message, w, l);
+}
+
 /* --- Making the window --- */
 
 static void add(int id, enum Type type, int page, int x, int y, int w, int h, const wchar_t *text,
 	const wchar_t *more) {
 	if (dialog.count == MOST_CONTROLS) return;
-	bool ticks = type == T_KIND || type == T_SET || type == T_SWITCH;
-	bool tile = type == T_KIND || type == T_SET || type == T_PICK;
+	bool ticks = type == T_TICK || type == T_SWITCH, scrolling = scrolls(page);
 	DWORD style = WS_CHILD | (type == T_PAGE ? BS_AUTORADIOBUTTON : ticks ? BS_AUTOCHECKBOX :
 		id == IDOK ? BS_DEFPUSHBUTTON : BS_PUSHBUTTON);
 	if (type == T_SLIDER) style = WS_CHILD | TBS_HORZ | TBS_NOTICKS | TBS_FIXEDLENGTH;
 	if (type != T_PAGE || id == IDC_PAGES) style |= WS_TABSTOP | WS_GROUP;
-	if (tile) style |= BS_NOTIFY; /* to hear of double clicks */
+	/* To hear of double clicks, and of the focus coming, to scroll to it. */
+	if (scrolling || type == T_PICK) style |= BS_NOTIFY;
 	HWND window = CreateWindowExW(0, type == T_SLIDER ? TRACKBAR_CLASSW : L"BUTTON", text, style, 0, 0, 0, 0,
-		dialog.window, (HMENU)(INT_PTR)id, dialog.instance, NULL);
-	dialog.controls[dialog.count++] = (Control){id, type, page, x, y, w, h, text, more, window};
+		scrolling ? dialog.scroller : dialog.window, (HMENU)(INT_PTR)id, dialog.instance, NULL);
+	dialog.controls[dialog.count++] = (Control){id, type, page, x, y, w, h, text, more, window, scrolling};
 }
 
 static void add_slider(int id, int y, const wchar_t *text, const wchar_t *more, int least, int most) {
@@ -697,33 +936,75 @@ static const wchar_t *wide(const char *name, int number) {
 	return names[number];
 }
 
+/* What screen readers say of a tick. */
+static const wchar_t *use(const wchar_t *name, int number) {
+	static wchar_t names[KIND_COUNT + SET_COUNT + 3][40];
+	_snwprintf(names[number], 40, L"Use %ls", name);
+	return names[number];
+}
+
+/* A group's heading, with Select all and Clear; gives where its tiles start. */
+static int add_group(int group, int y) {
+	int page = group < GROUP_SETS ? P_PATTERNS : P_COLORS, right = LEFT + TILES * TILE_STEP - (TILE_STEP - TILE_W);
+	dialog.group_y[group] = y;
+	add(IDC_GROUP_ALL + group, T_LINK, page, right - 154, y, 84, 28, L"Select all", NULL);
+	add(IDC_GROUP_NONE + group, T_LINK, page, right - 64, y, 64, 28, L"Clear", NULL);
+	return y + 34;
+}
+
+/* A tile, and the tick in its corner. */
+static void add_tile(int id, int tick_id, enum Type type, int page, int at, int top, int h, const wchar_t *name,
+	int number) {
+	int x = LEFT + at % TILES * TILE_STEP, y = top + at / TILES * (h + 8);
+	add(id, type, page, x, y, TILE_W, h, name, NULL);
+	add(tick_id, T_TICK, page, x + TILE_W - TICK, y, TICK, TICK, use(name, number), NULL);
+}
+
 /* In the order that the Tab key goes through them. */
 static void add_all(void) {
-	add(IDC_ANOTHER, T_BUTTON, P_ALWAYS, 16, 222, 150, 32, L"Another", NULL);
-	add(IDC_USE, T_BUTTON, P_ALWAYS, 174, 222, 150, 32, L"Use this", NULL);
+	add(IDC_LIKE, T_BUTTON, P_ALWAYS, 16, 222, 150, 32, L"Another", NULL);
+	add(IDC_ANOTHER, T_BUTTON, P_ALWAYS, 174, 222, 150, 32, L"Random", NULL);
+	add(IDC_USE, T_BUTTON, P_ALWAYS, 16, 262, PREVIEW_W, 32, L"Use this as my wallpaper", NULL);
 	add(IDC_HEART, T_HEART, P_ALWAYS, RAIL - 50, 188, 30, 30, L"Favourite", NULL);
 	for (int i = 0; i < PAGE_COUNT; i++)
-		add(IDC_PAGES + i, T_PAGE, P_ALWAYS, 12, 270 + i * 40, RAIL - 24, 38, PAGES[i].name, NULL);
+		add(IDC_PAGES + i, T_PAGE, P_ALWAYS, 12, 306 + i * 36, RAIL - 24, 34, PAGES[i].name, NULL);
 	add(IDC_LINJAL, T_LINK, P_ALWAYS, 12, HEIGHT - 60, RAIL - 24, 28,
 		L"Patterns from Linjal by Leon San Jos\x00e9 Larsson", NULL);
 
 	const int right = LEFT + ACROSS;
-	add(IDC_ALL_KINDS, T_LINK, P_PATTERNS, right - 154, 22, 84, 28, L"Select all", NULL);
-	add(IDC_NO_KINDS, T_LINK, P_PATTERNS, right - 64, 22, 64, 28, L"Clear", NULL);
-	for (int i = 0; i < KIND_COUNT; i++)
-		add(IDC_KINDS + KIND_ORDER[i], T_KIND, P_PATTERNS, LEFT + i % TILES * (TILE_W + 8),
-			72 + i / TILES * (TILE_H + 10), TILE_W, TILE_H, wide(KINDS[KIND_ORDER[i]].name, i), NULL);
+	/* The pages that scroll, a group at a time; Tab goes to each tile, then its tick. */
+	dialog.scroller = CreateWindowExW(WS_EX_CONTROLPARENT, SCROLL_CLASS, NULL, WS_CHILD | WS_CLIPCHILDREN,
+		0, 0, 0, 0, dialog.window, NULL, dialog.instance, NULL);
+	int y = VIEW_TOP + 4;
+	for (int family = 0; family < FAMILY_COUNT; family++) {
+		int top = add_group(family, y), at = 0;
+		for (int i = 0; i < KIND_COUNT; i++) {
+			enum Kind kind = KIND_ORDER[i];
+			if (KINDS[kind].family != (enum Family)family) continue;
+			add_tile(IDC_TRY_KINDS + kind, IDC_KINDS + kind, T_KIND, P_PATTERNS, at++, top, KIND_H,
+				wide(KINDS[kind].name, kind), kind);
+		}
+		dialog.group_count[family] = at;
+		y = top + (at + TILES - 1) / TILES * (KIND_H + 8) + 14;
+	}
+	dialog.tall[P_PATTERNS] = y - VIEW_TOP;
 
-	add(IDC_ALL_SETS, T_LINK, P_COLORS, right - 154, 22, 84, 28, L"Select all", NULL);
-	add(IDC_NO_SETS, T_LINK, P_COLORS, right - 64, 22, 64, 28, L"Clear", NULL);
-	for (int i = 0; i < SET_COUNT + 3; i++)
-		add(IDC_SETS + i, T_SET, P_COLORS, LEFT + i % SETS_ACROSS * (SET_W + 8),
-			72 + i / SETS_ACROSS * (SET_H + 10), SET_W, SET_H,
-			i == SET_MADE_UP ? L"Made-up" : i == SET_OWN ? L"Your colours" :
-			i == SET_ACCENT ? L"Accent colour" : wide(SETS[i].name, KIND_COUNT + i), NULL);
+	y = add_group(GROUP_SETS, VIEW_TOP + 4);
+	for (int i = 0; i < SET_COUNT; i++)
+		add_tile(IDC_TRY_SETS + i, IDC_SETS + i, T_SET, P_COLORS, i, y, SET_H, wide(SETS[i].name, KIND_COUNT + i),
+			KIND_COUNT + i);
+	dialog.group_count[GROUP_SETS] = SET_COUNT;
+	y = add_group(GROUP_YOURS, y + (SET_COUNT + TILES - 1) / TILES * (SET_H + 8) + 14);
+	static const wchar_t *const yours[3] = {L"Made-up colours", L"Your colours", L"Accent colour"};
+	for (int i = 0; i < 3; i++)
+		add_tile(IDC_TRY_SETS + SET_COUNT + i, IDC_SETS + SET_COUNT + i, T_SET, P_COLORS, i, y, SET_H, yours[i],
+			KIND_COUNT + SET_COUNT + i);
+	dialog.group_count[GROUP_YOURS] = 3;
+	dialog.own_y = y + SET_H + 12;
 	static const wchar_t *const own[4] = {L"Background", L"Second colour", L"Third colour", L"Fourth colour"};
 	for (int i = 0; i < 4; i++)
-		add(IDC_OWN + i, T_OWN, P_COLORS, right - 196 + i * 46, OWN_Y + 11, 38, 38, own[i], NULL);
+		add(IDC_OWN + i, T_OWN, P_COLORS, right - 196 + i * 46, dialog.own_y + 11, 38, 38, own[i], NULL);
+	dialog.tall[P_COLORS] = dialog.own_y + CARD_H + 14 - VIEW_TOP;
 
 	add(IDC_MINUTES, T_CHOICE, P_SCHEDULE, LEFT, 72, ACROSS, CARD_H, L"Change the wallpaper every", NULL);
 	add(IDC_MONITORS, T_CHOICE, P_SCHEDULE, LEFT, 140, ACROSS, CARD_H, L"With more than one monitor",
@@ -752,8 +1033,8 @@ static void add_all(void) {
 		bool late = i < RECENT_SHOWN;
 		int at = late ? i : i - RECENT_SHOWN;
 		if (!late) _snwprintf(favourite_names[at], 16, L"Favourite %d", at + 1);
-		add(IDC_RECENT + i, T_PICK, P_GALLERY, LEFT + at % TILES * (TILE_W + 8),
-			(late ? RECENT_Y : FAVOURITES_Y + at / TILES * (TILE_PICTURE_H + 8)), TILE_W, TILE_PICTURE_H,
+		add(IDC_RECENT + i, T_PICK, P_GALLERY, LEFT + at % PICKS * (PICK_W + 8),
+			(late ? RECENT_Y : FAVOURITES_Y + at / PICKS * (PICK_H + 8)), PICK_W, PICK_H,
 			late ? recent[at] : favourite_names[at], NULL);
 	}
 	add(IDC_FAVOURITES, T_CHOICE, P_GALLERY, LEFT, 344, ACROSS, CARD_H, L"Bring back favourites",
@@ -782,8 +1063,11 @@ static void show_page(int page) {
 	for (int i = 0; i < dialog.count; i++) {
 		const Control *c = &dialog.controls[i];
 		bool empty = c->type == T_PICK && !dialog.gallery[c->id - IDC_RECENT];
+		if (c->page == page && c->scrolls) place(c);
 		ShowWindow(c->window, (c->page == P_ALWAYS || c->page == page) && !empty ? SW_SHOWNA : SW_HIDE);
 	}
+	ShowWindow(dialog.scroller, scrolls(page) ? SW_SHOWNA : SW_HIDE);
+	InvalidateRect(dialog.scroller, NULL, FALSE);
 	invalidate(RAIL, 0, WIDTH - RAIL, HEIGHT);
 }
 
@@ -807,10 +1091,24 @@ static void take_looks(void) {
 	dialog.icons = ui_icon_font(px(16));
 	dialog.small_icons = ui_icon_font(px(12));
 	ui_title_bar(dialog.window, &dialog.colors);
+	SetWindowPos(dialog.scroller, NULL, px(RAIL), px(VIEW_TOP), px(WIDTH - RAIL), view_h(), SWP_NOZORDER | SWP_NOACTIVATE);
+	for (int i = 0; i < PAGE_COUNT; i++) {
+		int most = scroll_most(i);
+		if (dialog.scroll[i] > most) dialog.scroll[i] = most;
+	}
 	for (int i = 0; i < dialog.count; i++) {
 		const Control *c = &dialog.controls[i];
-		SetWindowPos(c->window, NULL, px(c->x), px(c->y), px(c->w), px(c->h), SWP_NOZORDER | SWP_NOACTIVATE);
+		place(c);
 		if (c->type == T_SLIDER) SendMessageW(c->window, TBM_SETTHUMBLENGTH, (WPARAM)px(20), 0);
+		if (c->type == T_KIND || c->type == T_SET) {
+			/* Without the corner, where the tick is. */
+			int w = px(c->w);
+			HRGN all = CreateRectRgn(0, 0, w, px(c->h)),
+				corner = CreateRectRgn(px(c->x + c->w - TICK - RAIL) - px(c->x - RAIL), 0, w, px(TICK));
+			CombineRgn(all, all, corner, RGN_DIFF);
+			DeleteObject(corner);
+			SetWindowRgn(c->window, all, TRUE);
+		}
 	}
 	RedrawWindow(dialog.window, NULL, NULL, RDW_INVALIDATE | RDW_ALLCHILDREN);
 }
@@ -844,6 +1142,7 @@ static void start(void) {
 	dialog.startup = dialog.startup_before = install_startup_get();
 	dialog.saver = dialog.saver_before = install_saver_get();
 	if (!store_any_seed(&dialog.seed)) dialog.seed = store_new_seed();
+	dialog.kinds_seen = store_kinds_seen();
 	HINSTANCE instance = dialog.instance;
 	SendMessageW(dialog.window, WM_SETICON, ICON_BIG, (LPARAM)LoadIconW(instance, MAKEINTRESOURCEW(IDI_APP)));
 	SendMessageW(dialog.window, WM_SETICON, ICON_SMALL,
@@ -1014,6 +1313,17 @@ static void choose_from_list(int id) {
 	name_choice(id);
 }
 
+/* Shows a pattern of the kind and colours given in the preview, chosen or not. */
+static void try_in_preview(int kind, int set) {
+	recent_add(&dialog.recent, dialog.seed);
+	settings_try(&dialog.settings, kind, set, store_new_seed(), &dialog.seed);
+	if (!(dialog.kinds_seen >> kind & 1)) {
+		dialog.kinds_seen |= (uint64_t)1 << kind;
+		store_set_kinds_seen(dialog.kinds_seen);
+	}
+	show_choice();
+}
+
 static void choose_color(int number) {
 	static COLORREF custom[16];
 	uint32_t *color = &dialog.settings.own_colors[number];
@@ -1027,9 +1337,9 @@ static void choose_color(int number) {
 	*color = (uint32_t)GetRValue(c) << 16 | (uint32_t)GetGValue(c) << 8 | GetBValue(c);
 	dialog.settings.own = true;
 	tick(IDC_SETS + SET_OWN, true);
-	repaint(IDC_SETS + SET_OWN);
+	repaint_tile(IDC_SETS + SET_OWN);
 	repaint(IDC_OWN + number);
-	show_choice();
+	try_in_preview(dialog.shown.kind, SET_OWN);
 }
 
 static void set_bit(uint32_t *bits, int number, bool on) {
@@ -1039,7 +1349,6 @@ static void set_bit(uint32_t *bits, int number, bool on) {
 /* True if it was a choice among the patterns and colours, or one of the switches. */
 static bool ticked(int id, bool on) {
 	Settings *s = &dialog.settings;
-	if (id >= IDC_KINDS && id < IDC_SETS + SET_COUNT + 3) dialog.before_click = dialog.shown;
 	if (id >= IDC_KINDS && id < IDC_KINDS + KIND_COUNT) set_bit(&s->kinds, id - IDC_KINDS, on);
 	else if (id >= IDC_SETS && id < IDC_SETS + SET_COUNT) set_bit(&s->sets, id - IDC_SETS, on);
 	else if (id == IDC_SETS + SET_MADE_UP) s->made_up = on;
@@ -1055,27 +1364,42 @@ static bool ticked(int id, bool on) {
 		else return false;
 		return true;
 	}
+	repaint_tile(id);
 	show_choice();
 	return true;
 }
 
-/* A double click on a pattern or colours: the preview takes it, keeping the rest of what it showed.
- * The first click has turned the tile over already; it stays chosen. */
+static void command(int id);
+
+/* A double click in the gallery uses the picture. On a tile or a tick it's two clicks: Windows
+ * gives the second only as this. */
 static void double_clicked(int id) {
 	if (id >= IDC_RECENT && id < IDC_RECENT + GALLERY_COUNT) {
 		if (dialog.gallery[id - IDC_RECENT] && use_preview()) EndDialog(dialog.window, IDOK);
-		return;
+	} else if (id >= IDC_TRY_KINDS && id < IDC_TRY_SETS + SET_COUNT + 3) {
+		command(id);
+	} else if (is_kind(id) || is_set(id)) {
+		bool on = IsDlgButtonChecked(GetParent(control_of(id)->window), id) != BST_CHECKED;
+		tick(id, on);
+		ticked(id, on);
 	}
-	bool kind = id >= IDC_KINDS && id < IDC_KINDS + KIND_COUNT, set = id >= IDC_SETS && id < IDC_SETS + SET_COUNT + 3;
-	if (!kind && !set) return;
-	Pattern was = dialog.before_click;
-	tick(id, true);
-	ticked(id, true);
-	recent_add(&dialog.recent, dialog.seed);
-	settings_pick_like(&dialog.settings, kind ? id - IDC_KINDS : (int)was.kind, set ? id - IDC_SETS : was.set,
-		store_new_seed(), &dialog.seed);
-	repaint(IDC_SETS + SET_MADE_UP);
-	show_choice();
+}
+
+static void on_command(int id, int code) {
+	if (code == BN_CLICKED) command(id);
+	else if (code == BN_DOUBLECLICKED) double_clicked(id);
+	else if (code == BN_SETFOCUS) show_control(id);
+}
+
+/* Select all or Clear, for a group of tiles. */
+static void choose_group(int group, bool on) {
+	Settings *s = &dialog.settings;
+	if (group < GROUP_SETS) {
+		for (int k = 0; k < KIND_COUNT; k++)
+			if (KINDS[k].family == (enum Family)group) set_bit(&s->kinds, k, on);
+	} else if (group == GROUP_SETS) s->sets = on ? (1u << SET_COUNT) - 1 : 0;
+	else s->made_up = s->own = s->accent = on;
+	fill();
 }
 
 /* What the gallery shows: what's been on the desktop lately, and the favourites. */
@@ -1094,7 +1418,6 @@ static void fill_gallery(void) {
 static void preview(uint64_t seed) {
 	recent_add(&dialog.recent, dialog.seed);
 	dialog.seed = seed;
-	repaint(IDC_SETS + SET_MADE_UP);
 	show_choice();
 }
 
@@ -1141,7 +1464,24 @@ static void open_copied_link(void) {
 
 static void command(int id) {
 	Settings *s = &dialog.settings, usual = settings_default();
-	if (ticked(id, IsDlgButtonChecked(dialog.window, id) == BST_CHECKED)) return;
+	const Control *control = control_of(id);
+	if (control && ticked(id, IsDlgButtonChecked(GetParent(control->window), id) == BST_CHECKED)) return;
+	if (id >= IDC_TRY_KINDS && id < IDC_TRY_KINDS + KIND_COUNT) {
+		try_in_preview(id - IDC_TRY_KINDS, dialog.shown.set);
+		return;
+	}
+	if (id >= IDC_TRY_SETS && id < IDC_TRY_SETS + SET_COUNT + 3) {
+		try_in_preview(dialog.shown.kind, id - IDC_TRY_SETS);
+		return;
+	}
+	if (id >= IDC_GROUP_ALL && id < IDC_GROUP_ALL + GROUP_COUNT) {
+		choose_group(id - IDC_GROUP_ALL, true);
+		return;
+	}
+	if (id >= IDC_GROUP_NONE && id < IDC_GROUP_NONE + GROUP_COUNT) {
+		choose_group(id - IDC_GROUP_NONE, false);
+		return;
+	}
 	if (id >= IDC_PAGES && id < IDC_PAGES + PAGE_COUNT) {
 		show_page(id - IDC_PAGES);
 		return;
@@ -1188,19 +1528,9 @@ static void command(int id) {
 	case IDC_ANOTHER:
 		recent_add(&dialog.recent, dialog.seed);
 		settings_pick_unlike(s, store_new_seed(), dialog.recent.seeds, dialog.recent.count, &dialog.seed);
-		repaint(IDC_SETS + SET_MADE_UP);
 		show_choice();
 		return;
-	case IDC_ALL_KINDS: s->kinds = usual.kinds; break;
-	case IDC_NO_KINDS: s->kinds = 0; break;
-	case IDC_ALL_SETS:
-		s->sets = usual.sets;
-		s->made_up = s->own = s->accent = true;
-		break;
-	case IDC_NO_SETS:
-		s->sets = 0;
-		s->made_up = s->own = s->accent = false;
-		break;
+	case IDC_LIKE: try_in_preview(dialog.shown.kind, dialog.shown.set); return;
 	case IDC_USUAL: s->look = usual.look; break;
 	default: return;
 	}
@@ -1222,10 +1552,11 @@ static void slid(HWND slider) {
 static void keep_picture(int number, int w, uint32_t *pixels) {
 	free(dialog.pictures[number]);
 	dialog.pictures[number] = pixels;
-	dialog.sizes[number] = (SIZE){w, number == PREVIEW ? preview_size().cy : px(TILE_PICTURE_H)};
+	dialog.sizes[number] = (SIZE){w, number == PREVIEW ? preview_size().cy : number >= GALLERY ? px(PICK_H) :
+		px(KIND_PICTURE_H)};
 	if (number == PREVIEW) invalidate(0, 0, RAIL, 220);
 	else if (number >= GALLERY) repaint(IDC_RECENT + number - GALLERY);
-	else repaint(IDC_KINDS + number);
+	else repaint_tile(IDC_TRY_KINDS + number);
 }
 
 static LRESULT custom_draw(const NMCUSTOMDRAW *draw) {
@@ -1242,7 +1573,8 @@ static LRESULT custom_draw(const NMCUSTOMDRAW *draw) {
 	bool keys = !(SendMessageW(window, WM_QUERYUISTATE, 0, 0) & UISF_HIDEFOCUS);
 	draw_control(draw->hdc, c, (State){.hot = draw->uItemState & CDIS_HOT,
 		.down = draw->uItemState & CDIS_SELECTED, .off = !IsWindowEnabled(window),
-		.ticked = SendMessageW(window, BM_GETCHECK, 0, 0) == BST_CHECKED,
+		.ticked = c->type == T_KIND || c->type == T_SET ? tile_on(c->id) :
+			SendMessageW(window, BM_GETCHECK, 0, 0) == BST_CHECKED,
 		.focus = keys && GetFocus() == window});
 	return CDRF_SKIPDEFAULT;
 }
@@ -1262,10 +1594,8 @@ static INT_PTR CALLBACK on_message(HWND window, UINT message, WPARAM w, LPARAM l
 		if (((NMHDR *)l)->code != NM_CUSTOMDRAW) return FALSE;
 		SetWindowLongPtrW(window, DWLP_MSGRESULT, custom_draw((const NMCUSTOMDRAW *)l));
 		return TRUE;
-	case WM_COMMAND:
-		if (HIWORD(w) == BN_CLICKED) command(LOWORD(w));
-		else if (HIWORD(w) == BN_DOUBLECLICKED) double_clicked(LOWORD(w));
-		return TRUE;
+	case WM_COMMAND: on_command(LOWORD(w), HIWORD(w)); return TRUE;
+	case WM_MOUSEWHEEL: scroll_by(-GET_WHEEL_DELTA_WPARAM(w) * px(60) / WHEEL_DELTA); return TRUE;
 	case WM_HSCROLL: slid((HWND)l); return TRUE;
 	case WM_CONTEXTMENU: gallery_menu((HWND)w); return TRUE;
 	case PICTURE: keep_picture(w & 0xff, (int)(w >> 8), (uint32_t *)l); return TRUE;
@@ -1303,6 +1633,9 @@ int dialog_run(HINSTANCE instance, HWND owner) {
 	WNDCLASSW kind = {.lpfnWndProc = DefDlgProcW, .cbWndExtra = DLGWINDOWEXTRA, .hInstance = instance,
 		.hCursor = LoadCursorW(NULL, IDC_ARROW), .lpszClassName = DIALOG_CLASS};
 	RegisterClassW(&kind);
+	WNDCLASSW scroller = {.lpfnWndProc = on_scroller, .hInstance = instance, .hCursor = LoadCursorW(NULL, IDC_ARROW),
+		.lpszClassName = SCROLL_CLASS};
+	RegisterClassW(&scroller);
 	INT_PTR done = DialogBoxParamW(instance, MAKEINTRESOURCEW(IDD_SETTINGS), owner, on_message,
 		(LPARAM)instance);
 	return done > 0 ? EXIT_DONE : EXIT_FAILED;
