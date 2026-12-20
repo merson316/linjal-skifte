@@ -233,6 +233,14 @@ static int64_t size_of(const wchar_t *path) {
 	return (int64_t)about.nFileSizeHigh << 32 | about.nFileSizeLow;
 }
 
+/* For the log: how large a kept file is at some step. */
+static void note_size(const wchar_t *step, const wchar_t *name) {
+	wchar_t path[PATH_ROOM], text[32];
+	if (!store_path(name, path)) return;
+	_snwprintf(text, ARRAYSIZE(text), L"%I64d", (long long)size_of(path));
+	store_set(L"sizes", step, text);
+}
+
 static int lock_screen(void) {
 	Settings s = settings_default();
 	wchar_t first[PATH_ROOM], second[PATH_ROOM], path[PATH_ROOM];
@@ -241,6 +249,7 @@ static int lock_screen(void) {
 	s.lock_screen = true;
 	EXPECT(store_save(&s));
 	EXPECT(lock_next());
+	note_size(L"1", L"lock-before.img");
 	store_get(L"lock-screen", L"shown", first);
 	EXPECT(*first && store_path(L"lock-before.img", path) && GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES);
 	EXPECT(lock_next());
@@ -254,7 +263,10 @@ static int lock_screen(void) {
 	EXPECT(lock_next());
 	int64_t size = size_of(path);
 	EXPECT(size > 0 && store_set(L"lock-screen", L"shown", L"?") && lock_restore() != RESTORE_FAILED);
-	EXPECT(lock_next() && size_of(path) == size);
+	note_size(L"2", L"lock-before.img");
+	EXPECT(lock_next());
+	note_size(L"3", L"lock-before.img");
+	EXPECT(size_of(path) == size);
 	lock_keep_picture();
 	EXPECT(size_of(path) == -1);
 	EXPECT(store_path(L"Earlier lock screen.jpg", path));
