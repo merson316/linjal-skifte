@@ -35,10 +35,17 @@ static int render_file(wchar_t **words) {
 	return done ? EXIT_DONE : EXIT_FAILED;
 }
 
-static int render(bool same) {
+static int render(enum Render what) {
 	/* It's done in the background, so anything else goes first. */
 	SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS);
-	return com_start() && desktop_render(same) ? EXIT_DONE : EXIT_FAILED;
+	return com_start() && desktop_render(what) ? EXIT_DONE : EXIT_FAILED;
+}
+
+static int save_pictures(void) {
+	if (com_start() && desktop_save_pictures()) return EXIT_DONE;
+	MessageBoxW(NULL, L"The picture couldn't be saved. There may be none of Skifte's on the desktop, or "
+		L"Windows may not let Skifte write to your Pictures folder.", APP_NAME, MB_OK | MB_ICONWARNING);
+	return EXIT_FAILED;
 }
 
 static bool is(const wchar_t *word, const wchar_t *name) { return lstrcmpiW(word, name) == 0; }
@@ -61,11 +68,13 @@ static int run(HINSTANCE instance, int count, wchar_t **words) {
 		return install_is_screensaver_file() ? dialog_run(instance, NULL) : tray_run(instance);
 	if (is(words[0], L"--render-file") && count == 5) return render_file(&words[1]);
 	if (is(words[0], L"--render") && count == 2) {
-		if (is(words[1], L"next")) return render(false);
-		if (is(words[1], L"same")) return render(true);
+		if (is(words[1], L"next")) return render(RENDER_NEXT);
+		if (is(words[1], L"previous")) return render(RENDER_PREVIOUS);
+		if (is(words[1], L"same")) return render(RENDER_SAME);
 	}
 	if (is(words[0], L"--self-test") && count == 2) return self_test(words[1]);
 	if (is(words[0], L"--settings") && count == 1) return dialog_run(instance, NULL);
+	if (is(words[0], L"--save") && count == 1) return save_pictures();
 	if (is(words[0], L"--saver-file") && count == 2 && (is(words[1], L"on") || is(words[1], L"off")))
 		return install_saver_file(is(words[1], L"on")) ? EXIT_DONE : EXIT_FAILED;
 	if (is_switch(words[0], L'c')) return dialog_run(instance, window_of(count, words));

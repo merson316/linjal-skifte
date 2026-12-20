@@ -12,8 +12,7 @@ const char *const KIND_NAMES[KIND_COUNT] = {"Triangles", "Shards", "Splinters", 
 const char *const SET_NAMES[SET_COUNT] = {"Dusk", "Woodland", "Deep sea", "Ember", "Forest",
 	"Candy", "Ice", "Neon", "Clay", "Ink", "Orchard", "Plum"};
 
-/* Dark first. */
-static const uint32_t SETS[SET_COUNT][4] = {
+const uint32_t SET_COLORS[SET_COUNT][4] = {
 	{0x1d1b4b, 0x7a3cff, 0xff3d81, 0xffc53d}, {0x3a3240, 0x4e4f30, 0x7d7d2f, 0xa0977b},
 	{0x04162e, 0x0b4f8a, 0x19b3c4, 0xb8f5e0}, {0x1f0a0a, 0x8a1c1c, 0xf25c1f, 0xffd36b},
 	{0x0b1f17, 0x1f6b47, 0x7fc96b, 0xf2f0c4}, {0x2b1055, 0xd53f8c, 0xff9ec4, 0xfff1b8},
@@ -72,7 +71,7 @@ Pattern pattern_random(uint32_t seed) {
 	bool fewer = rng_next(&rng) < 0.25;
 	for (int i = 0; i < 4; i++) {
 		if (fewer && i == 1) continue;
-		p.colors[p.color_count++] = of_hex(SETS[p.set][light_first ? 3 - i : i]);
+		p.colors[p.color_count++] = of_hex(SET_COLORS[p.set][light_first ? 3 - i : i]);
 	}
 	Span counts = counts_of(p.kind), sizes = sizes_of(p.kind);
 	/* Only a mesh has lines, and only for a mesh is this drawn. */

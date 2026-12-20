@@ -9,7 +9,6 @@
 #define SAVER_CLASS L"SkifteSaver"
 #define DRAWN (WM_APP + 1) /* the next pictures are ready */
 #define MOST_SCREENS 16
-#define FADE_MS 1000
 #define FRAME_MS 33
 #define GRACE_MS 500 /* in which the mouse may still be settling */
 #define MOUSE_SLACK 10
@@ -63,12 +62,15 @@ static bool make(Picture *picture, int w, int h) {
 
 static DWORD WINAPI draw_next(void *unused) {
 	(void)unused;
+	const Settings *s = &saver.settings;
+	uint32_t shared = store_new_seed();
 	for (int i = 0; i < saver.count; i++) {
 		Screen *screen = &saver.screens[i];
 		if (!make(&screen->next, screen->w, screen->h)) continue;
 		uint32_t seed;
-		Pattern pattern = settings_pick(&saver.settings, store_new_seed(), &seed);
-		if (!draw_pattern(&pattern, screen->w, screen->h, screen->next.pixels)) drop(&screen->next);
+		Pattern pattern = settings_pick(s, s->one_for_all ? shared : store_new_seed(), &seed);
+		pattern = look_colors(pattern, &s->look);
+		if (!draw_pattern_sized(&pattern, s->look.size, screen->w, screen->h, screen->next.pixels)) drop(&screen->next);
 	}
 	PostMessageW(saver.screens[0].window, DRAWN, 0, 0);
 	return 0;
@@ -97,7 +99,8 @@ static void show(const Screen *screen, const Picture *picture) {
 /* Lays the next pictures over what's on the screens, as much more as the time since the last
  * frame calls for; that takes no third picture to mix the two in. */
 static void fade(void) {
-	double at = (double)(GetTickCount64() - saver.fade_start) / FADE_MS;
+	double at = saver.settings.fade_ms > 0 ?
+		(double)(GetTickCount64() - saver.fade_start) / saver.settings.fade_ms : 1;
 	bool done = at >= 1 || !saver.blend;
 	BYTE share = done ? 255 : (BYTE)(255 * (at - saver.faded) / (1 - saver.faded));
 	if (!done && share == 0) return;

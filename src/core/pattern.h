@@ -33,6 +33,7 @@ typedef struct {
 
 extern const char *const KIND_NAMES[KIND_COUNT];
 extern const char *const SET_NAMES[SET_COUNT];
+extern const uint32_t SET_COLORS[SET_COUNT][4]; /* 0xrrggbb, dark first */
 
 /* A whole pattern at random; the same seed is the same pattern. */
 Pattern pattern_random(uint32_t seed);

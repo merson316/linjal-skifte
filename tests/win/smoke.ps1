@@ -67,6 +67,8 @@ public static class Native {
     public static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string kind, string name);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     public static extern bool PostMessage(IntPtr window, uint message, IntPtr a, IntPtr b);
+    [DllImport("user32.dll")]
+    public static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     public static extern uint RegisterWindowMessage(string name);
 }
@@ -127,6 +129,12 @@ else {
     $null = Run '--render', 'next'
     Check ((Get-FileHash (Drawn)[0].FullName).Hash -ne $hash -and (Run '--self-test', 'shown') -eq 0) 'the next is another'
     Check ((Drawn).Count -eq $first.Count) 'only the current pictures are kept'
+    $last = (Get-FileHash (Drawn)[0].FullName).Hash
+    $null = Run '--render', 'next'
+    Check ((Run '--render', 'previous') -eq 0 -and (Get-FileHash (Drawn)[0].FullName).Hash -eq $last) 'goes back to the one before'
+    $saved = Join-Path ([Environment]::GetFolderPath('MyPictures')) 'Skifte'
+    Check ((Run '--save') -eq 0 -and (Get-FileHash (Get-ChildItem $saved)[0].FullName).Hash -eq $last) 'saves the picture'
+    Remove-Item $saved -Recurse -Force
     Check ((Run '--self-test', 'restore') -eq 0) 'puts the old wallpaper back'
     Check ((Wallpaper) -eq $before) 'the old wallpaper is the one from before'
     Remove-Item $data -Recurse -Force
@@ -273,8 +281,17 @@ function Photo([IntPtr]$window, [string]$file) {
 $tray = Start-Process $exe -PassThru
 $null = $tray.Handle
 Check (Until { (Dialog) -ne 0 } 10) 'the first start asks for settings'
-Start-Sleep 1
-Photo (Dialog) 'settings.png'
+function Pages([string]$name) {
+    Start-Sleep 2
+    for ($i = 0; $i -lt 5; $i++) {
+        $null = [Native]::PostMessage((Dialog), 0x111, 400 + $i, 0)
+        Start-Sleep -Milliseconds 700
+        Photo (Dialog) "$name-$i.png"
+    }
+}
+$personal = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
+function Set-Dark([int]$dark) { $null = New-Item $personal -Force -ErrorAction SilentlyContinue; Set-ItemProperty $personal AppsUseLightTheme (1 - $dark) -Type DWord }
+Pages 'light'
 Check (-not (Test-Path (Join-Path $data 'wall-*.png'))) 'nothing is changed before they are given'
 $null = [Native]::PostMessage((Dialog), 0x111, 2, 0)
 Check ($tray.WaitForExit(10000)) 'Cancel at the first start ends it'
@@ -287,7 +304,32 @@ Check (Until { (Tray) -ne 0 } 10) 'OK goes on to the tray'
 Check (Until { (Drawn).Count -gt 0 } 30) 'and to a first wallpaper'
 $null = Start-Process $exe
 Check (Until { (Dialog) -ne 0 } 10) 'a second start opens the settings'
+Start-Sleep 1
+$last = Changed
+Start-Sleep 1
+$null = [Native]::PostMessage((Dialog), 0x111, 111, 0)
+Check (Until { (Changed) -gt $last } 20) 'puts the preview on the desktop'
+Check ((Dialog) -ne 0) 'and stays open'
 $null = [Native]::PostMessage((Dialog), 0x111, 2, 0)
+$null = Until { (Dialog) -eq 0 } 10
+Set-Dark 1
+$null = Start-Process $exe
+$null = Until { (Dialog) -ne 0 } 10
+Pages 'dark'
+$null = [Native]::PostMessage((Dialog), 0x111, 2, 0)
+$null = Until { (Dialog) -eq 0 } 10
+function Menu { [Native]::FindWindow('#32768', [NullString]::Value) }
+foreach ($dark in 1, 0) {
+    Set-Dark $dark
+    $null = [Native]::SetCursorPos(200, 300)
+    $null = [Native]::PostMessage((Tray), 0x8004, 0, 0x205)
+    $shown = Until { (Menu) -ne 0 } 5
+    Check $shown 'shows its menu'
+    Start-Sleep 1
+    if ($shown) { Photo (Menu) "menu-$dark.png" }
+    $null = [Native]::PostMessage((Tray), 0x1f, 0, 0)
+    $null = Until { (Menu) -eq 0 } 5
+}
 $null = [Native]::PostMessage((Tray), 0x8002, 0, 0)
 Check ($tray.WaitForExit(10000)) 'quits'
 

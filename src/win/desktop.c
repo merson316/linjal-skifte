@@ -6,6 +6,7 @@
 #include "com.h"
 
 #include <shellapi.h>
+#include <shlobj.h>
 #include <shobjidl.h>
 
 #include <stdio.h>
@@ -305,23 +306,24 @@ enum Restore desktop_restore(void) {
 /* --- New wallpapers --- */
 
 static bool draw_monitor(IDesktopWallpaper *desktop, const Settings *settings,
-	const wchar_t *monitor, int number, bool same) {
+	const wchar_t *monitor, int number, enum Render what, uint32_t fresh) {
 	RECT place;
 	if (IDesktopWallpaper_GetMonitorRECT(desktop, monitor, &place) != S_OK) return false;
 	int w = place.right - place.left, h = place.bottom - place.top;
 	if (w < 1 || h < 1 || w > RASTER_MOST || h > RASTER_MOST) return false;
 	uint32_t seed;
 	bool drawn = store_seed(monitor, &seed);
-	if (same && drawn && !shows_ours(desktop, monitor)) return false;
-	if (!same || !drawn) seed = store_new_seed();
-	Pattern pattern = settings_pick(settings, seed, &seed);
+	if (what == RENDER_SAME && drawn && !shows_ours(desktop, monitor)) return false;
+	if (what == RENDER_PREVIOUS && !store_seed_before(monitor, &seed)) return false;
+	if (what == RENDER_NEXT || !drawn) seed = fresh;
+	Pattern pattern = look_colors(settings_pick(settings, seed, &seed), &settings->look);
 	/* A new name each time: Windows may take a file it has shown before for the same picture. */
 	wchar_t name[64], path[PATH_ROOM];
 	_snwprintf(name, ARRAYSIZE(name), L"wall-%I64x-%d.png", (long long)store_now() << 16 |
 		(GetTickCount() & 0xffff), number);
 	uint8_t *pixels = malloc((size_t)w * h * 4);
-	bool written = pixels && store_path(name, path) && draw_pattern(&pattern, w, h, pixels) &&
-		png_write(path, pixels, w, h);
+	bool written = pixels && store_path(name, path) &&
+		draw_pattern_sized(&pattern, settings->look.size, w, h, pixels) && png_write(path, pixels, w, h);
 	free(pixels);
 	if (!written) return false;
 	/* Filled, or Windows would leave bars on a monitor that's turned while it's being set. */
@@ -330,7 +332,8 @@ static bool draw_monitor(IDesktopWallpaper *desktop, const Settings *settings,
 		DeleteFileW(path);
 		return false;
 	}
-	store_set_seed(monitor, seed);
+	if (what == RENDER_PREVIOUS) store_go_back(monitor);
+	else store_set_seed(monitor, seed);
 	return true;
 }
 
@@ -366,7 +369,7 @@ void desktop_forget(void) {
 	IDesktopWallpaper_Release(desktop);
 }
 
-bool desktop_render(bool same) {
+bool desktop_render(enum Render what) {
 	HANDLE turn = take_turn();
 	if (!turn) return false;
 	IDesktopWallpaper *desktop = open_desktop();
@@ -375,13 +378,66 @@ bool desktop_render(bool same) {
 		Settings settings = store_load();
 		wchar_t *monitors[MOST_MONITORS];
 		int count = monitors_of(desktop, monitors);
-		for (int i = 0; i < count; i++) any |= draw_monitor(desktop, &settings, monitors[i], i, same);
+		uint32_t seed = store_new_seed();
+		bool wanted = what == RENDER_NEXT && store_take_wanted(&seed);
+		for (int i = 0; i < count; i++) {
+			any |= draw_monitor(desktop, &settings, monitors[i], i, what, seed);
+			if (!wanted && !settings.one_for_all) seed = store_new_seed();
+		}
 		tidy(desktop, monitors, count, L"wall-*.png");
 		for (int i = 0; i < count; i++) com_free(monitors[i]);
 	}
 	if (desktop) IDesktopWallpaper_Release(desktop);
 	end_turn(turn);
 	return any;
+}
+
+/* Shows a file in its folder. */
+static void show_file(const wchar_t *path) {
+	wchar_t explorer[MAX_PATH + 16], words[PATH_ROOM + 16];
+	UINT length = GetWindowsDirectoryW(explorer, MAX_PATH);
+	if (length == 0 || length >= MAX_PATH) return;
+	wcscat(explorer, L"\\explorer.exe");
+	_snwprintf(words, ARRAYSIZE(words), L"/select,\"%ls\"", path);
+	ShellExecuteW(NULL, L"open", explorer, words, NULL, SW_SHOWNORMAL);
+}
+
+/* FOLDERID_Pictures */
+static const GUID PICTURES = {0x33e28130, 0x4e1e, 0x4676,
+	{0x83, 0x5a, 0x98, 0x39, 0x5c, 0x3b, 0xc3, 0xbb}};
+
+bool desktop_save_pictures(void) {
+	wchar_t folder[PATH_ROOM], to[PATH_ROOM] = L"", *found = NULL;
+	if (FAILED(SHGetKnownFolderPath(&PICTURES, KF_FLAG_CREATE, NULL, &found))) return false;
+	int length = _snwprintf(folder, PATH_ROOM, L"%ls\\" APP_NAME, found);
+	com_free(found);
+	if (length < 0 || length >= PATH_ROOM) return false;
+	IDesktopWallpaper *desktop = open_desktop();
+	if (!desktop) return false;
+	CreateDirectoryW(folder, NULL);
+	wchar_t *monitors[MOST_MONITORS];
+	int count = monitors_of(desktop, monitors), saved = 0;
+	for (int i = 0; i < count; i++) {
+		RECT place;
+		wchar_t *path = NULL, name[PATH_ROOM];
+		uint32_t seed;
+		if (IDesktopWallpaper_GetMonitorRECT(desktop, monitors[i], &place) == S_OK &&
+			shows_ours(desktop, monitors[i]) && store_seed(monitors[i], &seed) &&
+			SUCCEEDED(IDesktopWallpaper_GetWallpaper(desktop, monitors[i], &path)) && path) {
+			/* The size is in the name, as monitors may show the same one in their own sizes. */
+			length = _snwprintf(name, PATH_ROOM, L"%ls\\" APP_NAME L" %lu (%ld x %ld).png", folder,
+				(unsigned long)seed, place.right - place.left, place.bottom - place.top);
+			if (length > 0 && length < PATH_ROOM && CopyFileW(path, name, FALSE)) {
+				saved++;
+				wcscpy(to, name);
+			}
+		}
+		com_free(path);
+		com_free(monitors[i]);
+	}
+	IDesktopWallpaper_Release(desktop);
+	if (saved) show_file(to);
+	return saved > 0;
 }
 
 bool desktop_is_busy(void) {

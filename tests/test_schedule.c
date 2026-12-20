@@ -34,5 +34,9 @@ int main(void) {
 	CHECK(!p.draw && p.wait_seconds == -1);
 	p = plan((Moment){.last_change = last, .now = last + 7200, .minutes = 60, .drawing = true});
 	CHECK(!p.draw && p.wait_seconds == -1);
+	p = plan((Moment){.last_change = last, .now = last + 7200, .minutes = 60, .on_battery = true});
+	CHECK(!p.draw && p.wait_seconds == -1);
+	p = plan((Moment){.last_change = last, .now = last + 50 * 60, .minutes = 60, .on_battery = true});
+	CHECK(!p.draw && p.wait_seconds == 600);
 	CHECK_DONE();
 }

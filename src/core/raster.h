@@ -15,4 +15,7 @@ bool raster_draw(const Scene *scene, int width, int height, uint8_t *pixels);
  * so it looks the same on every screen. */
 bool draw_pattern(const Pattern *pattern, int width, int height, uint8_t *pixels);
 
+/* The same with everything in it larger or smaller, in percent. */
+bool draw_pattern_sized(const Pattern *pattern, int percent, int width, int height, uint8_t *pixels);
+
 #endif

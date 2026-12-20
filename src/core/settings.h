@@ -7,13 +7,37 @@
 
 #define MINUTES_COUNT 8
 #define SECONDS_COUNT 4
+#define FADES_COUNT 3
 extern const int MINUTES[MINUTES_COUNT]; /* between wallpapers, to choose from */
 extern const int SECONDS[SECONDS_COUNT]; /* between pictures of the screensaver */
+extern const int FADES[FADES_COUNT];     /* from one picture to the next, in milliseconds */
+
+/* What a pattern's set is when its colours aren't from one. */
+#define SET_MADE_UP SET_COUNT
+#define SET_OWN (SET_COUNT + 1)
+
+/* How patterns are drawn, in percent of how Linjal draws them. */
+typedef struct {
+	int size, brightness, strength;
+} Look;
+
+#define SIZE_LEAST 50
+#define SIZE_MOST 200
+#define BRIGHTNESS_LEAST 40
+#define BRIGHTNESS_MOST 100
+#define STRENGTH_LEAST 0
+#define STRENGTH_MOST 150
 
 typedef struct {
 	int wallpaper_minutes, saver_seconds;
 	uint32_t kinds, sets; /* which are used: a bit for each, by its number */
 	bool made_up;         /* colours made up as well as from the sets */
+	bool own;             /* the user's own colours too */
+	uint32_t own_colors[4]; /* 0xrrggbb, the background first */
+	Look look;
+	bool one_for_all; /* the same pattern on every monitor */
+	bool battery_waits; /* no changes while on battery */
+	int fade_ms;
 	bool paused;
 } Settings;
 
@@ -25,5 +49,11 @@ void settings_fix(Settings *settings);
 /* A random pattern of the kinds and colours wanted. `used` is the seed it came from, which
  * gives the same one again (with the same settings). */
 Pattern settings_pick(const Settings *settings, uint32_t seed, uint32_t *used);
+
+/* Whether what's on the screen would be drawn the same with both. */
+bool settings_look_alike(const Settings *a, const Settings *b);
+
+/* A pattern with its colours as bright and as strong as wanted. */
+Pattern look_colors(Pattern pattern, const Look *look);
 
 #endif

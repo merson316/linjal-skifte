@@ -25,7 +25,28 @@ static void draws_every_kind_at_every_shape(void) {
 	}
 }
 
+static void draws_every_kind_larger_and_smaller(void) {
+	const int w = 640, h = 360;
+	uint8_t *usual = malloc(w * h * 4), *out = malloc(w * h * 4);
+	for (int kind = 0; kind < KIND_COUNT; kind++) {
+		Pattern p = pattern_random(40 + (uint32_t)kind);
+		p.kind = (enum Kind)kind;
+		CHECK(draw_pattern(&p, w, h, usual));
+		CHECK(draw_pattern_sized(&p, 100, w, h, out) && memcmp(usual, out, w * h * 4) == 0);
+		CHECK(draw_pattern_sized(&p, 50, w, h, out));
+		/* These splinters are as many as there may be already. */
+		CHECK(kind == K_SPLINTERS || memcmp(usual, out, w * h * 4) != 0);
+		CHECK(draw_pattern_sized(&p, 200, w, h, out));
+		CHECK(memcmp(usual, out, w * h * 4) != 0);
+	}
+	Pattern any = pattern_random(1);
+	CHECK(!draw_pattern_sized(&any, 0, w, h, out));
+	free(usual);
+	free(out);
+}
+
 int main(void) {
+	draws_every_kind_larger_and_smaller();
 	draws_every_kind_at_every_shape();
 	CHECK_DONE();
 }

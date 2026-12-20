@@ -7,6 +7,7 @@ typedef struct {
 	int64_t last_change, now; /* seconds, UTC */
 	int minutes;              /* between changes */
 	bool paused, locked;
+	bool on_battery; /* and to wait for that to end */
 	bool busy;    /* something fills the screen that a change would disturb */
 	bool drawing; /* a change is under way */
 } Moment;

@@ -19,11 +19,18 @@
 static int settings(void) {
 	Settings usual = settings_default(), got = store_load();
 	EXPECT(memcmp(&got, &usual, sizeof got) == 0);
-	Settings mine = {1440, 10, 1u << K_WASH | 1, 1u << 11, true, true};
+	Settings mine = usual;
+	mine.wallpaper_minutes = 1440;
+	mine.saver_seconds = 10;
+	mine.kinds = 1u << K_WASH | 1;
+	mine.sets = 1u << 11;
+	mine.made_up = mine.own = mine.one_for_all = mine.battery_waits = mine.paused = true;
+	mine.own_colors[3] = 0xfedcba;
+	mine.look = (Look){150, 60, 20};
+	mine.fade_ms = 3000;
 	EXPECT(store_save(&mine) && store_exists());
 	got = store_load();
-	EXPECT(got.wallpaper_minutes == 1440 && got.saver_seconds == 10 && got.kinds == mine.kinds);
-	EXPECT(got.sets == mine.sets && got.made_up && got.paused);
+	EXPECT(memcmp(&got, &mine, sizeof got) == 0);
 
 	EXPECT(store_last_change() == 0);
 	EXPECT(store_now() > 1700000000);
@@ -35,6 +42,19 @@ static int settings(void) {
 	EXPECT(!store_seed(monitor, &seed));
 	store_set_seed(monitor, 4294967295u);
 	EXPECT(store_seed(monitor, &seed) && seed == 4294967295u);
+	EXPECT(!store_seed_before(monitor, &seed) && !store_any_before());
+	for (uint32_t i = 1; i <= 12; i++) store_set_seed(monitor, i);
+	store_set_seed(monitor, 12); /* the same again isn't another */
+	EXPECT(store_any_before() && store_any_seed(&seed) && seed == 12);
+	for (uint32_t i = 11; i >= 3; i--) {
+		EXPECT(store_seed_before(monitor, &seed) && seed == i);
+		store_go_back(monitor);
+		EXPECT(store_seed(monitor, &seed) && seed == i);
+	}
+	EXPECT(!store_seed_before(monitor, &seed) && !store_any_before());
+	EXPECT(!store_take_wanted(&seed));
+	store_set_wanted(77);
+	EXPECT(store_take_wanted(&seed) && seed == 77 && !store_take_wanted(&seed));
 	EXPECT(store_new_seed() != store_new_seed());
 
 	wchar_t text[PATH_ROOM];

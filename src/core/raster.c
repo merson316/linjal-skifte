@@ -306,12 +306,31 @@ bool raster_draw(const Scene *scene, int width, int height, uint8_t *pixels) {
 	return ready;
 }
 
-bool draw_pattern(const Pattern *pattern, int width, int height, uint8_t *pixels) {
-	if (width < 1 || height < 1) return false;
-	double scale = (width < height ? width : height) / 1080.0;
+/* Kinds that go by how many there are, and not by how large, need more or fewer. */
+static Pattern with_count_for(Pattern p, int percent) {
+	double more = 100.0 / percent;
+	switch (p.kind) {
+	case K_RAYS: case K_RINGS: case K_WAVES: case K_PEAKS: case K_STEPS: break;
+	case K_BUBBLES: case K_BLOBS: case K_WASH: more *= more; break;
+	default: return p;
+	}
+	p.count = (int)(p.count * more + 0.5);
+	if (p.count < 2) p.count = 2;
+	return p;
+}
+
+bool draw_pattern_sized(const Pattern *pattern, int percent, int width, int height,
+	uint8_t *pixels) {
+	if (width < 1 || height < 1 || percent < 1) return false;
+	double scale = (width < height ? width : height) / 1080.0 * percent / 100;
+	Pattern sized = percent == 100 ? *pattern : with_count_for(*pattern, percent);
 	Arena *arena = arena_new();
-	Scene scene = scene_make(arena, pattern, width / scale, height / scale);
+	Scene scene = scene_make(arena, &sized, width / scale, height / scale);
 	bool drawn = raster_draw(&scene, width, height, pixels);
 	arena_free(arena);
 	return drawn;
+}
+
+bool draw_pattern(const Pattern *pattern, int width, int height, uint8_t *pixels) {
+	return draw_pattern_sized(pattern, 100, width, height, pixels);
 }

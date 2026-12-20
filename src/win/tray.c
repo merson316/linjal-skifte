@@ -11,13 +11,20 @@
 #include "desktop.h"
 #include "install.h"
 #include "store.h"
+#include "ui.h"
 
 #define TRAY_ICON (WM_APP + 4)
 #define RENDER_MOST_MS 60000 /* then it's taken to have hung */
 #define SETTLE_MS 2000       /* for a change of monitors to be over */
 
 enum { TIMER_CHANGE = 1, TIMER_SETTLE };
-enum { MENU_NEXT = 1, MENU_PAUSE, MENU_SETTINGS, MENU_QUIT };
+enum {
+	MENU_NEXT = 1, MENU_PREVIOUS, MENU_SAVE, MENU_PAUSE, MENU_SETTINGS, MENU_QUIT,
+	MENU_MINUTES = 100, /* and on, one for each of MINUTES */
+};
+
+const wchar_t *const MINUTES_TEXT[MINUTES_COUNT] = {L"1 minute", L"5 minutes", L"15 minutes",
+	L"30 minutes", L"1 hour", L"4 hours", L"12 hours", L"1 day"};
 
 static struct {
 	HWND window;
@@ -27,7 +34,8 @@ static struct {
 	bool locked;
 	HANDLE drawing;    /* the process that's drawing, if there's one */
 	ULONGLONG started; /* when it was started */
-	bool redraw;       /* the monitors changed, so the same patterns are to be drawn to fit */
+	bool redraw;       /* the monitors or settings changed: draw the same patterns again */
+	enum Render asked; /* what the user asked for while it was drawing */
 } tray;
 
 HANDLE start_self(const wchar_t *words) {
@@ -51,17 +59,35 @@ static void show_icon(DWORD action) {
 	Shell_NotifyIconW(action, &data);
 }
 
-static void render(bool same) {
+static bool on_battery(void) {
+	SYSTEM_POWER_STATUS power;
+	return GetSystemPowerStatus(&power) && power.ACLineStatus == 0;
+}
+
+static void render(enum Render what) {
 	if (tray.drawing) return;
-	tray.drawing = start_self(same ? L"--render same" : L"--render next");
+	tray.drawing = start_self(what == RENDER_SAME ? L"--render same" :
+		what == RENDER_PREVIOUS ? L"--render previous" : L"--render next");
 	tray.started = GetTickCount64();
 	/* Failed or not, the next try is an interval away. */
-	if (!same) store_set_last_change(store_now());
+	if (what != RENDER_SAME) store_set_last_change(store_now());
+}
+
+/* What the user asks for comes at once, or after what's being drawn. */
+static void ask(enum Render what) {
+	if (tray.drawing) tray.asked = what;
+	else render(what);
 }
 
 /* Works out what's next, after anything that could change it. */
 static void plan(void) {
 	KillTimer(tray.window, TIMER_CHANGE);
+	if (tray.asked && !tray.drawing) {
+		enum Render what = tray.asked;
+		tray.asked = RENDER_NONE;
+		if (what == RENDER_NEXT) tray.redraw = false;
+		render(what);
+	}
 	if (tray.redraw && !tray.drawing && !tray.locked) {
 		/* A game may have changed the monitors itself: not while it's running. */
 		if (desktop_is_busy()) {
@@ -69,20 +95,21 @@ static void plan(void) {
 			return;
 		}
 		tray.redraw = false;
-		render(true);
+		render(RENDER_SAME);
 	}
 	int64_t now = store_now(), last = store_last_change(), anchor = schedule_anchor(last, now);
 	if (anchor != last) store_set_last_change(anchor);
 	Moment moment = {.last_change = anchor, .now = now,
 		.minutes = tray.settings.wallpaper_minutes, .paused = tray.settings.paused,
-		.locked = tray.locked, .drawing = tray.drawing != NULL};
+		.locked = tray.locked,
+		.on_battery = tray.settings.battery_waits && on_battery(), .drawing = tray.drawing != NULL};
 	Plan next = schedule_plan(&moment);
 	if (next.draw && desktop_is_busy()) {
 		moment.busy = true;
 		next = schedule_plan(&moment);
 	}
 	if (next.draw) {
-		render(false);
+		render(RENDER_NEXT);
 	} else if (next.wait_seconds >= 0) {
 		/* Windows may be a little late with it, and wake once for several programs. */
 		UINT late = next.wait_seconds >= 600 ? 30000 : 1000;
@@ -96,26 +123,65 @@ static void finish_drawing(void) {
 	plan();
 }
 
-static void open_settings(void) {
-	HANDLE process = start_self(L"--settings");
-	if (process) CloseHandle(process);
+static void add_item(HMENU menu, int item, const wchar_t *text, wchar_t icon, HBITMAP *icons,
+	bool off) {
+	int size = GetSystemMetrics(SM_CXSMICON);
+	MENUITEMINFOW info = {.cbSize = sizeof info,
+		.fMask = MIIM_ID | MIIM_STRING | MIIM_STATE | MIIM_BITMAP, .wID = (UINT)item,
+		.fState = off ? MFS_GRAYED : MFS_ENABLED, .dwTypeData = (wchar_t *)text};
+	COLORREF color = GetSysColor(off ? COLOR_GRAYTEXT : COLOR_MENUTEXT);
+	Palette palette = ui_palette();
+	if (palette.dark && ui_dark_menus()) color = off ? palette.off : palette.text;
+	info.hbmpItem = icons[item] = ui_menu_icon(icon, size, color);
+	InsertMenuItemW(menu, (UINT)-1, TRUE, &info);
+}
+
+/* When the wallpaper changes next, in words. */
+static void tell_next(wchar_t text[64]) {
+	int64_t left = store_last_change() + (int64_t)tray.settings.wallpaper_minutes * 60 - store_now();
+	int minutes = left > 0 ? (int)((left + 59) / 60) : 0;
+	if (tray.settings.paused) wcscpy(text, L"Paused");
+	else if (tray.settings.battery_waits && on_battery()) wcscpy(text, L"Waiting while on battery");
+	else if (minutes < 1) wcscpy(text, L"Next change soon");
+	else if (minutes < 120)
+		_snwprintf(text, 64, minutes == 1 ? L"Next change in a minute" : L"Next change in %d minutes",
+			minutes);
+	else _snwprintf(text, 64, L"Next change in %d hours", (minutes + 30) / 60);
 }
 
 static void show_menu(void) {
 	POINT at;
 	GetCursorPos(&at);
-	HMENU menu = CreatePopupMenu();
-	AppendMenuW(menu, MF_STRING, MENU_NEXT, L"&Next wallpaper");
-	AppendMenuW(menu, MF_STRING, MENU_PAUSE, tray.settings.paused ? L"&Resume" : L"&Pause");
-	AppendMenuW(menu, MF_STRING, MENU_SETTINGS, L"&Settings...");
+	ui_dark_menus();
+	HBITMAP icons[MENU_QUIT + 1] = {0};
+	wchar_t next[64];
+	tell_next(next);
+	bool paused = tray.settings.paused;
+	HMENU menu = CreatePopupMenu(), every = CreatePopupMenu();
+	AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, next);
 	AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
-	AppendMenuW(menu, MF_STRING, MENU_QUIT, L"&Quit");
+	add_item(menu, MENU_NEXT, L"&Next wallpaper", 0xe72a, icons, false);
+	add_item(menu, MENU_PREVIOUS, L"Pre&vious wallpaper", 0xe72b, icons, !store_any_before());
+	add_item(menu, MENU_SAVE, L"Save this pi&cture", 0xe74e, icons, store_last_change() == 0);
+	AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
+	for (int i = 0; i < MINUTES_COUNT; i++) {
+		AppendMenuW(every, MF_STRING, (UINT_PTR)(MENU_MINUTES + i), MINUTES_TEXT[i]);
+		if (MINUTES[i] == tray.settings.wallpaper_minutes)
+			CheckMenuRadioItem(every, 0, (UINT)i, (UINT)i, MF_BYPOSITION);
+	}
+	AppendMenuW(menu, MF_POPUP, (UINT_PTR)every, L"Change &every");
+	add_item(menu, MENU_PAUSE, paused ? L"&Resume" : L"&Pause", paused ? 0xe768 : 0xe769, icons, false);
+	add_item(menu, MENU_SETTINGS, L"&Settings...", 0xe713, icons, false);
+	AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
+	add_item(menu, MENU_QUIT, L"&Quit", 0xe7e8, icons, false);
 	SetMenuDefaultItem(menu, MENU_NEXT, FALSE);
 	/* Without the first the menu wouldn't close on a click elsewhere, nor without the last. */
 	SetForegroundWindow(tray.window);
 	TrackPopupMenu(menu, TPM_RIGHTBUTTON, at.x, at.y, 0, tray.window, NULL);
 	PostMessageW(tray.window, WM_NULL, 0, 0);
 	DestroyMenu(menu);
+	for (int i = 0; i <= MENU_QUIT; i++)
+		if (icons[i]) DeleteObject(icons[i]);
 }
 
 static void quit(void) {
@@ -124,18 +190,40 @@ static void quit(void) {
 	DestroyWindow(tray.window);
 }
 
+/* Changes one of the settings from the menu. */
+static void set_from_menu(int item) {
+	tray.settings = store_load();
+	if (item == MENU_PAUSE) tray.settings.paused = !tray.settings.paused;
+	else tray.settings.wallpaper_minutes = MINUTES[item - MENU_MINUTES];
+	store_save(&tray.settings);
+	show_icon(NIM_MODIFY);
+}
+
+static void start_and_forget(const wchar_t *words) {
+	HANDLE process = start_self(words);
+	if (process) CloseHandle(process);
+}
+
 static void choose(int item) {
 	switch (item) {
-	case MENU_NEXT: render(false); break;
-	case MENU_PAUSE:
-		tray.settings = store_load();
-		tray.settings.paused = !tray.settings.paused;
-		store_save(&tray.settings);
-		show_icon(NIM_MODIFY);
-		break;
-	case MENU_SETTINGS: open_settings(); break;
+	case MENU_NEXT: ask(RENDER_NEXT); break;
+	case MENU_PREVIOUS: ask(RENDER_PREVIOUS); break;
+	case MENU_SAVE: start_and_forget(L"--save"); break;
+	case MENU_SETTINGS: start_and_forget(L"--settings"); break;
 	case MENU_QUIT: quit(); return;
+	case MENU_PAUSE: set_from_menu(item); break;
+	default:
+		if (item >= MENU_MINUTES && item < MENU_MINUTES + MINUTES_COUNT) set_from_menu(item);
 	}
+	plan();
+}
+
+/* Takes over settings that were saved. */
+static void reload(void) {
+	Settings before = tray.settings;
+	tray.settings = store_load();
+	if (store_last_change() && !settings_look_alike(&before, &tray.settings)) tray.redraw = true;
+	show_icon(NIM_MODIFY);
 	plan();
 }
 
@@ -153,12 +241,12 @@ static LRESULT CALLBACK on_message(HWND window, UINT message, WPARAM w, LPARAM l
 		else if (l == WM_RBUTTONUP) show_menu();
 		return 0;
 	case WM_COMMAND: choose(LOWORD(w)); return 0;
-	case TRAY_RELOAD:
+	case TRAY_RELOAD: reload(); return 0;
+	case TRAY_NEXT:
 		tray.settings = store_load();
 		show_icon(NIM_MODIFY);
-		plan();
+		choose(MENU_NEXT);
 		return 0;
-	case TRAY_NEXT: choose(MENU_NEXT); return 0;
 	case TRAY_QUIT: quit(); return 0;
 	case WM_WTSSESSION_CHANGE:
 		if (w == WTS_SESSION_LOCK) tray.locked = true;
@@ -168,6 +256,7 @@ static LRESULT CALLBACK on_message(HWND window, UINT message, WPARAM w, LPARAM l
 	case WM_POWERBROADCAST:
 		/* A timer doesn't count the time asleep. */
 		if (w == PBT_APMRESUMEAUTOMATIC) plan();
+		if (w == PBT_APMPOWERSTATUSCHANGE && tray.settings.battery_waits) plan();
 		return TRUE;
 	case WM_TIMECHANGE: plan(); return 0;
 	case WM_DISPLAYCHANGE:
@@ -210,7 +299,7 @@ int tray_run(HINSTANCE instance) {
 	HANDLE only = CreateMutexW(NULL, TRUE, L"Local\\SkifteTray");
 	if (!only) return EXIT_FAILED;
 	if (GetLastError() == ERROR_ALREADY_EXISTS) {
-		open_settings();
+		start_and_forget(L"--settings");
 		return EXIT_DONE;
 	}
 	if (!has_settings()) return EXIT_DONE;

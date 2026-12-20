@@ -15,10 +15,19 @@ enum Restore desktop_restore(void);
 /* Deletes the pictures kept and drawn, but for any that the desktop now shows. */
 void desktop_forget(void);
 
-/* Draws and sets a wallpaper for each monitor: new patterns, or the ones it has over again (for
- * when its size has changed; then pictures that the user has chosen since are left alone). True
- * if any was set; the others keep what they had. */
-bool desktop_render(bool same);
+enum Render {
+	RENDER_NONE,
+	RENDER_NEXT,     /* new patterns */
+	RENDER_PREVIOUS, /* the ones before these */
+	RENDER_SAME,     /* these again, for when the monitors or the settings have changed; pictures
+	                  * that the user has chosen since are left alone */
+};
+
+/* Draws and sets a wallpaper for each monitor. True if any was set; the others keep theirs. */
+bool desktop_render(enum Render what);
+
+/* Copies the pictures on the desktop to the user's own and shows them there. */
+bool desktop_save_pictures(void);
 
 /* Whether any monitor shows a picture drawn here. */
 bool desktop_shows_ours(void);

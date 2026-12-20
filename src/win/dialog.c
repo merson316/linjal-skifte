@@ -1,121 +1,714 @@
+/* The settings. Windows' own buttons, boxes and sliders, so that the keyboard and screen readers
+ * work as everywhere, but painted here: Windows has no dark ones to give, nor any with pictures. */
 #include "dialog.h"
 
 #include <commctrl.h>
+#include <commdlg.h>
 #include <shellapi.h>
 
 #include <stdio.h>
+#include <stdlib.h>
 
 #include "com.h"
+#include "core/raster.h"
 #include "install.h"
 #include "store.h"
 #include "tray.h"
+#include "ui.h"
 
-static const wchar_t *const MINUTES_TEXT[MINUTES_COUNT] = {L"1 minute", L"5 minutes",
-	L"15 minutes", L"30 minutes", L"1 hour", L"4 hours", L"12 hours", L"1 day"};
+#define PICTURE (WM_APP + 1) /* one is drawn: its number, and the pixels to keep or free */
+#define PREVIEW KIND_COUNT   /* its number; the kinds' own come first */
+
+/* Sizes are in pixels at 96 to the inch. */
+enum {
+	WIDTH = 860, HEIGHT = 584, RAIL = 340,
+	LEFT = RAIL + 24, ACROSS = WIDTH - LEFT - 24, /* of a page */
+	PREVIEW_W = 308, PREVIEW_H = 173,
+	TILE_W = 88, TILE_H = 88, TILE_PICTURE_H = 62,
+	CARD_H = 60,
+};
+
+enum Page { P_PATTERNS, P_COLORS, P_SCHEDULE, P_SAVER, P_ADVANCED, PAGE_COUNT, P_ALWAYS = PAGE_COUNT };
+
+static const struct {
+	const wchar_t *name;
+	wchar_t icon;
+} PAGES[PAGE_COUNT] = {{L"Patterns", 0xe80a}, {L"Colours", 0xe790}, {L"Schedule", 0xe823},
+	{L"Screensaver", 0xe7f4}, {L"Advanced", 0xe9e9}};
+
 static const wchar_t *const SECONDS_TEXT[SECONDS_COUNT] = {L"10 seconds", L"30 seconds",
 	L"1 minute", L"5 minutes"};
+static const wchar_t *const FADES_TEXT[FADES_COUNT] = {L"None", L"1 second", L"3 seconds"};
 
-static bool is_ticked(HWND dialog, int id) { return IsDlgButtonChecked(dialog, id) == BST_CHECKED; }
+enum Type {
+	T_PAGE,    /* a line of the list of pages */
+	T_BUTTON,
+	T_MAIN,    /* a button in the accent colour */
+	T_LINK,    /* only words */
+	T_KIND,    /* a pattern's picture to tick */
+	T_SET,     /* colours to tick */
+	T_OWN,     /* one of the user's colours */
+	T_SWITCH,  /* a whole line with something to turn on */
+	T_CHOICE,  /* a whole line with a list to choose from */
+	T_ACTION,  /* a whole line that does something */
+	T_SLIDER,
+};
 
-static void fill_list(HWND dialog, int id, const wchar_t *const *texts, const int *values, int count,
-	int chosen) {
-	for (int i = 0; i < count; i++) {
-		SendDlgItemMessageW(dialog, id, CB_ADDSTRING, 0, (LPARAM)texts[i]);
-		if (values[i] == chosen) SendDlgItemMessageW(dialog, id, CB_SETCURSEL, (WPARAM)i, 0);
+typedef struct {
+	int id;
+	enum Type type;
+	int page, x, y, w, h;
+	const wchar_t *text, *more;
+	HWND window;
+} Control;
+
+#define MOST_CONTROLS 80
+
+static struct {
+	HWND window;
+	HINSTANCE instance;
+	int dpi;
+	Palette colors;
+	HBRUSH page_brush, card_brush;
+	HFONT body, strong, title, small, icons, small_icons;
+	Control controls[MOST_CONTROLS];
+	int count, page;
+
+	Settings settings;
+	bool first_run, startup, saver;
+	uint32_t seed; /* of the preview */
+	Pattern shown;
+	uint32_t *pictures[KIND_COUNT + 1];
+	SIZE sizes[KIND_COUNT + 1];
+} dialog;
+
+static int px(int at_96) { return MulDiv(at_96, dialog.dpi, 96); }
+
+/* --- Pictures, drawn by a thread of their own --- */
+
+static struct {
+	CRITICAL_SECTION lock;
+	HANDLE thread, wake;
+	bool quit, preview_wanted;
+	int kinds_drawn;
+	Pattern pattern;
+	int size;
+	SIZE preview, tile;
+} artist;
+
+/* A seed that gives each kind, for its picture. */
+static const uint32_t SEEDS[KIND_COUNT] = {4, 7, 6, 30, 10, 36, 15, 1, 25, 18, 2, 59, 3, 31, 23};
+
+/* Takes the next picture to draw; the preview goes first. False if there's none. */
+static bool next_picture(int *number, Pattern *pattern, int *percent, SIZE *size) {
+	if (artist.preview_wanted) {
+		artist.preview_wanted = false;
+		*number = PREVIEW;
+		*pattern = artist.pattern;
+		*percent = artist.size;
+		*size = artist.preview;
+		return true;
+	}
+	if (artist.kinds_drawn == KIND_COUNT) return false;
+	*number = artist.kinds_drawn++;
+	*pattern = pattern_random(SEEDS[*number]);
+	*percent = 250; /* or there'd be too much in it to see at this size */
+	*size = artist.tile;
+	return true;
+}
+
+static DWORD WINAPI draw_pictures(void *window) {
+	for (;;) {
+		int number, percent;
+		Pattern pattern;
+		SIZE size;
+		EnterCriticalSection(&artist.lock);
+		bool quit = artist.quit, any = !quit && next_picture(&number, &pattern, &percent, &size);
+		LeaveCriticalSection(&artist.lock);
+		if (quit) return 0;
+		if (!any) {
+			WaitForSingleObject(artist.wake, INFINITE);
+			continue;
+		}
+		uint32_t *pixels = malloc((size_t)size.cx * size.cy * 4);
+		if (pixels && draw_pattern_sized(&pattern, percent, size.cx, size.cy, (uint8_t *)pixels) &&
+			PostMessageW(window, PICTURE, (WPARAM)(number | size.cx << 8), (LPARAM)pixels))
+			continue;
+		free(pixels);
 	}
 }
 
-static int chosen_in(HWND dialog, int id, const int *values) {
-	return values[SendDlgItemMessageW(dialog, id, CB_GETCURSEL, 0, 0)];
+static void start_artist(void) {
+	InitializeCriticalSection(&artist.lock);
+	artist.wake = CreateEventW(NULL, FALSE, FALSE, NULL);
+	artist.thread = CreateThread(NULL, 0, draw_pictures, dialog.window, 0, NULL);
 }
 
-static void fill_ticks(HWND dialog, int first, const char *const *names, int count, uint32_t bits) {
-	for (int i = 0; i < count; i++) {
-		SetDlgItemTextA(dialog, first + i, names[i]);
-		CheckDlgButton(dialog, first + i, bits >> i & 1);
+static void stop_artist(void) {
+	EnterCriticalSection(&artist.lock);
+	artist.quit = true;
+	LeaveCriticalSection(&artist.lock);
+	SetEvent(artist.wake);
+	WaitForSingleObject(artist.thread, INFINITE);
+	MSG left;
+	while (PeekMessageW(&left, dialog.window, PICTURE, PICTURE, PM_REMOVE)) free((void *)left.lParam);
+}
+
+static void want_pictures(bool kinds) {
+	EnterCriticalSection(&artist.lock);
+	artist.pattern = look_colors(dialog.shown, &dialog.settings.look);
+	artist.size = dialog.settings.look.size;
+	artist.preview = (SIZE){px(PREVIEW_W), px(PREVIEW_H)};
+	artist.tile = (SIZE){px(TILE_W), px(TILE_PICTURE_H)};
+	artist.preview_wanted = true;
+	if (kinds) artist.kinds_drawn = 0;
+	LeaveCriticalSection(&artist.lock);
+	SetEvent(artist.wake);
+}
+
+/* --- What's chosen --- */
+
+static Control *control_of(int id) {
+	for (int i = 0; i < dialog.count; i++)
+		if (dialog.controls[i].id == id) return &dialog.controls[i];
+	return NULL;
+}
+
+static void repaint(int id) {
+	Control *c = control_of(id);
+	if (c) InvalidateRect(c->window, NULL, FALSE);
+}
+
+static void tick(int id, bool on) {
+	SendMessageW(control_of(id)->window, BM_SETCHECK, on ? BST_CHECKED : BST_UNCHECKED, 0);
+}
+
+static void enable(int id, bool on) {
+	HWND window = control_of(id)->window;
+	if (!on && GetFocus() == window) SendMessageW(dialog.window, WM_NEXTDLGCTL, 0, FALSE);
+	EnableWindow(window, on);
+}
+
+static void invalidate(int x, int y, int w, int h) {
+	InvalidateRect(dialog.window, &(RECT){px(x), px(y), px(x + w), px(y + h)}, FALSE);
+}
+
+/* After any choice: shows what comes of it. */
+static void show_choice(void) {
+	const Settings *s = &dialog.settings;
+	/* There has to be something to draw, and something to draw it in. */
+	bool possible = s->kinds && (s->sets || s->made_up || s->own);
+	enable(IDOK, possible);
+	enable(IDC_USE, possible && (dialog.first_run || FindWindowW(TRAY_CLASS, NULL)));
+	enable(IDC_ANOTHER, possible);
+	if (possible) {
+		uint32_t used;
+		dialog.shown = settings_pick(s, dialog.seed, &used);
+		want_pictures(false);
+	}
+	invalidate(0, 0, RAIL, 230);
+}
+
+/* Puts what's chosen into the controls. */
+static void fill(void) {
+	const Settings *s = &dialog.settings;
+	for (int i = 0; i < KIND_COUNT; i++) tick(IDC_KINDS + i, s->kinds >> i & 1);
+	for (int i = 0; i < SET_COUNT; i++) tick(IDC_SETS + i, s->sets >> i & 1);
+	tick(IDC_SETS + SET_MADE_UP, s->made_up);
+	tick(IDC_SETS + SET_OWN, s->own);
+	tick(IDC_EACH, !s->one_for_all);
+	tick(IDC_BATTERY, s->battery_waits);
+	tick(IDC_STARTUP, dialog.startup);
+	tick(IDC_SAVER, dialog.saver);
+	SendMessageW(control_of(IDC_LOOK_SIZE)->window, TBM_SETPOS, TRUE, s->look.size);
+	SendMessageW(control_of(IDC_BRIGHTNESS)->window, TBM_SETPOS, TRUE, s->look.brightness);
+	SendMessageW(control_of(IDC_STRENGTH)->window, TBM_SETPOS, TRUE, s->look.strength);
+	invalidate(LEFT, 0, ACROSS, HEIGHT);
+	show_choice();
+}
+
+
+/* --- Painting --- */
+
+static COLORREF of_rgba(Rgba c) { return RGB(c.r, c.g, c.b); }
+
+static COLORREF of_number(uint32_t rgb) { return RGB(rgb >> 16 & 255, rgb >> 8 & 255, rgb & 255); }
+
+enum { ONE_LINE = DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS };
+
+static void icon(Canvas *canvas, wchar_t which, RECT place, HFONT font, COLORREF color) {
+	canvas_text(canvas, (wchar_t[]){which, 0}, place, font, color, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+}
+
+static void card(Canvas *canvas, int x, int y, int w, int h, COLORREF color) {
+	canvas_round(canvas, x, y, w, h, px(6), dialog.colors.border);
+	canvas_round(canvas, x + 1, y + 1, w - 2, h - 2, px(6) - 1, color);
+}
+
+/* A title and what it means, at the left of a card. */
+static void card_words(Canvas *canvas, int x, int y, int w, const wchar_t *text, const wchar_t *more,
+	COLORREF color) {
+	const Palette *p = &dialog.colors;
+	RECT at = {x + px(16), y, x + w, y + px(CARD_H)};
+	if (more) {
+		canvas_text(canvas, more, (RECT){at.left, y + px(30), at.right, y + px(50)}, dialog.small,
+			color == p->off ? p->off : p->faint, ONE_LINE);
+		at.top = y + px(9);
+		at.bottom = y + px(30);
+	}
+	canvas_text(canvas, text, at, dialog.body, color, ONE_LINE);
+}
+
+/* The round mark of what's ticked, at the top right. */
+static void badge(Canvas *canvas, int right, int top) {
+	int size = px(20), x = right - size - px(5), y = top + px(5);
+	canvas_round(canvas, x, y, size, size, size / 2.0, dialog.colors.accent);
+	icon(canvas, 0xe73e, (RECT){x, y, x + size, y + size}, dialog.small_icons, dialog.colors.on_accent);
+}
+
+typedef struct {
+	bool hot, down, off, ticked, focus;
+} State;
+
+static const wchar_t *choice_of(int id) {
+	const Settings *s = &dialog.settings;
+	const int *values = id == IDC_MINUTES ? MINUTES : id == IDC_SECONDS ? SECONDS : FADES;
+	const wchar_t *const *texts =
+		id == IDC_MINUTES ? MINUTES_TEXT : id == IDC_SECONDS ? SECONDS_TEXT : FADES_TEXT;
+	int value = id == IDC_MINUTES ? s->wallpaper_minutes : id == IDC_SECONDS ? s->saver_seconds : s->fade_ms;
+	for (int i = 0;; i++)
+		if (values[i] == value) return texts[i];
+}
+
+static void draw_page(Canvas *c, const Control *control, State state) {
+	const Palette *p = &dialog.colors;
+	int number = control->id - IDC_PAGES;
+	if (state.ticked || state.hot)
+		canvas_round(c, 0, 0, c->w, c->h, px(5), state.down ? p->card_down : state.ticked ? p->card_hot : p->card);
+	if (state.ticked) canvas_round(c, 0, c->h / 4.0, px(3), c->h / 2.0, px(3) / 2.0, p->accent);
+	icon(c, PAGES[number].icon, (RECT){px(12), 0, px(36), c->h}, dialog.icons, p->text);
+	canvas_text(c, PAGES[number].name, (RECT){px(48), 0, c->w, c->h},
+		state.ticked ? dialog.strong : dialog.body, p->text, ONE_LINE);
+}
+
+static void draw_button(Canvas *c, const Control *control, State state) {
+	const Palette *p = &dialog.colors;
+	bool main = control->type == T_MAIN && !state.off;
+	COLORREF fill = main ? state.down ? p->accent_down : state.hot ? p->accent_hot : p->accent :
+		state.down || state.off ? p->card_down : state.hot ? p->card_hot : p->card;
+	if (main) canvas_round(c, 0, 0, c->w, c->h, px(5), fill);
+	else card(c, 0, 0, c->w, c->h, fill);
+	canvas_text(c, control->text, (RECT){0, 0, c->w, c->h}, dialog.body,
+		state.off ? p->off : main ? p->on_accent : p->text, DT_CENTER | ONE_LINE);
+}
+
+static void draw_kind(Canvas *c, const Control *control, State state) {
+	const Palette *p = &dialog.colors;
+	int number = control->id - IDC_KINDS, w = c->w, h = px(TILE_PICTURE_H);
+	const uint32_t *picture = dialog.pictures[number];
+	if (picture && dialog.sizes[number].cx == w && dialog.sizes[number].cy == h)
+		canvas_picture(c, picture, 0, 0, w, h, px(6));
+	else canvas_round(c, 0, 0, w, h, px(6), p->card);
+	if (!state.ticked) {
+		/* Faded, towards what's behind it. */
+		GdiFlush();
+		uint32_t behind = (uint32_t)GetRValue(p->page) << 16 | (uint32_t)GetGValue(p->page) << 8 | GetBValue(p->page);
+		for (int i = 0; i < w * h; i++)
+			c->pixels[i] = ((c->pixels[i] >> 2 & 0x3f3f3f) + (behind >> 1 & 0x7f7f7f) + (behind >> 2 & 0x3f3f3f));
+	}
+	if (state.ticked) {
+		canvas_ring(c, 0, 0, w, h, px(6), px(2), p->accent);
+		badge(c, w, 0);
+	} else canvas_ring(c, 0, 0, w, h, px(6), 1, state.hot ? p->faint : p->border);
+	canvas_text(c, control->text, (RECT){0, h, w, c->h}, dialog.small, state.ticked ? p->text : p->faint,
+		DT_CENTER | ONE_LINE);
+}
+
+/* The colours that a tile stands for. */
+static void colors_of_tile(int number, COLORREF out[4]) {
+	Rgba made_up[4];
+	if (number == SET_MADE_UP) pattern_made_up_colors(dialog.seed, made_up);
+	for (int i = 0; i < 4; i++)
+		out[i] = number == SET_OWN ? of_number(dialog.settings.own_colors[i]) :
+			number == SET_MADE_UP ? of_rgba(made_up[i]) : of_number(SET_COLORS[number][i]);
+}
+
+static void draw_set(Canvas *c, const Control *control, State state) {
+	const Palette *p = &dialog.colors;
+	COLORREF colors[4];
+	colors_of_tile(control->id - IDC_SETS, colors);
+	int bar = px(30), w = c->w;
+	card(c, 0, 0, w, c->h, state.down ? p->card_down : state.hot ? p->card_hot : p->card);
+	/* Round at the ends and straight between. */
+	int x = px(8), across = w - 2 * x, y = px(8);
+	for (int i = 0; i < 4; i++) {
+		int from = x + across * i / 4, to = x + across * (i + 1) / 4, over = px(4);
+		canvas_round(c, from, y, to - from, bar - y + px(4), i == 0 || i == 3 ? over : 0, colors[i]);
+		if (i == 0) canvas_round(c, to - over, y, over, bar - y + px(4), 0, colors[i]);
+		if (i == 3) canvas_round(c, from, y, over, bar - y + px(4), 0, colors[i]);
+	}
+	canvas_text(c, control->text, (RECT){px(8), px(34), w - px(6), c->h - px(2)}, dialog.small,
+		state.ticked ? p->text : p->faint, ONE_LINE);
+	if (state.ticked) {
+		canvas_ring(c, 0, 0, w, c->h, px(6), px(2), p->accent);
+		badge(c, w, 0);
 	}
 }
 
-static uint32_t ticks_in(HWND dialog, int first, int count) {
-	uint32_t bits = 0;
-	for (int i = 0; i < count; i++) bits |= (uint32_t)is_ticked(dialog, first + i) << i;
-	return bits;
+static void draw_own(Canvas *c, const Control *control, State state) {
+	const Palette *p = &dialog.colors;
+	canvas_fill(c, p->card);
+	canvas_round(c, 0, 0, c->w, c->h, px(6), state.hot ? p->text : p->border);
+	canvas_round(c, px(1), px(1), c->w - px(2), c->h - px(2), px(5),
+		of_number(dialog.settings.own_colors[control->id - IDC_OWN]));
 }
 
-/* There has to be something to draw, and something to draw it in. */
-static void allow_ok(HWND dialog) {
-	bool colors = ticks_in(dialog, IDC_SETS, SET_COUNT) || is_ticked(dialog, IDC_MADE_UP);
-	EnableWindow(GetDlgItem(dialog, IDOK), ticks_in(dialog, IDC_KINDS, KIND_COUNT) && colors);
+static void draw_line(Canvas *c, const Control *control, State state) {
+	const Palette *p = &dialog.colors;
+	COLORREF text = state.off ? p->off : p->text;
+	card(c, 0, 0, c->w, c->h, state.off ? p->card : state.down ? p->card_down : state.hot ? p->card_hot : p->card);
+	card_words(c, 0, 0, c->w - px(150), control->text, control->more, text);
+	RECT end = {c->w - px(40), 0, c->w - px(12), c->h};
+	if (control->type == T_CHOICE) {
+		canvas_text(c, choice_of(control->id), (RECT){c->w - px(180), 0, c->w - px(44), c->h}, dialog.body,
+			text, DT_RIGHT | ONE_LINE);
+		icon(c, 0xe70d, end, dialog.small_icons, text);
+	} else if (control->type == T_ACTION) {
+		icon(c, 0xe76c, end, dialog.small_icons, text);
+	} else {
+		int w = px(40), h = px(20), x = c->w - w - px(16), y = (c->h - h) / 2;
+		COLORREF line = state.off ? p->off : p->faint;
+		if (state.ticked) {
+			canvas_round(c, x, y, w, h, h / 2.0, state.off ? p->off : p->accent);
+			canvas_round(c, x + w - h + px(4), y + px(4), h - px(8), h - px(8), h / 2.0 - px(4), p->on_accent);
+		} else {
+			canvas_ring(c, x, y, w, h, h / 2.0, px(1), line);
+			canvas_round(c, x + px(4), y + px(4), h - px(8), h - px(8), h / 2.0 - px(4), line);
+		}
+		canvas_text(c, state.ticked ? L"On" : L"Off", (RECT){x - px(50), 0, x - px(10), c->h}, dialog.body,
+			text, DT_RIGHT | ONE_LINE);
+	}
 }
 
-static void fill(HWND dialog, HINSTANCE instance) {
-	Settings s = store_load();
-	SendMessageW(dialog, WM_SETICON, ICON_BIG, (LPARAM)LoadIconW(instance, MAKEINTRESOURCEW(IDI_APP)));
-	SendMessageW(dialog, WM_SETICON, ICON_SMALL,
+static void draw_control(HDC dc, const Control *control, State state) {
+	const Palette *p = &dialog.colors;
+	RECT area;
+	GetClientRect(control->window, &area);
+	Canvas canvas;
+	if (!canvas_make(&canvas, area.right, area.bottom)) return;
+	canvas_fill(&canvas, control->x < RAIL ? p->rail : p->page);
+	switch (control->type) {
+	case T_PAGE: draw_page(&canvas, control, state); break;
+	case T_BUTTON:
+	case T_MAIN: draw_button(&canvas, control, state); break;
+	case T_LINK:
+		canvas_text(&canvas, control->text, area, dialog.body, state.hot ? p->accent_hot : p->accent,
+			DT_CENTER | ONE_LINE);
+		break;
+	case T_KIND: draw_kind(&canvas, control, state); break;
+	case T_SET: draw_set(&canvas, control, state); break;
+	case T_OWN: draw_own(&canvas, control, state); break;
+	default: draw_line(&canvas, control, state);
+	}
+	if (state.focus) canvas_ring(&canvas, 0, 0, canvas.w, canvas.h, px(6), px(2), p->text);
+	BitBlt(dc, 0, 0, canvas.w, canvas.h, canvas.dc, 0, 0, SRCCOPY);
+	canvas_free(&canvas);
+}
+
+/* The bar of a slider, filled up to its thumb, or the thumb. */
+static void draw_slider(const NMCUSTOMDRAW *draw) {
+	const Palette *p = &dialog.colors;
+	HWND slider = draw->hdr.hwndFrom;
+	RECT all, thumb, part = draw->rc;
+	GetClientRect(slider, &all);
+	SendMessageW(slider, TBM_GETTHUMBRECT, 0, (LPARAM)&thumb);
+	bool is_thumb = draw->dwItemSpec == TBCD_THUMB;
+	if (!is_thumb) part = all;
+	Canvas canvas;
+	if (!canvas_make(&canvas, part.right - part.left, part.bottom - part.top)) return;
+	canvas_fill(&canvas, p->card);
+	double middle = (thumb.left + thumb.right) / 2.0 - part.left, y = (thumb.top + thumb.bottom) / 2.0 - part.top;
+	double thick = px(4), from = is_thumb ? -thick : px(8), to = canvas.w + (is_thumb ? thick : -px(8));
+	canvas_round(&canvas, from, y - thick / 2, to - from, thick, thick / 2, p->off);
+	canvas_round(&canvas, from, y - thick / 2, middle - from, thick, thick / 2, p->accent);
+	if (is_thumb) {
+		bool focus = GetFocus() == slider;
+		canvas_round(&canvas, 0, 0, canvas.w, canvas.h, canvas.w / 2.0, focus ? p->text : p->accent);
+		canvas_round(&canvas, px(2), px(2), canvas.w - 2 * px(2), canvas.h - 2 * px(2),
+			canvas.w / 2.0 - px(2), p->accent);
+	}
+	BitBlt(draw->hdc, part.left, part.top, canvas.w, canvas.h, canvas.dc, 0, 0, SRCCOPY);
+	canvas_free(&canvas);
+}
+
+static void draw_preview(Canvas *c) {
+	const Palette *p = &dialog.colors;
+	int x = px(16), y = px(16), w = px(PREVIEW_W), h = px(PREVIEW_H);
+	const uint32_t *picture = dialog.pictures[PREVIEW];
+	if (picture && dialog.sizes[PREVIEW].cx == w && dialog.sizes[PREVIEW].cy == h)
+		canvas_picture(c, picture, x, y, w, h, px(8));
+	else canvas_round(c, x, y, w, h, px(8), p->card);
+	canvas_ring(c, x, y, w, h, px(8), 1, p->border);
+	wchar_t text[96];
+	int set = dialog.shown.set;
+	_snwprintf(text, ARRAYSIZE(text), L"%hs  \x00b7  %hs", KIND_NAMES[dialog.shown.kind],
+		set == SET_OWN ? "Your colours" : set == SET_MADE_UP ? "Made-up colours" : SET_NAMES[set]);
+	canvas_text(c, text, (RECT){x, px(193), x + w, px(215)}, dialog.small, p->faint, DT_CENTER | ONE_LINE);
+}
+
+/* The cards behind the sliders, and how far each is. */
+static void draw_slider_cards(Canvas *c) {
+	const int ids[3] = {IDC_LOOK_SIZE, IDC_BRIGHTNESS, IDC_STRENGTH};
+	const Look *look = &dialog.settings.look;
+	const int values[3] = {look->size, look->brightness, look->strength};
+	for (int i = 0; i < 3; i++) {
+		const Control *slider = control_of(ids[i]);
+		int x = px(LEFT), y = px(slider->y - 14), w = px(ACROSS);
+		card(c, x, y, w, px(CARD_H), dialog.colors.card);
+		card_words(c, x, y, px(210), slider->text, slider->more, dialog.colors.text);
+		wchar_t text[16];
+		_snwprintf(text, ARRAYSIZE(text), L"%d%%", values[i]);
+		canvas_text(c, text, (RECT){x, y, x + w - px(16), y + px(CARD_H)}, dialog.body, dialog.colors.text,
+			DT_RIGHT | ONE_LINE);
+	}
+}
+
+#define OWN_Y 396 /* of the card with the user's colours */
+
+static void paint(void) {
+	PAINTSTRUCT painting;
+	HDC dc = BeginPaint(dialog.window, &painting);
+	const Palette *p = &dialog.colors;
+	RECT all;
+	GetClientRect(dialog.window, &all);
+	Canvas c;
+	if (canvas_make(&c, all.right, all.bottom)) {
+		canvas_fill(&c, p->page);
+		canvas_round(&c, 0, 0, px(RAIL), c.h, 0, p->rail);
+		draw_preview(&c);
+		canvas_text(&c, PAGES[dialog.page].name, (RECT){px(LEFT), px(16), px(LEFT + 260), px(54)},
+			dialog.title, p->text, ONE_LINE);
+		if (dialog.page == P_ADVANCED) draw_slider_cards(&c);
+		if (dialog.page == P_COLORS) {
+			card(&c, px(LEFT), px(OWN_Y), px(ACROSS), px(CARD_H), p->card);
+			card_words(&c, px(LEFT), px(OWN_Y), px(260), L"Your colours", L"The background first", p->text);
+		}
+		BitBlt(dc, 0, 0, c.w, c.h, c.dc, 0, 0, SRCCOPY);
+		canvas_free(&c);
+	}
+	EndPaint(dialog.window, &painting);
+}
+
+/* --- Making the window --- */
+
+static void add(int id, enum Type type, int page, int x, int y, int w, int h, const wchar_t *text,
+	const wchar_t *more) {
+	if (dialog.count == MOST_CONTROLS) return;
+	bool ticks = type == T_KIND || type == T_SET || type == T_SWITCH;
+	DWORD style = WS_CHILD | (type == T_PAGE ? BS_AUTORADIOBUTTON : ticks ? BS_AUTOCHECKBOX :
+		id == IDOK ? BS_DEFPUSHBUTTON : BS_PUSHBUTTON);
+	if (type == T_SLIDER) style = WS_CHILD | TBS_HORZ | TBS_NOTICKS | TBS_FIXEDLENGTH;
+	if (type != T_PAGE || id == IDC_PAGES) style |= WS_TABSTOP | WS_GROUP;
+	HWND window = CreateWindowExW(0, type == T_SLIDER ? TRACKBAR_CLASSW : L"BUTTON", text, style, 0, 0, 0, 0,
+		dialog.window, (HMENU)(INT_PTR)id, dialog.instance, NULL);
+	dialog.controls[dialog.count++] = (Control){id, type, page, x, y, w, h, text, more, window};
+}
+
+static void add_slider(int id, int y, const wchar_t *text, const wchar_t *more, int least, int most) {
+	add(id, T_SLIDER, P_ADVANCED, LEFT + 218, y + 14, 186, 32, text, more);
+	HWND window = control_of(id)->window;
+	SendMessageW(window, TBM_SETRANGE, FALSE, MAKELPARAM(least, most));
+	SendMessageW(window, TBM_SETPAGESIZE, 0, 10);
+	SendMessageW(window, TBM_SETLINESIZE, 0, 5);
+}
+
+static const wchar_t *wide(const char *name, int number) {
+	static wchar_t names[KIND_COUNT + SET_COUNT][24];
+	_snwprintf(names[number], 24, L"%hs", name);
+	return names[number];
+}
+
+/* In the order that the Tab key goes through them. */
+static void add_all(void) {
+	add(IDC_ANOTHER, T_BUTTON, P_ALWAYS, 16, 222, 150, 32, L"Another", NULL);
+	add(IDC_USE, T_BUTTON, P_ALWAYS, 174, 222, 150, 32, L"Use this", NULL);
+	for (int i = 0; i < PAGE_COUNT; i++)
+		add(IDC_PAGES + i, T_PAGE, P_ALWAYS, 12, 276 + i * 42, RAIL - 24, 38, PAGES[i].name, NULL);
+
+	const int right = LEFT + ACROSS;
+	add(IDC_ALL_KINDS, T_LINK, P_PATTERNS, right - 154, 22, 84, 28, L"Select all", NULL);
+	add(IDC_NO_KINDS, T_LINK, P_PATTERNS, right - 64, 22, 64, 28, L"Clear", NULL);
+	for (int i = 0; i < KIND_COUNT; i++)
+		add(IDC_KINDS + i, T_KIND, P_PATTERNS, LEFT + i % 5 * (TILE_W + 8), 72 + i / 5 * (TILE_H + 12),
+			TILE_W, TILE_H, wide(KIND_NAMES[i], i), NULL);
+
+	add(IDC_ALL_SETS, T_LINK, P_COLORS, right - 154, 22, 84, 28, L"Select all", NULL);
+	add(IDC_NO_SETS, T_LINK, P_COLORS, right - 64, 22, 64, 28, L"Clear", NULL);
+	for (int i = 0; i < SET_COUNT + 2; i++)
+		add(IDC_SETS + i, T_SET, P_COLORS, LEFT + i % 4 * 120, 72 + i / 4 * 72, 112, 60,
+			i == SET_MADE_UP ? L"Made-up" : i == SET_OWN ? L"Your colours" : wide(SET_NAMES[i], KIND_COUNT + i), NULL);
+	static const wchar_t *const own[4] = {L"Background", L"Second colour", L"Third colour", L"Fourth colour"};
+	for (int i = 0; i < 4; i++)
+		add(IDC_OWN + i, T_OWN, P_COLORS, right - 196 + i * 46, OWN_Y + 11, 38, 38, own[i], NULL);
+
+	add(IDC_MINUTES, T_CHOICE, P_SCHEDULE, LEFT, 72, ACROSS, CARD_H, L"Change the wallpaper every", NULL);
+	add(IDC_EACH, T_SWITCH, P_SCHEDULE, LEFT, 140, ACROSS, CARD_H, L"A different pattern on each monitor", NULL);
+	add(IDC_BATTERY, T_SWITCH, P_SCHEDULE, LEFT, 208, ACROSS, CARD_H, L"Wait while on battery",
+		L"The wallpaper changes once you plug in");
+	add(IDC_STARTUP, T_SWITCH, P_SCHEDULE, LEFT, 276, ACROSS, CARD_H, L"Start when I sign in", NULL);
+
+	add(IDC_SAVER, T_SWITCH, P_SAVER, LEFT, 72, ACROSS, CARD_H, L"Use as my screensaver",
+		L"Windows asks for approval");
+	add(IDC_SECONDS, T_CHOICE, P_SAVER, LEFT, 140, ACROSS, CARD_H, L"Change the pattern every", NULL);
+	add(IDC_FADE, T_CHOICE, P_SAVER, LEFT, 208, ACROSS, CARD_H, L"Fade from one to the next", NULL);
+	add(IDC_WAIT_TIME, T_ACTION, P_SAVER, LEFT, 276, ACROSS, CARD_H, L"When it starts",
+		L"Opens Windows' screensaver settings");
+
+	add_slider(IDC_LOOK_SIZE, 72, L"Pattern size", L"Finer or larger shapes", SIZE_LEAST, SIZE_MOST);
+	add_slider(IDC_BRIGHTNESS, 140, L"Brightness", L"Dimmer is easier on the eyes", BRIGHTNESS_LEAST, BRIGHTNESS_MOST);
+	add_slider(IDC_STRENGTH, 208, L"Colour strength", L"From grey to vivid", STRENGTH_LEAST, STRENGTH_MOST);
+	add(IDC_USUAL, T_BUTTON, P_ADVANCED, LEFT, 284, 150, 32, L"Usual values", NULL);
+	add(IDC_REMOVE, T_ACTION, P_ADVANCED, LEFT, OWN_Y, ACROSS, CARD_H, L"Remove Skifte...",
+		L"Puts your earlier wallpaper back");
+
+	add(IDOK, T_MAIN, P_ALWAYS, right - 228, HEIGHT - 50, 110, 32, L"Save", NULL);
+	add(IDCANCEL, T_BUTTON, P_ALWAYS, right - 110, HEIGHT - 50, 110, 32, L"Cancel", NULL);
+}
+
+static void show_page(int page) {
+	dialog.page = page;
+	for (int i = 0; i < PAGE_COUNT; i++) tick(IDC_PAGES + i, i == page);
+	for (int i = 0; i < dialog.count; i++) {
+		const Control *c = &dialog.controls[i];
+		ShowWindow(c->window, c->page == P_ALWAYS || c->page == page ? SW_SHOWNA : SW_HIDE);
+	}
+	invalidate(RAIL, 0, WIDTH - RAIL, HEIGHT);
+}
+
+static void free_looks(void) {
+	HGDIOBJ objects[] = {dialog.page_brush, dialog.card_brush, dialog.body, dialog.strong, dialog.title,
+		dialog.small, dialog.icons, dialog.small_icons};
+	for (int i = 0; i < (int)ARRAYSIZE(objects); i++)
+		if (objects[i]) DeleteObject(objects[i]);
+}
+
+/* Takes the colours from Windows and the sizes from the monitor. */
+static void take_looks(void) {
+	free_looks();
+	dialog.colors = ui_palette();
+	dialog.page_brush = CreateSolidBrush(dialog.colors.page);
+	dialog.card_brush = CreateSolidBrush(dialog.colors.card);
+	dialog.body = ui_font(px(14), FW_NORMAL);
+	dialog.strong = ui_font(px(14), FW_SEMIBOLD);
+	dialog.title = ui_font(px(26), FW_SEMIBOLD);
+	dialog.small = ui_font(px(12), FW_NORMAL);
+	dialog.icons = ui_icon_font(px(16));
+	dialog.small_icons = ui_icon_font(px(12));
+	ui_title_bar(dialog.window, &dialog.colors);
+	for (int i = 0; i < dialog.count; i++) {
+		const Control *c = &dialog.controls[i];
+		SetWindowPos(c->window, NULL, px(c->x), px(c->y), px(c->w), px(c->h), SWP_NOZORDER | SWP_NOACTIVATE);
+		if (c->type == T_SLIDER) SendMessageW(c->window, TBM_SETTHUMBLENGTH, (WPARAM)px(20), 0);
+	}
+	RedrawWindow(dialog.window, NULL, NULL, RDW_INVALIDATE | RDW_ALLCHILDREN);
+}
+
+/* Sizes the window for its monitor, and puts it in the middle if it's new there. */
+static void place_window(int dpi, bool center) {
+	MONITORINFO monitor = {.cbSize = sizeof monitor};
+	GetMonitorInfoW(MonitorFromWindow(dialog.window, MONITOR_DEFAULTTONEAREST), &monitor);
+	RECT work = monitor.rcWork;
+	/* Smaller than the user's text size asks for if it wouldn't fit. */
+	int tall = MulDiv(work.bottom - work.top, 96, HEIGHT + 40), across = MulDiv(work.right - work.left, 96, WIDTH + 16);
+	if (dpi > tall) dpi = tall;
+	if (dpi > across) dpi = across;
+	dialog.dpi = dpi;
+	RECT size = {0, 0, px(WIDTH), px(HEIGHT)};
+	AdjustWindowRectExForDpi(&size, (DWORD)GetWindowLongPtrW(dialog.window, GWL_STYLE), FALSE,
+		(DWORD)GetWindowLongPtrW(dialog.window, GWL_EXSTYLE), GetDpiForWindow(dialog.window));
+	int w = size.right - size.left, h = size.bottom - size.top;
+	SetWindowPos(dialog.window, NULL, (work.left + work.right - w) / 2, (work.top + work.bottom - h) / 2, w, h,
+		SWP_NOZORDER | SWP_NOACTIVATE | (center ? 0 : SWP_NOMOVE));
+	take_looks();
+}
+
+static void start(void) {
+	dialog.first_run = !store_exists() && !install_is_screensaver_file();
+	dialog.settings = store_load();
+	dialog.startup = install_startup_get();
+	dialog.saver = install_saver_get();
+	if (!store_any_seed(&dialog.seed)) dialog.seed = store_new_seed();
+	HINSTANCE instance = dialog.instance;
+	SendMessageW(dialog.window, WM_SETICON, ICON_BIG, (LPARAM)LoadIconW(instance, MAKEINTRESOURCEW(IDI_APP)));
+	SendMessageW(dialog.window, WM_SETICON, ICON_SMALL,
 		(LPARAM)LoadImageW(instance, MAKEINTRESOURCEW(IDI_APP), IMAGE_ICON,
 			GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), 0));
-	fill_list(dialog, IDC_MINUTES, MINUTES_TEXT, MINUTES, MINUTES_COUNT, s.wallpaper_minutes);
-	fill_list(dialog, IDC_SECONDS, SECONDS_TEXT, SECONDS, SECONDS_COUNT, s.saver_seconds);
-	fill_ticks(dialog, IDC_KINDS, KIND_NAMES, KIND_COUNT, s.kinds);
-	fill_ticks(dialog, IDC_SETS, SET_NAMES, SET_COUNT, s.sets);
-	CheckDlgButton(dialog, IDC_MADE_UP, s.made_up);
-	CheckDlgButton(dialog, IDC_STARTUP, install_startup_get());
-	CheckDlgButton(dialog, IDC_SAVER, install_saver_get());
+	/* Or Windows would size the controls as well. It's new in Windows 10 1703. */
+	BOOL(WINAPI *leave)(HWND, int, int) =
+		(void *)GetProcAddress(GetModuleHandleW(L"user32.dll"), "SetDialogDpiChangeBehavior");
+	if (leave) leave(dialog.window, DDC_DISABLE_ALL, DDC_DISABLE_ALL);
+	ui_dark_menus();
+	add_all();
+	place_window((int)GetDpiForWindow(dialog.window), true);
+	start_artist();
 	if (install_is_screensaver_file()) {
 		/* Opened from Windows' dialog, this is the screensaver's copy: it can't start the tray
 		 * at sign-in, and can't delete or replace itself. */
-		EnableWindow(GetDlgItem(dialog, IDC_STARTUP), FALSE);
-		EnableWindow(GetDlgItem(dialog, IDC_SAVER), FALSE);
-		EnableWindow(GetDlgItem(dialog, IDC_REMOVE), FALSE);
+		enable(IDC_STARTUP, false);
+		enable(IDC_SAVER, false);
+		enable(IDC_REMOVE, false);
 	}
-	allow_ok(dialog);
+	fill();
+	want_pictures(true);
+	show_page(P_PATTERNS);
+	SetFocus(control_of(IDC_PAGES)->window);
 }
 
-static void say(HWND dialog, const wchar_t *text, UINT icon) {
-	MessageBoxW(dialog, text, APP_NAME, MB_OK | icon);
+/* --- Saving --- */
+
+static void say(HWND owner, const wchar_t *text, UINT icon) {
+	MessageBoxW(owner, text, APP_NAME, MB_OK | icon);
 }
 
-static void say_if_left(HWND dialog) {
+static void say_if_left(HWND owner) {
 	wchar_t path[PATH_ROOM], text[PATH_ROOM + 128];
 	if (!install_saver_path(path, PATH_ROOM) || GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES)
 		return;
 	_snwprintf(text, ARRAYSIZE(text), L"The screensaver is off, but its file is still there, as "
 		L"deleting it wasn't approved:\n\n%ls\n\nYou can delete it yourself.", path);
-	say(dialog, text, MB_ICONINFORMATION);
+	say(owner, text, MB_ICONINFORMATION);
 }
 
 /* Saves what's chosen. False, with the window left open, if something couldn't be done. */
-static bool save(HWND dialog) {
-	Settings s = store_load();
-	s.wallpaper_minutes = chosen_in(dialog, IDC_MINUTES, MINUTES);
-	s.saver_seconds = chosen_in(dialog, IDC_SECONDS, SECONDS);
-	s.kinds = ticks_in(dialog, IDC_KINDS, KIND_COUNT);
-	s.sets = ticks_in(dialog, IDC_SETS, SET_COUNT);
-	s.made_up = is_ticked(dialog, IDC_MADE_UP);
-	bool startup = is_ticked(dialog, IDC_STARTUP), saver = is_ticked(dialog, IDC_SAVER);
+static bool save(void) {
+	HWND dialog_window = dialog.window;
+	/* Pausing is done from the menu, perhaps while this was open. */
+	dialog.settings.paused = store_load().paused;
+	bool startup = dialog.startup, saver = dialog.saver;
 	if (startup && !install_startup_get() && install_is_temporary()) {
-		say(dialog, L"Skifte is running from a temporary folder, perhaps from inside a zip, so it can't "
+		say(dialog_window, L"Skifte is running from a temporary folder, perhaps from inside a zip, so it can't "
 			L"start when you sign in.\n\nQuit Skifte, move Skifte.exe to a folder where it can stay, "
 			L"and start it from there.", MB_ICONINFORMATION);
-		CheckDlgButton(dialog, IDC_STARTUP, BST_UNCHECKED);
+		dialog.startup = false;
+		tick(IDC_STARTUP, false);
 		return false;
 	}
 	if (startup != install_startup_get() && !install_startup_set(startup)) {
-		say(dialog, L"Windows didn't let Skifte change what starts when you sign in.", MB_ICONWARNING);
+		say(dialog_window, L"Windows didn't let Skifte change what starts when you sign in.", MB_ICONWARNING);
 		return false;
 	}
 	if (saver != install_saver_get()) {
 		if (!install_saver_set(saver)) {
-			say(dialog, L"The screensaver wasn't changed. Windows needs an administrator's approval to "
+			say(dialog_window, L"The screensaver wasn't changed. Windows needs an administrator's approval to "
 				L"put it with its own screensavers.", MB_ICONWARNING);
 			return false;
 		}
-		if (!saver) say_if_left(dialog);
+		if (!saver) say_if_left(dialog_window);
 	} else if (saver && install_saver_is_old()) {
 		install_saver_set(true); /* if it isn't approved, the older version goes on working */
 	}
-	if (!store_save(&s)) {
-		say(dialog, L"The settings couldn't be saved.", MB_ICONWARNING);
+	if (!store_save(&dialog.settings)) {
+		say(dialog_window, L"The settings couldn't be saved.", MB_ICONWARNING);
 		return false;
 	}
 	HWND tray = FindWindowW(TRAY_CLASS, NULL);
@@ -124,21 +717,21 @@ static bool save(HWND dialog) {
 }
 
 /* True if it's all gone. */
-static bool take_away(HWND dialog) {
-	if (MessageBoxW(dialog,
+static bool take_away(HWND owner) {
+	if (MessageBoxW(owner,
 			L"Remove Skifte? This restores your earlier wallpaper and screensaver and deletes "
 			L"Skifte's settings.",
 			APP_NAME, MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES)
 		return false;
 	enum Restore restored = com_start() ? install_remove() : RESTORE_FAILED;
 	if (restored == RESTORE_FAILED) {
-		say(dialog, L"Your earlier wallpaper couldn't be restored, so Skifte's settings were kept. "
+		say(owner, L"Your earlier wallpaper couldn't be restored, so Skifte's settings were kept. "
 			L"You can choose a wallpaper in the background settings and try again.", MB_ICONWARNING);
 		return false;
 	}
-	say_if_left(dialog);
+	say_if_left(owner);
 	if (restored == RESTORED_NOT_SPOTLIGHT) {
-		say(dialog, L"Windows doesn't let apps turn Spotlight back on. You can do it in the "
+		say(owner, L"Windows doesn't let apps turn Spotlight back on. You can do it in the "
 			L"background settings.", MB_ICONINFORMATION);
 		ShellExecuteW(NULL, L"open", L"ms-settings:personalization-background", NULL, NULL,
 			SW_SHOWNORMAL);
@@ -148,32 +741,205 @@ static bool take_away(HWND dialog) {
 
 /* Windows' own dialog for how long to wait before the screensaver. Found by its full path: by
  * name alone, one lying beside this program would be run. */
-static void open_wait_time(HWND dialog) {
+static void open_wait_time(HWND owner) {
 	wchar_t folder[MAX_PATH], path[MAX_PATH + 16];
 	UINT length = GetSystemDirectoryW(folder, MAX_PATH);
 	if (length == 0 || length >= MAX_PATH) return;
 	_snwprintf(path, ARRAYSIZE(path), L"%ls\\control.exe", folder);
-	ShellExecuteW(dialog, L"open", path, L"desk.cpl,,@screensaver", folder, SW_SHOWNORMAL);
+	ShellExecuteW(owner, L"open", path, L"desk.cpl,,@screensaver", folder, SW_SHOWNORMAL);
 }
 
-static INT_PTR CALLBACK on_message(HWND dialog, UINT message, WPARAM w, LPARAM l) {
-	if (message == WM_INITDIALOG) {
-		fill(dialog, (HINSTANCE)l);
-		return TRUE;
+/* Saves, and puts the preview on the desktop. True if the window is done with. */
+static bool use_preview(void) {
+	if (!save()) return false;
+	store_set_wanted(dialog.seed);
+	HWND tray = FindWindowW(TRAY_CLASS, NULL);
+	if (tray) PostMessageW(tray, TRAY_NEXT, 0, 0);
+	return dialog.first_run; /* the tray is waiting for it */
+}
+
+/* --- What the user does --- */
+
+static void choose_from_list(int id) {
+	Settings *s = &dialog.settings;
+	const int *values = id == IDC_MINUTES ? MINUTES : id == IDC_SECONDS ? SECONDS : FADES;
+	const wchar_t *const *texts =
+		id == IDC_MINUTES ? MINUTES_TEXT : id == IDC_SECONDS ? SECONDS_TEXT : FADES_TEXT;
+	int count = id == IDC_MINUTES ? MINUTES_COUNT : id == IDC_SECONDS ? SECONDS_COUNT : FADES_COUNT;
+	int *value = id == IDC_MINUTES ? &s->wallpaper_minutes : id == IDC_SECONDS ? &s->saver_seconds : &s->fade_ms;
+	HMENU menu = CreatePopupMenu();
+	for (int i = 0; i < count; i++) {
+		AppendMenuW(menu, MF_STRING, (UINT_PTR)(i + 1), texts[i]);
+		if (values[i] == *value) CheckMenuRadioItem(menu, 0, (UINT)i, (UINT)i, MF_BYPOSITION);
 	}
-	if (message != WM_COMMAND) return FALSE;
-	int id = LOWORD(w);
+	RECT at;
+	GetWindowRect(control_of(id)->window, &at);
+	int chosen = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTALIGN | TPM_NONOTIFY, at.right - px(8),
+		at.bottom - px(8), 0, dialog.window, NULL);
+	DestroyMenu(menu);
+	if (chosen > 0) *value = values[chosen - 1];
+	repaint(id);
+}
+
+static void choose_color(int number) {
+	static COLORREF custom[16];
+	uint32_t *color = &dialog.settings.own_colors[number];
+	for (int i = 0; i < 4; i++) custom[i] = of_number(dialog.settings.own_colors[i]);
+	CHOOSECOLORW choose = {.lStructSize = sizeof choose, .hwndOwner = dialog.window,
+		.rgbResult = of_number(*color), .lpCustColors = custom, .Flags = CC_RGBINIT | CC_FULLOPEN};
+	HMODULE library = LoadLibraryExW(L"comdlg32.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+	BOOL(WINAPI *ask)(CHOOSECOLORW *) = library ? (void *)GetProcAddress(library, "ChooseColorW") : NULL;
+	if (!ask || !ask(&choose)) return;
+	COLORREF c = choose.rgbResult;
+	*color = (uint32_t)GetRValue(c) << 16 | (uint32_t)GetGValue(c) << 8 | GetBValue(c);
+	dialog.settings.own = true;
+	tick(IDC_SETS + SET_OWN, true);
+	repaint(IDC_SETS + SET_OWN);
+	repaint(IDC_OWN + number);
+	show_choice();
+}
+
+static void set_bit(uint32_t *bits, int number, bool on) {
+	*bits = on ? *bits | 1u << number : *bits & ~(1u << number);
+}
+
+/* True if it was a choice among the patterns and colours, or one of the switches. */
+static bool ticked(int id, bool on) {
+	Settings *s = &dialog.settings;
+	if (id >= IDC_KINDS && id < IDC_KINDS + KIND_COUNT) set_bit(&s->kinds, id - IDC_KINDS, on);
+	else if (id >= IDC_SETS && id < IDC_SETS + SET_COUNT) set_bit(&s->sets, id - IDC_SETS, on);
+	else if (id == IDC_SETS + SET_MADE_UP) s->made_up = on;
+	else if (id == IDC_SETS + SET_OWN) s->own = on;
+	else {
+		if (id == IDC_EACH) s->one_for_all = !on;
+		else if (id == IDC_BATTERY) s->battery_waits = on;
+		else if (id == IDC_STARTUP) dialog.startup = on;
+		else if (id == IDC_SAVER) dialog.saver = on;
+		else return false;
+		return true;
+	}
+	show_choice();
+	return true;
+}
+
+static void command(int id) {
+	Settings *s = &dialog.settings, usual = settings_default();
+	if (ticked(id, IsDlgButtonChecked(dialog.window, id) == BST_CHECKED)) return;
+	if (id >= IDC_PAGES && id < IDC_PAGES + PAGE_COUNT) {
+		show_page(id - IDC_PAGES);
+		return;
+	}
+	if (id >= IDC_OWN && id < IDC_OWN + 4) {
+		choose_color(id - IDC_OWN);
+		return;
+	}
 	switch (id) {
 	case IDOK:
-		if (save(dialog)) EndDialog(dialog, IDOK);
-		return TRUE;
-	case IDCANCEL: EndDialog(dialog, IDCANCEL); return TRUE;
+		if (!save()) return;
+		/* The first wallpaper is the one that was shown. */
+		if (dialog.first_run) store_set_wanted(dialog.seed);
+		EndDialog(dialog.window, IDOK);
+		return;
+	case IDC_USE:
+		if (use_preview()) EndDialog(dialog.window, IDOK);
+		return;
+	case IDCANCEL: EndDialog(dialog.window, IDCANCEL); return;
 	case IDC_REMOVE:
-		if (take_away(dialog)) EndDialog(dialog, IDCANCEL);
-		return TRUE;
-	case IDC_WAIT_TIME: open_wait_time(dialog); return TRUE;
+		if (take_away(dialog.window)) EndDialog(dialog.window, IDCANCEL);
+		return;
+	case IDC_WAIT_TIME: open_wait_time(dialog.window); return;
+	case IDC_MINUTES:
+	case IDC_SECONDS:
+	case IDC_FADE: choose_from_list(id); return;
+	case IDC_ANOTHER:
+		dialog.seed = store_new_seed();
+		settings_pick(s, dialog.seed, &dialog.seed);
+		repaint(IDC_SETS + SET_MADE_UP);
+		show_choice();
+		return;
+	case IDC_ALL_KINDS: s->kinds = usual.kinds; break;
+	case IDC_NO_KINDS: s->kinds = 0; break;
+	case IDC_ALL_SETS: s->sets = usual.sets; break;
+	case IDC_NO_SETS:
+		s->sets = 0;
+		s->made_up = s->own = false;
+		break;
+	case IDC_USUAL: s->look = usual.look; break;
+	default: return;
 	}
-	if (HIWORD(w) == BN_CLICKED) allow_ok(dialog);
+	fill();
+}
+
+static void slid(HWND slider) {
+	Look *look = &dialog.settings.look;
+	int value = (int)SendMessageW(slider, TBM_GETPOS, 0, 0);
+	switch (GetDlgCtrlID(slider)) {
+	case IDC_LOOK_SIZE: look->size = value; break;
+	case IDC_BRIGHTNESS: look->brightness = value; break;
+	case IDC_STRENGTH: look->strength = value; break;
+	}
+	invalidate(LEFT + ACROSS - 60, 72, 60, 200);
+	show_choice();
+}
+
+static void keep_picture(int number, int w, uint32_t *pixels) {
+	free(dialog.pictures[number]);
+	dialog.pictures[number] = pixels;
+	dialog.sizes[number] = (SIZE){w, number == PREVIEW ? px(PREVIEW_H) : px(TILE_PICTURE_H)};
+	if (number == PREVIEW) invalidate(0, 0, RAIL, 220);
+	else repaint(IDC_KINDS + number);
+}
+
+static LRESULT custom_draw(const NMCUSTOMDRAW *draw) {
+	const Control *c = control_of((int)draw->hdr.idFrom);
+	if (!c) return CDRF_DODEFAULT;
+	if (c->type == T_SLIDER) {
+		if (draw->dwDrawStage == CDDS_PREPAINT) return CDRF_NOTIFYITEMDRAW;
+		if (draw->dwDrawStage != CDDS_ITEMPREPAINT) return CDRF_DODEFAULT;
+		if (draw->dwItemSpec != TBCD_TICS) draw_slider(draw);
+		return CDRF_SKIPDEFAULT;
+	}
+	if (draw->dwDrawStage != CDDS_PREERASE && draw->dwDrawStage != CDDS_PREPAINT) return CDRF_DODEFAULT;
+	HWND window = draw->hdr.hwndFrom;
+	bool keys = !(SendMessageW(window, WM_QUERYUISTATE, 0, 0) & UISF_HIDEFOCUS);
+	draw_control(draw->hdc, c, (State){.hot = draw->uItemState & CDIS_HOT,
+		.down = draw->uItemState & CDIS_SELECTED, .off = !IsWindowEnabled(window),
+		.ticked = SendMessageW(window, BM_GETCHECK, 0, 0) == BST_CHECKED,
+		.focus = keys && GetFocus() == window});
+	return CDRF_SKIPDEFAULT;
+}
+
+static INT_PTR CALLBACK on_message(HWND window, UINT message, WPARAM w, LPARAM l) {
+	switch (message) {
+	case WM_INITDIALOG:
+		dialog.window = window;
+		dialog.instance = (HINSTANCE)l;
+		start();
+		return FALSE; /* the focus is set */
+	case WM_PAINT: paint(); return TRUE;
+	case WM_ERASEBKGND: SetWindowLongPtrW(window, DWLP_MSGRESULT, 1); return TRUE;
+	case WM_CTLCOLORBTN: return (INT_PTR)dialog.page_brush;
+	case WM_CTLCOLORSTATIC: return (INT_PTR)dialog.card_brush;
+	case WM_NOTIFY:
+		if (((NMHDR *)l)->code != NM_CUSTOMDRAW) return FALSE;
+		SetWindowLongPtrW(window, DWLP_MSGRESULT, custom_draw((const NMCUSTOMDRAW *)l));
+		return TRUE;
+	case WM_COMMAND:
+		if (HIWORD(w) == BN_CLICKED) command(LOWORD(w));
+		return TRUE;
+	case WM_HSCROLL: slid((HWND)l); return TRUE;
+	case PICTURE: keep_picture(w & 0xff, (int)(w >> 8), (uint32_t *)l); return TRUE;
+	case WM_DPICHANGED:
+		place_window(LOWORD(w), false);
+		want_pictures(true);
+		return TRUE;
+	case WM_SETTINGCHANGE:
+	case WM_SYSCOLORCHANGE:
+		if (message == WM_SYSCOLORCHANGE || (l && lstrcmpiW((const wchar_t *)l, L"ImmersiveColorSet") == 0))
+			take_looks();
+		return TRUE;
+	case WM_DESTROY: stop_artist(); return TRUE;
+	}
 	return FALSE;
 }
 
@@ -188,7 +954,7 @@ int dialog_run(HINSTANCE instance, HWND owner) {
 	HMODULE library = LoadLibraryExW(L"comctl32.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
 	BOOL(WINAPI *prepare)(const INITCOMMONCONTROLSEX *) =
 		library ? (void *)GetProcAddress(library, "InitCommonControlsEx") : NULL;
-	if (prepare) prepare(&(INITCOMMONCONTROLSEX){sizeof(INITCOMMONCONTROLSEX), ICC_STANDARD_CLASSES});
+	if (prepare) prepare(&(INITCOMMONCONTROLSEX){sizeof(INITCOMMONCONTROLSEX), ICC_STANDARD_CLASSES | ICC_BAR_CLASSES});
 	/* A class of its own, so that it can be found while it's open. */
 	WNDCLASSW kind = {.lpfnWndProc = DefDlgProcW, .cbWndExtra = DLGWINDOWEXTRA, .hInstance = instance,
 		.hCursor = LoadCursorW(NULL, IDC_ARROW), .lpszClassName = DIALOG_CLASS};

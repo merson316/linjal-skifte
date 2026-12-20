@@ -1,5 +1,6 @@
 #include "core/settings.h"
 
+#include <stdlib.h>
 #include <string.h>
 
 #include "check.h"
@@ -28,11 +29,30 @@ static void puts_back_defaults(void) {
 }
 
 static void keeps_what_is_allowed(void) {
-	Settings s = {1440, 300, 1u << K_WAVES, 0, true, true}, before = s;
+	Settings s = settings_default();
+	s.wallpaper_minutes = 1440;
+	s.saver_seconds = 300;
+	s.kinds = 1u << K_WAVES;
+	s.sets = 0;
+	s.made_up = s.paused = true;
+	s.look = (Look){50, 40, 0};
+	s.fade_ms = 0;
+	Settings before = s;
 	settings_fix(&s);
 	CHECK(s.wallpaper_minutes == before.wallpaper_minutes && s.saver_seconds == before.saver_seconds);
 	CHECK(s.kinds == before.kinds && s.made_up && s.paused);
 	CHECK(s.sets == 0); /* no sets is fine with colours made up */
+	CHECK(s.look.size == 50 && s.look.brightness == 40 && s.look.strength == 0 && s.fade_ms == 0);
+	s.made_up = false;
+	s.own = true;
+	settings_fix(&s);
+	CHECK(s.sets == 0); /* nor with one's own */
+	s.look = (Look){0, -3, 900};
+	s.fade_ms = 12;
+	s.own_colors[2] = 0xff123456;
+	settings_fix(&s);
+	CHECK(s.look.size == SIZE_LEAST && s.look.brightness == BRIGHTNESS_LEAST);
+	CHECK(s.look.strength == STRENGTH_MOST && s.fade_ms == 1000 && s.own_colors[2] == 0x123456);
 }
 
 static void picks_as_linjal_by_default(void) {
@@ -73,11 +93,53 @@ static void makes_up_colours_among_the_sets(void) {
 	CHECK(settings_pick(&s, 1, &used).set == SET_COUNT);
 }
 
+static void uses_own_colours(void) {
+	Settings s = settings_default();
+	s.sets = 1u << 5;
+	s.made_up = s.own = true;
+	s.own_colors[0] = 0x102030;
+	int counts[3] = {0};
+	for (uint32_t seed = 0; seed < 600; seed++) {
+		uint32_t used, again;
+		Pattern p = settings_pick(&s, seed, &used);
+		CHECK(same(settings_pick(&s, used, &again), p) && again == used);
+		counts[p.set == 5 ? 0 : p.set == SET_MADE_UP ? 1 : 2]++;
+		if (p.set != SET_OWN) continue;
+		CHECK(p.color_count == 4);
+		CHECK(p.colors[0].r == 0x10 && p.colors[0].g == 0x20 && p.colors[0].b == 0x30);
+	}
+	for (int i = 0; i < 3; i++) CHECK(counts[i] > 140 && counts[i] < 260);
+}
+
+static void changes_colours(void) {
+	Pattern p = pattern_random(3);
+	CHECK(same(look_colors(p, &(Look){100, 100, 100}), p));
+	Pattern grey = look_colors(p, &(Look){100, 100, 0});
+	for (int i = 0; i < p.color_count; i++)
+		CHECK(grey.colors[i].r == grey.colors[i].g && grey.colors[i].g == grey.colors[i].b);
+	Pattern dim = look_colors(p, &(Look){100, 50, 100});
+	for (int i = 0; i < p.color_count; i++) {
+		CHECK(abs(dim.colors[i].r * 2 - p.colors[i].r) <= 1 && dim.colors[i].a == p.colors[i].a);
+		CHECK(abs(dim.colors[i].b * 2 - p.colors[i].b) <= 1);
+	}
+	Settings a = settings_default(), b = a;
+	b.wallpaper_minutes = 5;
+	b.own_colors[0] = 1;
+	CHECK(settings_look_alike(&a, &b));
+	b.look.size = 150;
+	CHECK(!settings_look_alike(&a, &b));
+	b = a;
+	b.kinds = 1;
+	CHECK(!settings_look_alike(&a, &b));
+}
+
 int main(void) {
 	puts_back_defaults();
 	keeps_what_is_allowed();
 	picks_as_linjal_by_default();
 	picks_only_what_is_wanted();
 	makes_up_colours_among_the_sets();
+	uses_own_colours();
+	changes_colours();
 	CHECK_DONE();
 }
