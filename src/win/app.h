@@ -5,8 +5,8 @@
 
 #define APP_NAME L"Skifte" /* in paths and the registry, where a colon can't be */
 #define APP_TITLE L"Linjal: Skifte" /* as people see it */
-#define APP_VERSION "1.1"
-#define APP_VERSION_PARTS 1,1,0,0 /* the same for Windows */
+#define APP_VERSION "1.2"
+#define APP_VERSION_PARTS 1,2,0,0 /* the same for Windows */
 #define IDI_APP 1
 
 /* The settings window. */
