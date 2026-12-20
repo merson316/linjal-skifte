@@ -107,6 +107,7 @@ static inline bool seed_is_link(uint64_t seed) { return (seed & SEED_LINK) == SE
 #define NIGHT_ENDS (7 * 60)
 Look look_at(Look look, bool night_dims, int minute);
 int night_change_in(int minute); /* minutes until night starts or ends */
+bool night_at(int minute);
 
 /* Whether what's on the screen would be drawn the same with both. */
 bool settings_look_alike(const Settings *a, const Settings *b);

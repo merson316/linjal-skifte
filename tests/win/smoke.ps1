@@ -173,6 +173,7 @@ else {
     Set-Clipboard 'nothing'
     $code = Run '--link'
     Check ($code -eq 0 -and (Pattern "$(Get-Clipboard)") -eq (Pattern $wanted)) 'and shows it'
+    Set-Clipboard 'nothing'
     Check ((Run '--open-link') -eq 1) 'refuses a clipboard without a link'
     $null = Run '--render', 'previous'
     $saved = Join-Path ([Environment]::GetFolderPath('MyPictures')) 'Skifte'

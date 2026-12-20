@@ -200,10 +200,10 @@ int seed_set_of(uint64_t seed) {
 	return set > SET_RETIRED ? -1 : set;
 }
 
-static bool at_night(int minute) { return minute >= NIGHT_STARTS || minute < NIGHT_ENDS; }
+bool night_at(int minute) { return minute >= NIGHT_STARTS || minute < NIGHT_ENDS; }
 
 Look look_at(Look look, bool night_dims, int minute) {
-	if (night_dims && at_night(minute)) {
+	if (night_dims && night_at(minute)) {
 		look.brightness = look.brightness * 60 / 100;
 		if (look.brightness < BRIGHTNESS_LEAST) look.brightness = BRIGHTNESS_LEAST;
 	}

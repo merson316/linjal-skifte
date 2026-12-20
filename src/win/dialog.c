@@ -49,8 +49,8 @@ static const int SHAPES[SAVE_SHAPES_COUNT] = {SAVE_AS_MONITOR, SAVE_WIDE};
 static const wchar_t *const SHAPES_TEXT[SAVE_SHAPES_COUNT] = {L"Same as my monitor", L"16:9 (7680 x 4320)"};
 enum { EACH_OWN, ALL_ALIKE, ACROSS_ALL, MONITORS_CHOICES };
 static const int MONITORS_VALUES[MONITORS_CHOICES] = {EACH_OWN, ALL_ALIKE, ACROSS_ALL};
-static const wchar_t *const MONITORS_TEXT[MONITORS_CHOICES] = {L"A different pattern on each",
-	L"The same pattern on each", L"One pattern across all"};
+static const wchar_t *const MONITORS_TEXT[MONITORS_CHOICES] = {L"A pattern for each",
+	L"The same on all", L"One across all"};
 static const int FAVOURITES_VALUES[FAVOURITES_CHOICES] = {FAVOURITES_NEVER, FAVOURITES_SOMETIMES,
 	FAVOURITES_OFTEN, FAVOURITES_ONLY};
 static const wchar_t *const FAVOURITES_TEXT[FAVOURITES_CHOICES] = {L"Never", L"Now and then", L"Often",
@@ -726,7 +726,8 @@ static void add_all(void) {
 		add(IDC_OWN + i, T_OWN, P_COLORS, right - 196 + i * 46, OWN_Y + 11, 38, 38, own[i], NULL);
 
 	add(IDC_MINUTES, T_CHOICE, P_SCHEDULE, LEFT, 72, ACROSS, CARD_H, L"Change the wallpaper every", NULL);
-	add(IDC_MONITORS, T_CHOICE, P_SCHEDULE, LEFT, 140, ACROSS, CARD_H, L"With more than one monitor", NULL);
+	add(IDC_MONITORS, T_CHOICE, P_SCHEDULE, LEFT, 140, ACROSS, CARD_H, L"With more than one monitor",
+		L"One across all is a single picture");
 	add(IDC_BATTERY, T_SWITCH, P_SCHEDULE, LEFT, 208, ACROSS, CARD_H, L"Wait while on battery",
 		L"The wallpaper changes once you plug in");
 	add(IDC_STARTUP, T_SWITCH, P_SCHEDULE, LEFT, 276, ACROSS, CARD_H, L"Start when I sign in", NULL);

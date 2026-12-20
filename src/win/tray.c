@@ -39,6 +39,7 @@ static struct {
 	bool redraw;       /* the monitors or settings changed: draw the same patterns again */
 	enum Render asked; /* what the user asked for while it was drawing */
 	uint64_t seed;     /* the pattern asked for, if has_seed */
+	int night;         /* whether it was night when last looked: 1 if so, 0 if not, -1 not yet */
 	bool has_seed;
 } tray;
 
@@ -95,9 +96,16 @@ static void take_hotkey(void) {
 /* The wallpaper is drawn again when night starts and ends, if it's to be dimmer. */
 static void wait_for_night(void) {
 	KillTimer(tray.window, TIMER_NIGHT);
-	if (!tray.settings.night_dims) return;
+	if (!tray.settings.night_dims) {
+		tray.night = -1;
+		return;
+	}
 	SYSTEMTIME now;
 	GetLocalTime(&now);
+	/* It may have started or ended while the PC was asleep, or the clock was changed. */
+	int night = night_at(now.wHour * 60 + now.wMinute);
+	if (tray.night >= 0 && night != tray.night && store_last_change()) tray.redraw = true;
+	tray.night = night;
 	int minutes = night_change_in(now.wHour * 60 + now.wMinute);
 	SetCoalescableTimer(tray.window, TIMER_NIGHT, (UINT)(minutes * 60 - now.wSecond + 1) * 1000, NULL, 1000);
 }
@@ -317,10 +325,7 @@ static LRESULT CALLBACK on_message(HWND window, UINT message, WPARAM w, LPARAM l
 			reload();
 			return 0;
 		}
-		if (w == TIMER_NIGHT) {
-			if (store_last_change()) tray.redraw = true;
-			wait_for_night();
-		}
+		if (w == TIMER_NIGHT) wait_for_night();
 		plan();
 		return 0;
 	case TRAY_ICON:
@@ -411,6 +416,7 @@ int tray_run(HINSTANCE instance) {
 	if (!has_settings()) return EXIT_DONE;
 	install_refresh();
 	tray.settings = store_load();
+	tray.night = -1;
 	tray.icon = LoadImageW(instance, MAKEINTRESOURCEW(IDI_APP), IMAGE_ICON,
 		GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), 0);
 	tray.taskbar_created = RegisterWindowMessageW(L"TaskbarCreated");

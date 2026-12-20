@@ -12,12 +12,18 @@ small program with nothing to install, uses no measurable CPU while it waits, an
 - **29 patterns**, from mosaics and waves to contour maps, each with endless variations.
 - **Colours your way:** 17 colour sets, made-up colours, four of your own, or shades of your Windows
   accent colour. Pattern size, brightness and colour strength can be adjusted.
+- **Variety:** each new wallpaper differs in pattern and colours from the last few.
 - **In step with the clock:** a change every minute to once a day. Changes wait while the PC is
-  locked, while something is full screen and, if you choose, while on battery.
-- **Several monitors:** a pattern for each, or the same on all.
+  locked, while something is full screen and, if you choose, while on battery. Win+Alt+N changes it
+  at any time.
+- **Several monitors:** a pattern for each, the same on all, or one picture across all of them.
+- **Favourites:** keep the ones you like and have them come back now and then, or only those. The
+  gallery shows them with what was shown lately.
+- **Dimmer at night,** if you choose, from 8 pm to 7 am.
 - **Screensaver and lock screen:** both optional, with patterns of their own.
 - **Save and share:** save a wallpaper in 8K, or copy a link that opens it on
-  [Linjal](https://linjal.app/patterns), where it can be edited.
+  [Linjal](https://linjal.app/patterns), where it can be edited. Links copied from Linjal open in
+  Skifte too.
 - **Easy to undo:** Remove restores your earlier wallpaper, lock screen picture and screensaver.
 
 ![The settings window](docs/images/settings.png)
@@ -29,7 +35,8 @@ small program with nothing to install, uses no measurable CPU while it waits, an
 3. Choose your patterns and colours, and press Save.
 
 Skifte then lives in the notification area. Double-click its icon for another wallpaper, or
-right-click it for everything else.
+right-click it for everything else. In the settings, double-click a pattern or colours to see them in
+the preview.
 
 The program isn't code-signed, so Windows may warn that its publisher is unknown. The release lists
 the file's SHA-256 checksum.
@@ -49,7 +56,7 @@ Measured on GitHub's Windows runner by [`tests/win/smoke.ps1`](tests/win/smoke.p
 | Memory while waiting (private) | 1.7 MB |
 | CPU while waiting | 0 ms in 20 s |
 | Drawing and saving a 3840 x 2160 wallpaper | about 0.2 to 0.5 s |
-| Program size | 244 KB |
+| Program size | 302 KB |
 
 ## Building
 
