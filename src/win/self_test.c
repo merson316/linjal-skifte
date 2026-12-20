@@ -233,12 +233,6 @@ static int64_t size_of(const wchar_t *path) {
 	return (int64_t)about.nFileSizeHigh << 32 | about.nFileSizeLow;
 }
 
-/* Keeps a copy of what's kept now, to look at. */
-static void copy_kept(const wchar_t *name) {
-	wchar_t from[PATH_ROOM], to[PATH_ROOM];
-	if (store_path(L"lock-before.img", from) && store_path(name, to)) CopyFileW(from, to, FALSE);
-}
-
 static int lock_screen(void) {
 	Settings s = settings_default();
 	wchar_t first[PATH_ROOM], second[PATH_ROOM], path[PATH_ROOM];
@@ -247,7 +241,6 @@ static int lock_screen(void) {
 	s.lock_screen = true;
 	EXPECT(store_save(&s));
 	EXPECT(lock_next());
-	copy_kept(L"lock-1.img");
 	store_get(L"lock-screen", L"shown", first);
 	EXPECT(*first && store_path(L"lock-before.img", path) && GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES);
 	EXPECT(lock_next());
@@ -259,17 +252,17 @@ static int lock_screen(void) {
 	EXPECT(!*second && lock_restore() == RESTORED);
 	/* Ended while one was being set, so nobody knows its mark: the old one still comes back. */
 	EXPECT(lock_next());
-	copy_kept(L"lock-2.img");
 	int64_t size = size_of(path);
 	EXPECT(size > 0 && store_set(L"lock-screen", L"shown", L"?") && lock_restore() != RESTORE_FAILED);
 	EXPECT(lock_next());
-	copy_kept(L"lock-3.img");
-	EXPECT(size_of(path) == size);
+	/* Windows compresses it again each time. */
+	int64_t again = size_of(path);
+	EXPECT(again > size * 49 / 50 && again < size * 51 / 50);
 	lock_keep_picture();
 	EXPECT(size_of(path) == -1);
 	EXPECT(store_path(L"Earlier lock screen.jpg", path));
 	if (size_of(path) < 0) EXPECT(store_path(L"Earlier lock screen.png", path));
-	EXPECT(size_of(path) == size);
+	EXPECT(size_of(path) == again);
 	return 0;
 }
 

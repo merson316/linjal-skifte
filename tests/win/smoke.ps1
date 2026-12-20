@@ -235,8 +235,6 @@ $null = New-Item -ItemType Directory $data -Force
 $code = Run '--self-test', 'lock-screen'
 Check ($code -eq 0) "changes the lock screen, and puts the old picture back ($code)"
 Get-ChildItem $data | ForEach-Object { Write-Host "---  left: $($_.Name), $($_.Length)" }
-$null = New-Item -ItemType Directory 'pictures' -Force
-Copy-Item (Join-Path $data 'lock-*.img') 'pictures'
 Remove-Item $data -Recurse -Force
 
 Write-Host '--- tray'
