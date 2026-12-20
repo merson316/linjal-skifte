@@ -123,15 +123,15 @@ static void finish_drawing(void) {
 	plan();
 }
 
+/* The palette is for a dark menu; without one Windows' own colours do. */
 static void add_item(HMENU menu, int item, const wchar_t *text, wchar_t icon, HBITMAP *icons,
-	bool off) {
+	const Palette *palette, bool off) {
 	int size = GetSystemMetrics(SM_CXSMICON);
 	MENUITEMINFOW info = {.cbSize = sizeof info,
 		.fMask = MIIM_ID | MIIM_STRING | MIIM_STATE | MIIM_BITMAP, .wID = (UINT)item,
 		.fState = off ? MFS_GRAYED : MFS_ENABLED, .dwTypeData = (wchar_t *)text};
 	COLORREF color = GetSysColor(off ? COLOR_GRAYTEXT : COLOR_MENUTEXT);
-	Palette palette = ui_palette();
-	if (palette.dark && ui_dark_menus()) color = off ? palette.off : palette.text;
+	if (palette) color = off ? palette->off : palette->text;
 	info.hbmpItem = icons[item] = ui_menu_icon(icon, size, color);
 	InsertMenuItemW(menu, (UINT)-1, TRUE, &info);
 }
@@ -143,6 +143,7 @@ static void tell_next(wchar_t text[64]) {
 	if (tray.settings.paused) wcscpy(text, L"Paused");
 	else if (tray.settings.battery_waits && on_battery()) wcscpy(text, L"Waiting while on battery");
 	else if (minutes < 1) wcscpy(text, L"Next change soon");
+	else if (minutes == 60) wcscpy(text, L"Next change in an hour");
 	else if (minutes < 120)
 		_snwprintf(text, 64, minutes == 1 ? L"Next change in a minute" : L"Next change in %d minutes",
 			minutes);
@@ -152,7 +153,8 @@ static void tell_next(wchar_t text[64]) {
 static void show_menu(void) {
 	POINT at;
 	GetCursorPos(&at);
-	ui_dark_menus();
+	Palette colors = ui_palette();
+	const Palette *dark = ui_dark_menus() && colors.dark && !colors.contrast ? &colors : NULL;
 	HBITMAP icons[MENU_QUIT + 1] = {0};
 	wchar_t next[64];
 	tell_next(next);
@@ -160,9 +162,9 @@ static void show_menu(void) {
 	HMENU menu = CreatePopupMenu(), every = CreatePopupMenu();
 	AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, next);
 	AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
-	add_item(menu, MENU_NEXT, L"&Next wallpaper", 0xe72a, icons, false);
-	add_item(menu, MENU_PREVIOUS, L"Pre&vious wallpaper", 0xe72b, icons, !store_any_before());
-	add_item(menu, MENU_SAVE, L"Save this pi&cture", 0xe74e, icons, store_last_change() == 0);
+	add_item(menu, MENU_NEXT, L"&Next wallpaper", 0xe72a, icons, dark, false);
+	add_item(menu, MENU_PREVIOUS, L"Pre&vious wallpaper", 0xe72b, icons, dark, !store_any_before());
+	add_item(menu, MENU_SAVE, L"Save this pi&cture", 0xe74e, icons, dark, store_last_change() == 0);
 	AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
 	for (int i = 0; i < MINUTES_COUNT; i++) {
 		AppendMenuW(every, MF_STRING, (UINT_PTR)(MENU_MINUTES + i), MINUTES_TEXT[i]);
@@ -170,10 +172,10 @@ static void show_menu(void) {
 			CheckMenuRadioItem(every, 0, (UINT)i, (UINT)i, MF_BYPOSITION);
 	}
 	AppendMenuW(menu, MF_POPUP, (UINT_PTR)every, L"Change &every");
-	add_item(menu, MENU_PAUSE, paused ? L"&Resume" : L"&Pause", paused ? 0xe768 : 0xe769, icons, false);
-	add_item(menu, MENU_SETTINGS, L"&Settings...", 0xe713, icons, false);
+	add_item(menu, MENU_PAUSE, paused ? L"&Resume" : L"&Pause", paused ? 0xe768 : 0xe769, icons, dark, false);
+	add_item(menu, MENU_SETTINGS, L"&Settings...", 0xe713, icons, dark, false);
 	AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
-	add_item(menu, MENU_QUIT, L"&Quit", 0xe7e8, icons, false);
+	add_item(menu, MENU_QUIT, L"&Quit", 0xe7e8, icons, dark, false);
 	SetMenuDefaultItem(menu, MENU_NEXT, FALSE);
 	/* Without the first the menu wouldn't close on a click elsewhere, nor without the last. */
 	SetForegroundWindow(tray.window);

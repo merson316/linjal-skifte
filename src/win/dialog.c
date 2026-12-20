@@ -112,7 +112,7 @@ static bool next_picture(int *number, Pattern *pattern, int *percent, SIZE *size
 	if (artist.kinds_drawn == KIND_COUNT) return false;
 	*number = artist.kinds_drawn++;
 	*pattern = pattern_random(SEEDS[*number]);
-	*percent = 250; /* or there'd be too much in it to see at this size */
+	*percent = 160; /* or there'd be too much in it to see at this size */
 	*size = artist.tile;
 	return true;
 }
@@ -259,9 +259,9 @@ static void card_words(Canvas *canvas, int x, int y, int w, const wchar_t *text,
 	canvas_text(canvas, text, at, dialog.body, color, ONE_LINE);
 }
 
-/* The round mark of what's ticked, at the top right. */
-static void badge(Canvas *canvas, int right, int top) {
-	int size = px(20), x = right - size - px(5), y = top + px(5);
+/* The round mark of what's ticked. */
+static void badge(Canvas *canvas, int x, int y) {
+	int size = px(20);
 	canvas_round(canvas, x, y, size, size, size / 2.0, dialog.colors.accent);
 	icon(canvas, 0xe73e, (RECT){x, y, x + size, y + size}, dialog.small_icons, dialog.colors.on_accent);
 }
@@ -318,7 +318,7 @@ static void draw_kind(Canvas *c, const Control *control, State state) {
 	}
 	if (state.ticked) {
 		canvas_ring(c, 0, 0, w, h, px(6), px(2), p->accent);
-		badge(c, w, 0);
+		badge(c, w - px(25), px(5));
 	} else canvas_ring(c, 0, 0, w, h, px(6), 1, state.hot ? p->faint : p->border);
 	canvas_text(c, control->text, (RECT){0, h, w, c->h}, dialog.small, state.ticked ? p->text : p->faint,
 		DT_CENTER | ONE_LINE);
@@ -347,11 +347,11 @@ static void draw_set(Canvas *c, const Control *control, State state) {
 		if (i == 0) canvas_round(c, to - over, y, over, bar - y + px(4), 0, colors[i]);
 		if (i == 3) canvas_round(c, from, y, over, bar - y + px(4), 0, colors[i]);
 	}
-	canvas_text(c, control->text, (RECT){px(8), px(34), w - px(6), c->h - px(2)}, dialog.small,
+	canvas_text(c, control->text, (RECT){px(8), px(34), w - px(28), c->h - px(2)}, dialog.small,
 		state.ticked ? p->text : p->faint, ONE_LINE);
 	if (state.ticked) {
 		canvas_ring(c, 0, 0, w, c->h, px(6), px(2), p->accent);
-		badge(c, w, 0);
+		badge(c, w - px(26), px(35));
 	}
 }
 
@@ -463,7 +463,7 @@ static void draw_slider_cards(Canvas *c) {
 	const int values[3] = {look->size, look->brightness, look->strength};
 	for (int i = 0; i < 3; i++) {
 		const Control *slider = control_of(ids[i]);
-		int x = px(LEFT), y = px(slider->y - 14), w = px(ACROSS);
+		int x = px(LEFT), y = px(slider->y - 18), w = px(ACROSS);
 		card(c, x, y, w, px(CARD_H), dialog.colors.card);
 		card_words(c, x, y, px(210), slider->text, slider->more, dialog.colors.text);
 		wchar_t text[16];
@@ -515,7 +515,7 @@ static void add(int id, enum Type type, int page, int x, int y, int w, int h, co
 }
 
 static void add_slider(int id, int y, const wchar_t *text, const wchar_t *more, int least, int most) {
-	add(id, T_SLIDER, P_ADVANCED, LEFT + 218, y + 14, 186, 32, text, more);
+	add(id, T_SLIDER, P_ADVANCED, LEFT + 218, y + 18, 186, 32, text, more);
 	HWND window = control_of(id)->window;
 	SendMessageW(window, TBM_SETRANGE, FALSE, MAKELPARAM(least, most));
 	SendMessageW(window, TBM_SETPAGESIZE, 0, 10);

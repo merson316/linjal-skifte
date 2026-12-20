@@ -69,18 +69,28 @@ Palette ui_palette(void) {
 
 bool ui_dark_menus(void) {
 	/* Windows has no documented way to ask for dark menus. This is the one that its own programs
-	 * use, there since version 1903; without it the menus are just light. */
-	static bool done, allowed;
-	if (done) return allowed;
-	done = true;
-	HMODULE kernel = GetModuleHandleW(L"ntdll.dll"), theme = system_library(L"uxtheme.dll");
-	LONG(WINAPI *version)(OSVERSIONINFOW *) =
-		kernel ? (void *)GetProcAddress(kernel, "RtlGetVersion") : NULL;
-	OSVERSIONINFOW os = {.dwOSVersionInfoSize = sizeof os};
-	if (!theme || !version || version(&os) != 0 || os.dwBuildNumber < 18362) return false;
-	int(WINAPI *allow)(int) = (void *)GetProcAddress(theme, MAKEINTRESOURCEA(135));
-	if (allow) allow(1);
-	return allowed = allow != NULL;
+	 * use, by number, there since version 1903; without it the menus are just light. */
+	static int(WINAPI *allow)(int);
+	static void(WINAPI *look_again)(void);
+	static void(WINAPI *forget_menus)(void);
+	static bool asked;
+	if (!asked) {
+		asked = true;
+		HMODULE kernel = GetModuleHandleW(L"ntdll.dll"), theme = system_library(L"uxtheme.dll");
+		LONG(WINAPI *version)(OSVERSIONINFOW *) =
+			kernel ? (void *)GetProcAddress(kernel, "RtlGetVersion") : NULL;
+		OSVERSIONINFOW os = {.dwOSVersionInfoSize = sizeof os};
+		if (!theme || !version || version(&os) != 0 || os.dwBuildNumber < 18362) return false;
+		look_again = (void *)GetProcAddress(theme, MAKEINTRESOURCEA(104));
+		allow = (void *)GetProcAddress(theme, MAKEINTRESOURCEA(135));
+		forget_menus = (void *)GetProcAddress(theme, MAKEINTRESOURCEA(136));
+	}
+	if (!allow || !look_again || !forget_menus) return false;
+	/* Each time, as the user may have changed between light and dark since the last. */
+	allow(1);
+	look_again();
+	forget_menus();
+	return true;
 }
 
 void ui_title_bar(HWND window, const Palette *palette) {
