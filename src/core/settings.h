@@ -15,6 +15,9 @@ extern const int FADES[FADES_COUNT];     /* from one picture to the next, in mil
 /* What a pattern's set is when its colours aren't from one. */
 #define SET_MADE_UP SET_COUNT
 #define SET_OWN (SET_COUNT + 1)
+#define SET_ACCENT (SET_COUNT + 2)
+
+enum { SAVE_AS_MONITOR, SAVE_WIDE, SAVE_SHAPES_COUNT }; /* the shape of saved pictures */
 
 /* How patterns are drawn, in percent of how Linjal draws them. */
 typedef struct {
@@ -34,9 +37,13 @@ typedef struct {
 	bool made_up;         /* colours made up as well as from the sets */
 	bool own;             /* the user's own colours too */
 	uint32_t own_colors[4]; /* 0xrrggbb, the background first */
+	bool accent;            /* shades of Windows' accent colour too */
+	uint32_t accent_colors[4]; /* as Windows has them now: filled in on loading, never saved */
 	Look look;
 	bool one_for_all; /* the same pattern on every monitor */
 	bool battery_waits; /* no changes while on battery */
+	bool lock_screen;   /* changes the lock screen's picture as well */
+	int save_shape;
 	int fade_ms;
 	bool paused;
 } Settings;

@@ -1,0 +1,16 @@
+#ifndef LOCK_H
+#define LOCK_H
+#include <stdbool.h>
+
+#include "desktop.h"
+
+/* The lock screen's picture. Both need com_start first, and work for this user only, without an
+ * administrator. */
+
+/* Draws another pattern for it, as the settings say. What was there before the first one is kept. */
+bool lock_next(void);
+
+/* Puts back what was there before Skifte, unless the user has chosen another picture since. */
+enum Restore lock_restore(void);
+
+#endif

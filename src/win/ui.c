@@ -41,6 +41,22 @@ static COLORREF accent_shade(int shade, COLORREF otherwise) {
 	return RGB(c[0], c[1], c[2]);
 }
 
+void ui_accent_shades(uint32_t shades[4]) {
+	static const int which[4] = {6, 3, 1, 0};
+	for (int i = 0; i < 4; i++) {
+		COLORREF c = accent_shade(which[i], CLR_INVALID);
+		if (c == CLR_INVALID) return; /* they're kept together, so it's the first or none */
+		shades[i] = (uint32_t)GetRValue(c) << 16 | (uint32_t)GetGValue(c) << 8 | GetBValue(c);
+	}
+}
+
+bool ui_accent_follows_wallpaper(void) {
+	DWORD follows = 0, size = sizeof follows;
+	RegGetValueW(HKEY_CURRENT_USER, L"Control Panel\\Desktop", L"AutoColorization",
+		RRF_RT_REG_DWORD, NULL, &follows, &size);
+	return follows != 0;
+}
+
 Palette ui_palette(void) {
 	HIGHCONTRASTW contrast = {.cbSize = sizeof contrast};
 	if (SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof contrast, &contrast, 0) &&

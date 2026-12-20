@@ -41,6 +41,6 @@ bool install_saver_set(bool on);
 void install_refresh(void);
 
 /* Ends the tray and puts everything back as it was before Skifte. Needs com_start. */
-enum Restore install_remove(void);
+enum Restore install_remove(enum Restore *lock_screen);
 
 #endif

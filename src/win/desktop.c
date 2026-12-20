@@ -440,6 +440,9 @@ static void show_file(const wchar_t *path) {
 static const GUID PICTURES = {0x33e28130, 0x4e1e, 0x4676,
 	{0x83, 0x5a, 0x98, 0x39, 0x5c, 0x3b, 0xc3, 0xbb}};
 
+#define SAVED_SIDE 7680 /* the longer side of a saved picture, unless the monitor's is longer */
+#define WIDE_H 4320      /* and the other, when it's to be 16:9 */
+
 /* A pattern on the desktop, as seeds and settings have it, and the monitor it's on. */
 typedef struct {
 	uint32_t seed;
@@ -447,8 +450,9 @@ typedef struct {
 	Pattern pattern;
 } Shown;
 
-/* The patterns that the monitors show now, each once for a size. */
-static int shown_now(Shown shown[MOST_MONITORS]) {
+/* The patterns that the monitors show now, each once for a size; `wide` takes them all to be on
+ * monitors of 7680 x 4320. */
+static int shown_now(Shown shown[MOST_MONITORS], bool wide) {
 	IDesktopWallpaper *desktop = open_desktop();
 	if (!desktop) return 0;
 	Settings settings = store_load();
@@ -463,6 +467,10 @@ static int shown_now(Shown shown[MOST_MONITORS]) {
 			one.h = place.bottom - place.top;
 			one.pattern = look_colors(settings_pick(&settings, one.seed, &one.seed), &settings.look);
 			bool again = one.w < 1 || one.h < 1;
+			if (wide && !again) {
+				one.w = SAVED_SIDE;
+				one.h = WIDE_H;
+			}
 			for (int k = 0; k < count; k++)
 				again |= shown[k].seed == one.seed && shown[k].w == one.w && shown[k].h == one.h;
 			if (!again) shown[count++] = one;
@@ -472,8 +480,6 @@ static int shown_now(Shown shown[MOST_MONITORS]) {
 	IDesktopWallpaper_Release(desktop);
 	return count;
 }
-
-#define SAVED_SIDE 7680 /* the longer side of a saved picture, unless the monitor's is longer */
 
 /* Draws one large into a new file in a folder. */
 static bool save_large(const Shown *shown, const wchar_t *folder, wchar_t path[PATH_ROOM]) {
@@ -508,7 +514,7 @@ bool desktop_save_pictures(void) {
 	com_free(found);
 	if (length < 0 || length >= PATH_ROOM) return false;
 	Shown shown[MOST_MONITORS];
-	int count = shown_now(shown);
+	int count = shown_now(shown, store_load().save_shape == SAVE_WIDE);
 	if (count) CreateDirectoryW(folder, NULL);
 	bool all = count > 0;
 	for (int i = 0; i < count && all; i++) all = save_large(&shown[i], folder, path);
@@ -541,7 +547,7 @@ static bool copy_text(const char *text) {
 
 int desktop_copy_links(void) {
 	Shown shown[MOST_MONITORS];
-	int count = shown_now(shown);
+	int count = shown_now(shown, false);
 	char *text = calloc((size_t)count + 1, LINK_ROOM + 2);
 	bool done = text && count > 0;
 	for (int i = 0; i < count && done; i++) {

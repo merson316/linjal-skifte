@@ -8,6 +8,7 @@
 #include "com.h"
 #include "desktop.h"
 #include "install.h"
+#include "lock.h"
 #include "store.h"
 
 #define EXPECT(x) \
@@ -18,6 +19,7 @@
 /* Run with a damaged settings file in place. */
 static int settings(void) {
 	Settings usual = settings_default(), got = store_load();
+	memcpy(usual.accent_colors, got.accent_colors, sizeof usual.accent_colors); /* Windows' own */
 	EXPECT(memcmp(&got, &usual, sizeof got) == 0);
 	Settings mine = usual;
 	mine.wallpaper_minutes = 1440;
@@ -25,6 +27,8 @@ static int settings(void) {
 	mine.kinds = 1u << K_WASH | 1;
 	mine.sets = 1u << 11;
 	mine.made_up = mine.own = mine.one_for_all = mine.battery_waits = mine.paused = true;
+	mine.accent = mine.lock_screen = true;
+	mine.save_shape = SAVE_WIDE;
 	mine.own_colors[3] = 0xfedcba;
 	mine.look = (Look){150, 60, 20};
 	mine.fade_ms = 3000;
@@ -177,7 +181,8 @@ static int saver(void) {
 static int remove_all(void) {
 	EXPECT(com_start());
 	EXPECT(install_startup_set(true) && install_saver_set(true));
-	EXPECT(install_remove() == RESTORED);
+	enum Restore lock_screen;
+	EXPECT(install_remove(&lock_screen) == RESTORED && lock_screen == RESTORED);
 	wchar_t chosen[PATH_ROOM], copy[PATH_ROOM];
 	EXPECT(install_saver_path(copy, PATH_ROOM) && GetFileAttributesW(copy) == INVALID_FILE_ATTRIBUTES);
 	read_registry(SAVERS, L"SCRNSAVE.EXE", chosen);
@@ -197,7 +202,28 @@ static int restore(void) {
 	return 0;
 }
 
+static int lock_screen(void) {
+	Settings s = settings_default();
+	wchar_t first[PATH_ROOM], second[PATH_ROOM], path[PATH_ROOM];
+	EXPECT(com_start());
+	EXPECT(!lock_next()); /* not while it isn't chosen */
+	s.lock_screen = true;
+	EXPECT(store_save(&s));
+	EXPECT(lock_next());
+	store_get(L"lock-screen", L"shown", first);
+	EXPECT(*first && store_path(L"lock-before.img", path) && GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES);
+	EXPECT(lock_next());
+	store_get(L"lock-screen", L"shown", second);
+	EXPECT(*second && wcscmp(first, second) != 0);
+	EXPECT(lock_restore() != RESTORE_FAILED);
+	EXPECT(GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES);
+	store_get(L"lock-screen", L"shown", second);
+	EXPECT(!*second && lock_restore() == RESTORED);
+	return 0;
+}
+
 int self_test(const wchar_t *part) {
+	if (lstrcmpiW(part, L"lock-screen") == 0) return lock_screen();
 	if (lstrcmpiW(part, L"settings") == 0) return settings();
 	if (lstrcmpiW(part, L"settings-usual") == 0) return usual();
 	if (lstrcmpiW(part, L"desktop") == 0) return desktop();

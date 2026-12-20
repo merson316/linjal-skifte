@@ -4,6 +4,7 @@
 #include <stdlib.h>
 
 #include "app.h"
+#include "ui.h"
 
 bool store_path(const wchar_t *name, wchar_t path[PATH_ROOM]) {
 	wchar_t base[PATH_ROOM];
@@ -74,11 +75,15 @@ Settings store_load(void) {
 	s.own = get_number(SETTINGS, MAIN, L"own", s.own) != 0;
 	for (int i = 0; i < 4; i++)
 		s.own_colors[i] = (uint32_t)get_number(SETTINGS, MAIN, OWN[i], s.own_colors[i]);
+	s.accent = get_number(SETTINGS, MAIN, L"accent", s.accent) != 0;
+	ui_accent_shades(s.accent_colors);
 	s.look.size = (int)get_number(SETTINGS, MAIN, L"size", s.look.size);
 	s.look.brightness = (int)get_number(SETTINGS, MAIN, L"brightness", s.look.brightness);
 	s.look.strength = (int)get_number(SETTINGS, MAIN, L"strength", s.look.strength);
 	s.one_for_all = get_number(SETTINGS, MAIN, L"one-for-all", s.one_for_all) != 0;
 	s.battery_waits = get_number(SETTINGS, MAIN, L"battery-waits", s.battery_waits) != 0;
+	s.lock_screen = get_number(SETTINGS, MAIN, L"lock-screen", s.lock_screen) != 0;
+	s.save_shape = (int)get_number(SETTINGS, MAIN, L"save-shape", s.save_shape);
 	s.fade_ms = (int)get_number(SETTINGS, MAIN, L"fade", s.fade_ms);
 	s.paused = get_number(SETTINGS, MAIN, L"paused", s.paused) != 0;
 	settings_fix(&s);
@@ -94,11 +99,14 @@ bool store_save(const Settings *s) {
 		put_number(SETTINGS, MAIN, L"colours", s->sets) &&
 		put_number(SETTINGS, MAIN, L"made-up", s->made_up) &&
 		put_number(SETTINGS, MAIN, L"own", s->own) &&
+		put_number(SETTINGS, MAIN, L"accent", s->accent) &&
 		put_number(SETTINGS, MAIN, L"size", s->look.size) &&
 		put_number(SETTINGS, MAIN, L"brightness", s->look.brightness) &&
 		put_number(SETTINGS, MAIN, L"strength", s->look.strength) &&
 		put_number(SETTINGS, MAIN, L"one-for-all", s->one_for_all) &&
 		put_number(SETTINGS, MAIN, L"battery-waits", s->battery_waits) &&
+		put_number(SETTINGS, MAIN, L"lock-screen", s->lock_screen) &&
+		put_number(SETTINGS, MAIN, L"save-shape", s->save_shape) &&
 		put_number(SETTINGS, MAIN, L"fade", s->fade_ms) &&
 		put_number(SETTINGS, MAIN, L"paused", s->paused);
 }

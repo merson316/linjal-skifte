@@ -44,11 +44,13 @@ bool link_make(const Pattern *pattern, int percent, int screen_w, int screen_h, 
 	for (int i = 0, at = 0; i < p.color_count; i++)
 		at += snprintf(&colors[at], sizeof colors - (size_t)at, "%s\"#%02x%02x%02x\"", i ? "," : "",
 			p.colors[i].r, p.colors[i].g, p.colors[i].b);
+	/* The page's dots grow by how high this is, and did by half before it was asked for there. */
+	double height = p.kind == K_DOTS ? 0.5 : p.height;
 	int length = snprintf(json, sizeof json, "{\"pattern\":{\"kind\":\"%s\",\"size\":%.10g,\"stray\":%.10g,"
 		"\"count\":%d,\"height\":%.10g,\"angle\":%.10g,\"coloring\":\"%s\",\"gradientShape\":\"%s\","
 		"\"hasLines\":%s,\"lineWidth\":%.10g,\"lineColor\":null,\"lineStyle\":\"%s\",\"colors\":[%s],"
 		"\"margin\":0,\"seed\":%u},\"width\":%.0f,\"height\":%.0f}",
-		KINDS[p.kind], p.size, p.stray, p.count, p.height, p.angle + 0.0, COLORINGS[p.coloring],
+		KINDS[p.kind], p.size, p.stray, p.count, height, p.angle + 0.0, COLORINGS[p.coloring],
 		SHAPES[p.shape], p.has_lines ? "true" : "false", p.line_width, LINES[p.line], colors,
 		(unsigned)p.seed, js_round(w * fit), js_round(h * fit));
 	if (length < 0 || (size_t)length >= sizeof json) return false;

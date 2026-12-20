@@ -158,6 +158,12 @@ else {
     $picture.Dispose()
     $null = Run '--save'
     Check (@(Get-ChildItem $saved).Count -eq 2 * (Drawn).Count) 'saving again keeps the one there was'
+    Remove-Item "$saved\*"
+    Set-Content (Join-Path $data 'settings.ini') "[settings]`r`nsave-shape=1"
+    $null = Run '--save'
+    $picture = [Drawing.Image]::FromFile((Get-ChildItem $saved)[0].FullName)
+    Check ($picture.Width -eq 7680 -and $picture.Height -eq 4320) "saves it in 16:9 when asked ($($picture.Width) x $($picture.Height))"
+    $picture.Dispose()
     Remove-Item $saved -Recurse -Force
     Check ((Run '--self-test', 'restore') -eq 0) 'puts the old wallpaper back'
     Check ((Wallpaper) -eq $before) 'the old wallpaper is the one from before'
@@ -214,6 +220,13 @@ else {
     Check ((Run '--self-test', 'restore') -eq 0 -and (Wallpaper) -eq $before) 'but leaves one chosen since then alone'
     Remove-Item $data -Recurse -Force
 }
+
+Write-Host '--- lock screen'
+$null = New-Item -ItemType Directory $data -Force
+$code = Run '--self-test', 'lock-screen'
+Check ($code -eq 0) "changes the lock screen, and puts the old picture back ($code)"
+Get-ChildItem $data | ForEach-Object { Write-Host "---  left: $($_.Name)" }
+Remove-Item $data -Recurse -Force
 
 Write-Host '--- tray'
 function Tray { [Native]::FindWindow('SkifteTray', [NullString]::Value) }

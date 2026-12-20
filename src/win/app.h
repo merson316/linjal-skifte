@@ -25,6 +25,8 @@
 #define IDC_ALL_SETS 114
 #define IDC_NO_SETS 115
 #define IDC_USUAL 116
+#define IDC_LOCK 117
+#define IDC_SHAPE 118
 #define IDC_LOOK_SIZE 120
 #define IDC_BRIGHTNESS 121
 #define IDC_STRENGTH 122

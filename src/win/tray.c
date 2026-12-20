@@ -17,7 +17,7 @@
 #define RENDER_MOST_MS 60000 /* then it's taken to have hung */
 #define SETTLE_MS 2000       /* for a change of monitors to be over */
 
-enum { TIMER_CHANGE = 1, TIMER_SETTLE };
+enum { TIMER_CHANGE = 1, TIMER_SETTLE, TIMER_ACCENT };
 enum {
 	MENU_NEXT = 1, MENU_PREVIOUS, MENU_SAVE, MENU_LINK, MENU_PAUSE, MENU_SETTINGS, MENU_QUIT,
 	MENU_MINUTES = 100, /* and on, one for each of MINUTES */
@@ -261,6 +261,11 @@ static LRESULT CALLBACK on_message(HWND window, UINT message, WPARAM w, LPARAM l
 			KillTimer(window, TIMER_SETTLE);
 			tray.redraw = true;
 		}
+		if (w == TIMER_ACCENT) {
+			KillTimer(window, TIMER_ACCENT);
+			reload();
+			return 0;
+		}
 		plan();
 		return 0;
 	case TRAY_ICON:
@@ -287,6 +292,13 @@ static LRESULT CALLBACK on_message(HWND window, UINT message, WPARAM w, LPARAM l
 		if (w == PBT_APMRESUMEAUTOMATIC) plan();
 		if (w == PBT_APMPOWERSTATUSCHANGE && tray.settings.battery_waits) plan();
 		return TRUE;
+	case WM_SETTINGCHANGE:
+		/* Windows says so several times. When it takes the accent colour from the wallpaper, drawing
+		 * that again could go on for ever: then only new ones take it over. */
+		if (tray.settings.accent && l && lstrcmpiW((const wchar_t *)l, L"ImmersiveColorSet") == 0 &&
+			!ui_accent_follows_wallpaper())
+			SetTimer(window, TIMER_ACCENT, SETTLE_MS, NULL);
+		return 0;
 	case WM_TIMECHANGE: plan(); return 0;
 	case WM_DISPLAYCHANGE:
 		/* Nothing of ours to draw again before the first change. */

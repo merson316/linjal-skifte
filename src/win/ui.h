@@ -16,6 +16,12 @@ typedef struct {
 /* As the user has Windows: light, dark or a high contrast theme, and the accent colour. */
 Palette ui_palette(void);
 
+/* Four shades of the accent colour as 0xrrggbb, dark first. Left alone if Windows has none. */
+void ui_accent_shades(uint32_t shades[4]);
+
+/* Whether Windows picks the accent colour from the wallpaper. */
+bool ui_accent_follows_wallpaper(void);
+
 /* Lets menus be dark when Windows is. False if they stay light. */
 bool ui_dark_menus(void);
 

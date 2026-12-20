@@ -36,7 +36,7 @@ The first design still holds: resource usage is key, and the tray process stays 
 | Colours | each of the 12 sets; made-up colours; four colours of your own | sets only |
 | Schedule | change every; a different pattern on each monitor; wait while on battery; start at sign-in | 1 hour; yes; no; no |
 | Screensaver | use it; change every; fade: none, 1 second, 3 seconds; Windows' wait time | no; 30 s; 1 s |
-| Advanced | pattern size 50-200 %; brightness 40-100 %; colour strength 0-150 %; usual values; Remove | 100 % |
+| Advanced | pattern size 50-200 %; brightness 40-100 %; colour strength 0-150 %; Defaults; Remove | 100 % |
 
 Left out, as few would miss them: hotkeys, different choices for each monitor, times of day, own pictures.
 

@@ -111,6 +111,37 @@ static void uses_own_colours(void) {
 	for (int i = 0; i < 3; i++) CHECK(counts[i] > 140 && counts[i] < 260);
 }
 
+static void uses_the_accent_colours(void) {
+	Settings s = settings_default();
+	CHECK(!s.accent && s.save_shape == SAVE_AS_MONITOR && !s.lock_screen);
+	s.sets = 1u << 5;
+	s.made_up = s.own = s.accent = true;
+	s.accent_colors[0] = 0x102030;
+	s.accent_colors[3] = 0xa0b0c0;
+	int count = 0;
+	for (uint32_t seed = 0; seed < 600; seed++) {
+		uint32_t used, again;
+		Pattern p = settings_pick(&s, seed, &used);
+		CHECK(same(settings_pick(&s, used, &again), p) && again == used);
+		if (p.set != SET_ACCENT) continue;
+		count++;
+		CHECK(p.color_count == 4 && p.colors[0].g == 0x20 && p.colors[3].r == 0xa0);
+	}
+	CHECK(count > 100 && count < 200);
+	s.sets = 0;
+	s.made_up = s.own = false;
+	settings_fix(&s);
+	CHECK(s.sets == 0); /* it's enough by itself */
+	uint32_t used;
+	CHECK(settings_pick(&s, 1, &used).set == SET_ACCENT);
+	Settings other = s;
+	CHECK(settings_look_alike(&s, &other));
+	other.accent_colors[1] ^= 1;
+	CHECK(!settings_look_alike(&s, &other));
+	s.accent = other.accent = false;
+	CHECK(settings_look_alike(&s, &other)); /* they don't matter when they aren't used */
+}
+
 static void changes_colours(void) {
 	Pattern p = pattern_random(3);
 	CHECK(same(look_colors(p, &(Look){100, 100, 100}), p));
@@ -140,6 +171,7 @@ int main(void) {
 	picks_only_what_is_wanted();
 	makes_up_colours_among_the_sets();
 	uses_own_colours();
+	uses_the_accent_colours();
 	changes_colours();
 	CHECK_DONE();
 }

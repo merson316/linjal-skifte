@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "app.h"
+#include "lock.h"
 #include "store.h"
 #include "tray.h"
 
@@ -194,16 +195,17 @@ static void end_tray(void) {
 	}
 }
 
-enum Restore install_remove(void) {
+enum Restore install_remove(enum Restore *lock_screen) {
 	end_tray();
 	enum Restore restored = desktop_restore();
 	if (restored == RESTORE_FAILED) return restored; /* what's kept is still needed */
+	*lock_screen = lock_restore();
 	install_startup_set(false);
 	install_saver_set(false);
 	desktop_forget();
-	const wchar_t *const files[] = {L"settings.ini", L"state.ini", COPY};
+	const wchar_t *const files[] = {L"settings.ini", L"state.ini", COPY, L"lock-before.img"};
 	wchar_t path[PATH_ROOM];
-	for (int i = 0; i < 3; i++)
+	for (int i = 0; i < (int)ARRAYSIZE(files); i++)
 		if (store_path(files[i], path)) DeleteFileW(path);
 	/* The folder goes only if there's nothing left in it. */
 	if (store_path(L"", path)) {

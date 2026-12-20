@@ -39,6 +39,8 @@ static const struct {
 static const wchar_t *const SECONDS_TEXT[SECONDS_COUNT] = {L"10 seconds", L"30 seconds",
 	L"1 minute", L"5 minutes"};
 static const wchar_t *const FADES_TEXT[FADES_COUNT] = {L"None", L"1 second", L"3 seconds"};
+static const int SHAPES[SAVE_SHAPES_COUNT] = {SAVE_AS_MONITOR, SAVE_WIDE};
+static const wchar_t *const SHAPES_TEXT[SAVE_SHAPES_COUNT] = {L"Same as my monitor", L"16:9 (7680 x 4320)"};
 
 enum Type {
 	T_PAGE,    /* a line of the list of pages */
@@ -62,7 +64,7 @@ typedef struct {
 	HWND window;
 } Control;
 
-#define MOST_CONTROLS 80
+#define MOST_CONTROLS 100
 
 static struct {
 	HWND window;
@@ -77,7 +79,7 @@ static struct {
 	Settings settings;
 	bool first_run, startup, saver;
 	/* As they were before the user changed them here; they can be changed elsewhere too. */
-	bool startup_before, saver_before, asked_to_update;
+	bool startup_before, saver_before, lock_before, asked_to_update;
 	int minutes_before;
 	uint32_t seed; /* of the preview */
 	Pattern shown;
@@ -219,7 +221,7 @@ static void invalidate(int x, int y, int w, int h) {
 static void show_choice(void) {
 	const Settings *s = &dialog.settings;
 	/* There has to be something to draw, and something to draw it in. */
-	bool possible = s->kinds && (s->sets || s->made_up || s->own);
+	bool possible = s->kinds && (s->sets || s->made_up || s->own || s->accent);
 	enable(IDOK, possible);
 	enable(IDC_USE, possible && (dialog.first_run || FindWindowW(TRAY_CLASS, NULL)));
 	enable(IDC_ANOTHER, possible);
@@ -240,6 +242,8 @@ static void fill(void) {
 	for (int i = 0; i < SET_COUNT; i++) tick(IDC_SETS + i, s->sets >> i & 1);
 	tick(IDC_SETS + SET_MADE_UP, s->made_up);
 	tick(IDC_SETS + SET_OWN, s->own);
+	tick(IDC_SETS + SET_ACCENT, s->accent);
+	tick(IDC_LOCK, s->lock_screen);
 	tick(IDC_EACH, !s->one_for_all);
 	tick(IDC_BATTERY, s->battery_waits);
 	tick(IDC_STARTUP, dialog.startup);
@@ -247,6 +251,7 @@ static void fill(void) {
 	name_choice(IDC_MINUTES);
 	name_choice(IDC_SECONDS);
 	name_choice(IDC_FADE);
+	name_choice(IDC_SHAPE);
 	SendMessageW(control_of(IDC_LOOK_SIZE)->window, TBM_SETPOS, TRUE, s->look.size);
 	SendMessageW(control_of(IDC_BRIGHTNESS)->window, TBM_SETPOS, TRUE, s->look.brightness);
 	SendMessageW(control_of(IDC_STRENGTH)->window, TBM_SETPOS, TRUE, s->look.strength);
@@ -297,14 +302,27 @@ typedef struct {
 	bool hot, down, off, ticked, focus;
 } State;
 
+/* What a list offers, and where its choice goes. */
+typedef struct {
+	const int *values;
+	const wchar_t *const *texts;
+	int count, *chosen;
+} List;
+
+static List list_of(int id) {
+	Settings *s = &dialog.settings;
+	switch (id) {
+	case IDC_MINUTES: return (List){MINUTES, MINUTES_TEXT, MINUTES_COUNT, &s->wallpaper_minutes};
+	case IDC_SECONDS: return (List){SECONDS, SECONDS_TEXT, SECONDS_COUNT, &s->saver_seconds};
+	case IDC_SHAPE: return (List){SHAPES, SHAPES_TEXT, SAVE_SHAPES_COUNT, &s->save_shape};
+	default: return (List){FADES, FADES_TEXT, FADES_COUNT, &s->fade_ms};
+	}
+}
+
 static const wchar_t *choice_of(int id) {
-	const Settings *s = &dialog.settings;
-	const int *values = id == IDC_MINUTES ? MINUTES : id == IDC_SECONDS ? SECONDS : FADES;
-	const wchar_t *const *texts =
-		id == IDC_MINUTES ? MINUTES_TEXT : id == IDC_SECONDS ? SECONDS_TEXT : FADES_TEXT;
-	int value = id == IDC_MINUTES ? s->wallpaper_minutes : id == IDC_SECONDS ? s->saver_seconds : s->fade_ms;
+	List list = list_of(id);
 	for (int i = 0;; i++)
-		if (values[i] == value) return texts[i];
+		if (list.values[i] == *list.chosen) return list.texts[i];
 }
 
 /* Screen readers get a list's choice with its name. */
@@ -366,6 +384,7 @@ static void colors_of_tile(int number, COLORREF out[4]) {
 	if (number == SET_MADE_UP) pattern_made_up_colors(dialog.seed, made_up);
 	for (int i = 0; i < 4; i++)
 		out[i] = number == SET_OWN ? of_number(dialog.settings.own_colors[i]) :
+			number == SET_ACCENT ? of_number(dialog.settings.accent_colors[i]) :
 			number == SET_MADE_UP ? of_rgba(made_up[i]) : of_number(SET_COLORS[number][i]);
 }
 
@@ -383,11 +402,11 @@ static void draw_set(Canvas *c, const Control *control, State state) {
 		if (i == 0) canvas_round(c, to - over, y, over, bar - y + px(4), 0, colors[i]);
 		if (i == 3) canvas_round(c, from, y, over, bar - y + px(4), 0, colors[i]);
 	}
-	canvas_text(c, control->text, (RECT){px(8), px(34), w - px(28), c->h - px(2)}, dialog.small,
+	canvas_text(c, control->text, (RECT){px(8), px(34), w - px(6), c->h - px(2)}, dialog.small,
 		state.ticked ? p->text : p->faint, ONE_LINE);
 	if (state.ticked) {
 		canvas_ring(c, 0, 0, w, c->h, px(6), px(2), p->accent);
-		badge(c, w - px(26), px(35));
+		badge(c, w - px(25), px(5));
 	}
 }
 
@@ -406,7 +425,7 @@ static void draw_line(Canvas *c, const Control *control, State state) {
 	card_words(c, 0, 0, c->w - px(150), control->text, control->more, text);
 	RECT end = {c->w - px(40), 0, c->w - px(12), c->h};
 	if (control->type == T_CHOICE) {
-		canvas_text(c, choice_of(control->id), (RECT){c->w - px(180), 0, c->w - px(44), c->h}, dialog.body,
+		canvas_text(c, choice_of(control->id), (RECT){c->w - px(200), 0, c->w - px(44), c->h}, dialog.body,
 			text, DT_RIGHT | ONE_LINE);
 		icon(c, 0xe70d, end, dialog.small_icons, text);
 	} else if (control->type == T_ACTION) {
@@ -489,7 +508,7 @@ static void draw_preview(Canvas *c) {
 	wchar_t text[96];
 	int set = dialog.shown.set;
 	_snwprintf(text, ARRAYSIZE(text), L"%hs  \x00b7  %hs", KIND_NAMES[dialog.shown.kind],
-		set == SET_OWN ? "Your colours" : set == SET_MADE_UP ? "Made-up colours" : SET_NAMES[set]);
+		set == SET_ACCENT ? "Accent colour" : set == SET_OWN ? "Your colours" : set == SET_MADE_UP ? "Made-up colours" : SET_NAMES[set]);
 	canvas_text(c, text, (RECT){px(16), px(193), px(16 + PREVIEW_W), px(215)}, dialog.small, p->faint, DT_CENTER | ONE_LINE);
 }
 
@@ -581,9 +600,10 @@ static void add_all(void) {
 
 	add(IDC_ALL_SETS, T_LINK, P_COLORS, right - 154, 22, 84, 28, L"Select all", NULL);
 	add(IDC_NO_SETS, T_LINK, P_COLORS, right - 64, 22, 64, 28, L"Clear", NULL);
-	for (int i = 0; i < SET_COUNT + 2; i++)
+	for (int i = 0; i < SET_COUNT + 3; i++)
 		add(IDC_SETS + i, T_SET, P_COLORS, LEFT + i % 4 * 120, 72 + i / 4 * 72, 112, 60,
-			i == SET_MADE_UP ? L"Made-up" : i == SET_OWN ? L"Your colours" : wide(SET_NAMES[i], KIND_COUNT + i), NULL);
+			i == SET_MADE_UP ? L"Made-up" : i == SET_OWN ? L"Your colours" :
+			i == SET_ACCENT ? L"Accent colour" : wide(SET_NAMES[i], KIND_COUNT + i), NULL);
 	static const wchar_t *const own[4] = {L"Background", L"Second colour", L"Third colour", L"Fourth colour"};
 	for (int i = 0; i < 4; i++)
 		add(IDC_OWN + i, T_OWN, P_COLORS, right - 196 + i * 46, OWN_Y + 11, 38, 38, own[i], NULL);
@@ -593,6 +613,8 @@ static void add_all(void) {
 	add(IDC_BATTERY, T_SWITCH, P_SCHEDULE, LEFT, 208, ACROSS, CARD_H, L"Wait while on battery",
 		L"The wallpaper changes once you plug in");
 	add(IDC_STARTUP, T_SWITCH, P_SCHEDULE, LEFT, 276, ACROSS, CARD_H, L"Start when I sign in", NULL);
+	add(IDC_LOCK, T_SWITCH, P_SCHEDULE, LEFT, 344, ACROSS, CARD_H, L"Change the lock screen too",
+		L"With a pattern of its own each time");
 
 	add(IDC_SAVER, T_SWITCH, P_SAVER, LEFT, 72, ACROSS, CARD_H, L"Use as my screensaver",
 		L"Windows asks for approval");
@@ -604,7 +626,9 @@ static void add_all(void) {
 	add_slider(IDC_LOOK_SIZE, 72, L"Pattern size", L"Finer or larger shapes", SIZE_LEAST, SIZE_MOST);
 	add_slider(IDC_BRIGHTNESS, 140, L"Brightness", L"Dimmer is easier on the eyes", BRIGHTNESS_LEAST, BRIGHTNESS_MOST);
 	add_slider(IDC_STRENGTH, 208, L"Colour strength", L"From grey to vivid", STRENGTH_LEAST, STRENGTH_MOST);
-	add(IDC_USUAL, T_BUTTON, P_ADVANCED, LEFT, 284, 150, 32, L"Usual values", NULL);
+	add(IDC_USUAL, T_BUTTON, P_ADVANCED, LEFT, 284, 150, 32, L"Defaults", NULL);
+	add(IDC_SHAPE, T_CHOICE, P_ADVANCED, LEFT, 328, ACROSS, CARD_H, L"Saved picture shape",
+		L"How Save this picture draws it, in 8K");
 	add(IDC_REMOVE, T_ACTION, P_ADVANCED, LEFT, OWN_Y, ACROSS, CARD_H, L"Remove Skifte...",
 		L"Puts your earlier wallpaper back");
 
@@ -675,6 +699,7 @@ static void start(void) {
 	dialog.first_run = !store_exists() && !install_is_screensaver_file();
 	dialog.settings = store_load();
 	dialog.minutes_before = dialog.settings.wallpaper_minutes;
+	dialog.lock_before = dialog.settings.lock_screen;
 	dialog.startup = dialog.startup_before = install_startup_get();
 	dialog.saver = dialog.saver_before = install_saver_get();
 	if (!store_any_seed(&dialog.seed)) dialog.seed = store_new_seed();
@@ -760,6 +785,12 @@ static bool save(void) {
 		say(window, L"The settings couldn't be saved.", MB_ICONWARNING);
 		return false;
 	}
+	/* At the first start it comes with the first wallpaper. */
+	if (s->lock_screen != dialog.lock_before && !dialog.first_run) {
+		HANDLE process = start_self(L"--lock");
+		if (process) CloseHandle(process);
+	}
+	dialog.lock_before = s->lock_screen;
 	dialog.minutes_before = s->wallpaper_minutes;
 	name_choice(IDC_MINUTES);
 	return true;
@@ -770,6 +801,16 @@ static void tell_tray(UINT message, WPARAM w, LPARAM l) {
 	if (tray) PostMessageW(tray, message, w, l);
 }
 
+void tell_lock_screen(HWND owner, enum Restore restored) {
+	if (restored == RESTORED) return;
+	say(owner, restored == RESTORE_FAILED ?
+		L"Your earlier lock screen picture couldn't be put back. You can choose one in the lock screen "
+		L"settings." :
+		L"Your lock screen has its earlier picture again, but Windows doesn't let apps turn Spotlight back "
+		L"on. You can do it in the lock screen settings.", MB_ICONINFORMATION);
+	ShellExecuteW(NULL, L"open", L"ms-settings:lockscreen", NULL, NULL, SW_SHOWNORMAL);
+}
+
 /* True if it's all gone. */
 static bool take_away(HWND owner) {
 	if (MessageBoxW(owner,
@@ -777,13 +818,15 @@ static bool take_away(HWND owner) {
 			L"Skifte's settings.",
 			APP_NAME, MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES)
 		return false;
-	enum Restore restored = com_start() ? install_remove() : RESTORE_FAILED;
+	enum Restore lock_screen = RESTORED;
+	enum Restore restored = com_start() ? install_remove(&lock_screen) : RESTORE_FAILED;
 	if (restored == RESTORE_FAILED) {
 		say(owner, L"Your earlier wallpaper couldn't be restored, so Skifte's settings were kept. "
 			L"You can choose a wallpaper in the background settings and try again.", MB_ICONWARNING);
 		return false;
 	}
 	say_if_left(owner);
+	tell_lock_screen(owner, lock_screen);
 	if (restored == RESTORED_NOT_SPOTLIGHT) {
 		say(owner, L"Windows doesn't let apps turn Spotlight back on. You can do it in the "
 			L"background settings.", MB_ICONINFORMATION);
@@ -814,23 +857,18 @@ static bool use_preview(void) {
 /* --- What the user does --- */
 
 static void choose_from_list(int id) {
-	Settings *s = &dialog.settings;
-	const int *values = id == IDC_MINUTES ? MINUTES : id == IDC_SECONDS ? SECONDS : FADES;
-	const wchar_t *const *texts =
-		id == IDC_MINUTES ? MINUTES_TEXT : id == IDC_SECONDS ? SECONDS_TEXT : FADES_TEXT;
-	int count = id == IDC_MINUTES ? MINUTES_COUNT : id == IDC_SECONDS ? SECONDS_COUNT : FADES_COUNT;
-	int *value = id == IDC_MINUTES ? &s->wallpaper_minutes : id == IDC_SECONDS ? &s->saver_seconds : &s->fade_ms;
+	List list = list_of(id);
 	HMENU menu = CreatePopupMenu();
-	for (int i = 0; i < count; i++) {
-		AppendMenuW(menu, MF_STRING, (UINT_PTR)(i + 1), texts[i]);
-		if (values[i] == *value) CheckMenuRadioItem(menu, 0, (UINT)i, (UINT)i, MF_BYPOSITION);
+	for (int i = 0; i < list.count; i++) {
+		AppendMenuW(menu, MF_STRING, (UINT_PTR)(i + 1), list.texts[i]);
+		if (list.values[i] == *list.chosen) CheckMenuRadioItem(menu, 0, (UINT)i, (UINT)i, MF_BYPOSITION);
 	}
 	RECT at;
 	GetWindowRect(control_of(id)->window, &at);
 	int chosen = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTALIGN | TPM_NONOTIFY, at.right - px(8),
 		at.bottom - px(8), 0, dialog.window, NULL);
 	DestroyMenu(menu);
-	if (chosen > 0) *value = values[chosen - 1];
+	if (chosen > 0) *list.chosen = list.values[chosen - 1];
 	name_choice(id);
 }
 
@@ -863,8 +901,10 @@ static bool ticked(int id, bool on) {
 	else if (id >= IDC_SETS && id < IDC_SETS + SET_COUNT) set_bit(&s->sets, id - IDC_SETS, on);
 	else if (id == IDC_SETS + SET_MADE_UP) s->made_up = on;
 	else if (id == IDC_SETS + SET_OWN) s->own = on;
+	else if (id == IDC_SETS + SET_ACCENT) s->accent = on;
 	else {
 		if (id == IDC_EACH) s->one_for_all = !on;
+		else if (id == IDC_LOCK) s->lock_screen = on;
 		else if (id == IDC_BATTERY) s->battery_waits = on;
 		else if (id == IDC_STARTUP) dialog.startup = on;
 		else if (id == IDC_SAVER) dialog.saver = on;
@@ -904,6 +944,7 @@ static void command(int id) {
 	case IDC_WAIT_TIME: open_wait_time(dialog.window); return;
 	case IDC_MINUTES:
 	case IDC_SECONDS:
+	case IDC_SHAPE:
 	case IDC_FADE: choose_from_list(id); return;
 	case IDC_ANOTHER:
 		dialog.seed = store_new_seed();
@@ -915,11 +956,11 @@ static void command(int id) {
 	case IDC_NO_KINDS: s->kinds = 0; break;
 	case IDC_ALL_SETS:
 		s->sets = usual.sets;
-		s->made_up = s->own = true;
+		s->made_up = s->own = s->accent = true;
 		break;
 	case IDC_NO_SETS:
 		s->sets = 0;
-		s->made_up = s->own = false;
+		s->made_up = s->own = s->accent = false;
 		break;
 	case IDC_USUAL: s->look = usual.look; break;
 	default: return;
@@ -992,8 +1033,11 @@ static INT_PTR CALLBACK on_message(HWND window, UINT message, WPARAM w, LPARAM l
 		return TRUE;
 	case WM_SETTINGCHANGE:
 	case WM_SYSCOLORCHANGE:
-		if (message == WM_SYSCOLORCHANGE || (l && lstrcmpiW((const wchar_t *)l, L"ImmersiveColorSet") == 0))
+		if (message == WM_SYSCOLORCHANGE || (l && lstrcmpiW((const wchar_t *)l, L"ImmersiveColorSet") == 0)) {
 			take_looks();
+			ui_accent_shades(dialog.settings.accent_colors);
+			if (dialog.settings.accent) show_choice();
+		}
 		return TRUE;
 	case WM_DESTROY: stop_artist(); return TRUE;
 	}

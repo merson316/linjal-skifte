@@ -11,6 +11,8 @@ const squared = ["bubbles", "blobs", "wash"], plain = ["rays", "rings", "waves",
 for (let seed = 0; seed < 300; seed++) {
 	const [w, h, percent, width, height] = screens[seed % screens.length];
 	const settings = randomPattern(seed);
+	// Today's page draws the dots as they were when they grow by half.
+	if (settings.kind === "dots") settings.height = 0.5;
 	const more = 100 / percent;
 	if (squared.includes(settings.kind)) settings.count *= more * more;
 	if (plain.includes(settings.kind)) settings.count *= more;

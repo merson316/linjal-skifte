@@ -6,6 +6,7 @@
  *   --render-file seed w h file      draws one PNG
  *   --save                           saves what's on the desktop as large pictures
  *   --link                           copies links to it
+ *   --lock                           another picture for the lock screen, or the old one back
  *   --settings, /c, /c:window        settings
  *   --self-test part                 checks itself (tests/win/smoke.ps1)
  *   /s                               the screensaver
@@ -22,9 +23,11 @@
 #include "desktop.h"
 #include "dialog.h"
 #include "install.h"
+#include "lock.h"
 #include "png.h"
 #include "saver.h"
 #include "self_test.h"
+#include "store.h"
 #include "tray.h"
 
 static int render_file(wchar_t **words) {
@@ -41,7 +44,24 @@ static int render_file(wchar_t **words) {
 static int render(enum Render what, const uint32_t *wanted) {
 	/* It's done in the background, so anything else goes first. */
 	SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS);
-	return com_start() && desktop_render(what, wanted) ? EXIT_DONE : EXIT_FAILED;
+	if (!com_start()) return EXIT_FAILED;
+	bool done = desktop_render(what, wanted);
+	if (what == RENDER_NEXT && store_load().lock_screen) lock_next();
+	return done ? EXIT_DONE : EXIT_FAILED;
+}
+
+/* After the choice about the lock screen was changed. */
+static int change_lock_screen(void) {
+	if (!com_start()) return EXIT_FAILED;
+	if (store_load().lock_screen) {
+		if (lock_next()) return EXIT_DONE;
+		MessageBoxW(NULL, L"Windows didn't let Skifte change the lock screen's picture. An organisation that "
+			L"manages this PC may have set it.", APP_NAME, MB_OK | MB_ICONWARNING);
+		return EXIT_FAILED;
+	}
+	enum Restore restored = lock_restore();
+	tell_lock_screen(NULL, restored);
+	return restored == RESTORE_FAILED ? EXIT_FAILED : EXIT_DONE;
 }
 
 static int save_pictures(void) {
@@ -92,6 +112,7 @@ static int run(HINSTANCE instance, int count, wchar_t **words) {
 	if (is(words[0], L"--self-test") && count == 2) return self_test(words[1]);
 	if (is(words[0], L"--settings") && count == 1) return dialog_run(instance, NULL);
 	if (is(words[0], L"--save") && count == 1) return save_pictures();
+	if (is(words[0], L"--lock") && count == 1) return change_lock_screen();
 	if (is(words[0], L"--link") && count == 1) return copy_links();
 	if (is(words[0], L"--saver-file") && count == 2 && (is(words[1], L"on") || is(words[1], L"off")))
 		return install_saver_file(is(words[1], L"on")) ? EXIT_DONE : EXIT_FAILED;
