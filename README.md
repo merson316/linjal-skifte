@@ -5,7 +5,7 @@ Ultra-light abstract wallpapers and a matching screensaver for Windows 10 and 11
 Skifte draws a new random pattern on a schedule, at the exact resolution of each monitor. It is one
 small program with nothing to install, uses no measurable CPU while it waits, and makes no network connections.
 
-![Nine of Skifte's patterns](docs/images/patterns.png)
+![Six of Skifte's patterns: waves, contours, colour wash, shards, triangles and peaks](docs/images/patterns.png)
 
 ## Features
 
