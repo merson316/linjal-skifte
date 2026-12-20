@@ -3,7 +3,8 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 
-#define APP_NAME L"Skifte"
+#define APP_NAME L"Skifte" /* in paths and the registry, where a colon can't be */
+#define APP_TITLE L"Linjal: Skifte" /* as people see it */
 #define IDI_APP 1
 
 /* The settings window. */

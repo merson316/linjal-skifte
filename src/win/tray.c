@@ -56,7 +56,7 @@ static void show_icon(DWORD action) {
 	NOTIFYICONDATAW data = {.cbSize = sizeof data, .hWnd = tray.window, .uID = 1,
 		.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP | NIF_SHOWTIP, .uCallbackMessage = TRAY_ICON,
 		.hIcon = tray.icon};
-	lstrcpynW(data.szTip, tray.settings.paused ? APP_NAME L" (paused)" : APP_NAME,
+	lstrcpynW(data.szTip, tray.settings.paused ? APP_TITLE L" (paused)" : APP_TITLE,
 		ARRAYSIZE(data.szTip));
 	Shell_NotifyIconW(action, &data);
 }
@@ -364,7 +364,7 @@ int tray_run(HINSTANCE instance) {
 	RegisterClassW(&kind);
 	/* A window like any other but never shown: one made only for messages isn't told when the
 	 * taskbar starts again or the monitors change. */
-	tray.window = CreateWindowExW(WS_EX_TOOLWINDOW, TRAY_CLASS, APP_NAME, WS_POPUP, 0, 0, 0, 0, NULL,
+	tray.window = CreateWindowExW(WS_EX_TOOLWINDOW, TRAY_CLASS, APP_TITLE, WS_POPUP, 0, 0, 0, 0, NULL,
 		NULL, instance, NULL);
 	if (!tray.window) return EXIT_FAILED;
 	watch_session();

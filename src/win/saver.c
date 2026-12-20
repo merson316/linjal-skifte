@@ -218,7 +218,7 @@ static void add_screen(HWND parent, RECT place) {
 	int w = place.right - place.left, h = place.bottom - place.top;
 	if (saver.count == MOST_SCREENS || w < 1 || h < 1) return;
 	HWND window = CreateWindowExW(parent ? 0 : WS_EX_TOPMOST | WS_EX_TOOLWINDOW, SAVER_CLASS,
-		APP_NAME, (parent ? WS_CHILD : WS_POPUP) | WS_VISIBLE, place.left, place.top, w, h, parent,
+		APP_TITLE, (parent ? WS_CHILD : WS_POPUP) | WS_VISIBLE, place.left, place.top, w, h, parent,
 		NULL, saver.instance, NULL);
 	if (window) saver.screens[saver.count++] = (Screen){.window = window, .w = w, .h = h};
 }

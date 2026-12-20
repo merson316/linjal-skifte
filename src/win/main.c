@@ -56,7 +56,7 @@ static int change_lock_screen(void) {
 	if (store_load().lock_screen) {
 		if (lock_next()) return EXIT_DONE;
 		MessageBoxW(NULL, L"Windows didn't let Skifte change the lock screen's picture. An organisation that "
-			L"manages this PC may have set it.", APP_NAME, MB_OK | MB_ICONWARNING);
+			L"manages this PC may have set it.", APP_TITLE, MB_OK | MB_ICONWARNING);
 		return EXIT_FAILED;
 	}
 	enum Restore restored = lock_restore();
@@ -67,7 +67,7 @@ static int change_lock_screen(void) {
 static int save_pictures(void) {
 	if (com_start() && desktop_save_pictures()) return EXIT_DONE;
 	MessageBoxW(NULL, L"The picture couldn't be saved. There may be none of Skifte's on the desktop, or "
-		L"Windows may not let Skifte write to your Pictures folder.", APP_NAME, MB_OK | MB_ICONWARNING);
+		L"Windows may not let Skifte write to your Pictures folder.", APP_TITLE, MB_OK | MB_ICONWARNING);
 	return EXIT_FAILED;
 }
 
@@ -77,7 +77,7 @@ static int copy_links(void) {
 	if (count && tray) PostMessageW(tray, TRAY_COPIED, (WPARAM)count, 0);
 	if (count) return EXIT_DONE;
 	MessageBoxW(NULL, L"The link couldn't be copied. There may be no pattern of Skifte's on the desktop, or "
-		L"another program may be using the clipboard.", APP_NAME, MB_OK | MB_ICONWARNING);
+		L"another program may be using the clipboard.", APP_TITLE, MB_OK | MB_ICONWARNING);
 	return EXIT_FAILED;
 }
 

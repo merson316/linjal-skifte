@@ -340,6 +340,7 @@ function Photo([IntPtr]$window, [string]$file) {
 $tray = Start-Process $exe -PassThru
 $null = $tray.Handle
 Check (Until { (Dialog) -ne 0 } 10) 'the first start asks for settings'
+Check ([Native]::FindWindow('SkifteSettings', 'Linjal: Skifte') -ne 0) 'it has the whole name'
 function Pages([string]$name) {
     Start-Sleep 2
     for ($i = 0; $i -lt 5; $i++) {

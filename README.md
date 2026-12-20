@@ -1,4 +1,4 @@
-# Skifte
+# Linjal: Skifte
 
 Ultra-light abstract wallpapers and a matching screensaver for Windows 10 and 11.
 
@@ -24,7 +24,7 @@ small program with nothing to install, uses no measurable CPU while it waits, an
 
 ## Getting started
 
-1. Download `Skifte.exe` from the [latest release](https://github.com/merson316/skifte/releases/latest).
+1. Download `Skifte.exe` from the [latest release](https://github.com/merson316/linjal-skifte/releases/latest).
 2. Put it in a folder where it can stay, and start it.
 3. Choose your patterns and colours, and press Save.
 

@@ -741,7 +741,7 @@ static void start(void) {
 /* --- Saving --- */
 
 static void say(HWND owner, const wchar_t *text, UINT icon) {
-	MessageBoxW(owner, text, APP_NAME, MB_OK | icon);
+	MessageBoxW(owner, text, APP_TITLE, MB_OK | icon);
 }
 
 static void say_if_left(HWND owner) {
@@ -825,7 +825,7 @@ static bool take_away(HWND owner) {
 	if (MessageBoxW(owner,
 			L"Remove Skifte? This restores your earlier wallpaper and screensaver and deletes "
 			L"Skifte's settings.",
-			APP_NAME, MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES)
+			APP_TITLE, MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES)
 		return false;
 	enum Restore lock_screen = RESTORED;
 	enum Restore restored = com_start() ? install_remove(&lock_screen) : RESTORE_FAILED;
