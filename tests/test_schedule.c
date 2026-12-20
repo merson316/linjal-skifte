@@ -40,5 +40,19 @@ int main(void) {
 	CHECK(!p.draw && p.wait_seconds == 600);
 	/* The first wallpaper is wanted now, whatever comes after. */
 	CHECK(plan((Moment){.last_change = 0, .now = last, .minutes = 60, .on_battery = true}).draw);
+	/* By the clock, whenever the last one was: at 15:07, so at 15:15. NOON is 08:00 UTC. */
+	p = plan((Moment){.last_change = last + 7 * 60, .now = last + 7 * 60, .minutes = 15});
+	CHECK(!p.draw && p.wait_seconds == 8 * 60);
+	CHECK(plan((Moment){.last_change = last + 7 * 60, .now = last + 15 * 60, .minutes = 15}).draw);
+	/* Late, as after sleep; then back on the clock. */
+	p = plan((Moment){.last_change = last + 22 * 60, .now = last + 23 * 60, .minutes = 15});
+	CHECK(!p.draw && p.wait_seconds == 7 * 60);
+	/* The clock on the wall: midnight two hours east of Greenwich, and hours in India (5:30). */
+	p = plan((Moment){.last_change = last, .now = last, .minutes = 1440, .offset = 7200});
+	CHECK(!p.draw && p.wait_seconds == 14 * 3600);
+	p = plan((Moment){.last_change = last, .now = last, .minutes = 60, .offset = 19800});
+	CHECK(!p.draw && p.wait_seconds == 1800);
+	p = plan((Moment){.last_change = last, .now = last, .minutes = 240, .offset = -5 * 3600});
+	CHECK(!p.draw && p.wait_seconds == 3600);
 	CHECK_DONE();
 }

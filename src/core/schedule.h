@@ -5,6 +5,7 @@
 
 typedef struct {
 	int64_t last_change, now; /* seconds, UTC; 0 if there has been no change */
+	int64_t offset;           /* seconds that the clock on the wall is ahead of UTC */
 	int minutes;              /* between changes */
 	bool paused, locked;
 	bool on_battery; /* and to wait for that to end, but for the first change */
@@ -19,6 +20,10 @@ typedef struct {
 
 /* When to count from: the last change, or now if the clock has gone back to before it. */
 int64_t schedule_anchor(int64_t last_change, int64_t now);
+
+/* When the next change is due: by the clock, so every 15 minutes is at :00, :15, :30 and :45, and
+ * every day is at midnight. */
+int64_t schedule_due(const Moment *moment);
 
 Plan schedule_plan(const Moment *moment);
 

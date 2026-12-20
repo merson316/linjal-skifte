@@ -34,6 +34,11 @@ void store_replace_seed(const wchar_t *monitor, uint64_t seed); /* without keepi
 bool store_seed_before(const wchar_t *monitor, uint64_t *seed);
 void store_go_back(const wchar_t *monitor);
 
+/* Windows' accent colours when a monitor's picture was drawn: they can change after, even because of
+ * it. Those given stay if none were kept. */
+void store_set_accent(const wchar_t *monitor, const uint32_t colors[4]);
+void store_accent(const wchar_t *monitor, uint32_t colors[4]);
+
 bool store_any_seed(uint64_t *seed); /* what one of the monitors shows */
 bool store_any_before(void);         /* whether one of them can go back */
 

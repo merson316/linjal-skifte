@@ -350,6 +350,7 @@ static bool draw_monitor(IDesktopWallpaper *desktop, const Settings *settings,
 	/* An earlier seed may give another now, when the choices have changed. */
 	if (what == RENDER_NEXT) store_set_seed(monitor, seed);
 	else store_replace_seed(monitor, seed);
+	if (pattern.set == SET_ACCENT) store_set_accent(monitor, settings->accent_colors);
 	return true;
 }
 
@@ -465,6 +466,7 @@ static int shown_now(Shown shown[MOST_MONITORS], bool wide) {
 			shows_ours(desktop, monitors[i]) && store_seed(monitors[i], &one.seed)) {
 			one.w = place.right - place.left;
 			one.h = place.bottom - place.top;
+			store_accent(monitors[i], settings.accent_colors);
 			one.pattern = look_colors(settings_pick(&settings, one.seed, &one.seed), &settings.look);
 			bool again = one.w < 1 || one.h < 1;
 			if (wide && !again) {

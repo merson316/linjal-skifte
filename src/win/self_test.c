@@ -67,6 +67,12 @@ static int settings(void) {
 	store_set_wanted(77);
 	EXPECT(store_take_wanted(&seed) && seed == 77 && !store_take_wanted(&seed));
 	EXPECT(store_new_seed() != store_new_seed());
+	uint32_t accent[4] = {1, 2, 3, 4};
+	store_accent(monitor, accent);
+	EXPECT(accent[0] == 1 && accent[3] == 4);
+	store_set_accent(monitor, (const uint32_t[]){0xffffff, 0x123456, 0, 7});
+	store_accent(monitor, accent);
+	EXPECT(accent[0] == 0xffffff && accent[1] == 0x123456 && accent[2] == 0 && accent[3] == 7);
 
 	wchar_t text[PATH_ROOM];
 	EXPECT(store_set(L"before", L"picture", L"C:\\B\x00f6" L"cker\\\x7535\x5f71.jpg"));
@@ -85,6 +91,7 @@ static int old_files(void) {
 	uint64_t seed;
 	EXPECT(store_any_seed(&seed) && seed == (SEED_OLD | 5));
 	EXPECT(store_take_wanted(&seed) && seed == (SEED_OLD | 77));
+	s.kinds = 1u << K_CELLS;
 	EXPECT(store_save(&s));
 	Settings again = store_load();
 	EXPECT(memcmp(&again, &s, sizeof s) == 0);
@@ -220,6 +227,12 @@ static int restore(void) {
 	return 0;
 }
 
+static int64_t size_of(const wchar_t *path) {
+	WIN32_FILE_ATTRIBUTE_DATA about;
+	if (!GetFileAttributesExW(path, GetFileExInfoStandard, &about)) return -1;
+	return (int64_t)about.nFileSizeHigh << 32 | about.nFileSizeLow;
+}
+
 static int lock_screen(void) {
 	Settings s = settings_default();
 	wchar_t first[PATH_ROOM], second[PATH_ROOM], path[PATH_ROOM];
@@ -237,6 +250,16 @@ static int lock_screen(void) {
 	EXPECT(GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES);
 	store_get(L"lock-screen", L"shown", second);
 	EXPECT(!*second && lock_restore() == RESTORED);
+	/* Ended while one was being set, so nobody knows its mark: the old one still comes back. */
+	EXPECT(lock_next());
+	int64_t size = size_of(path);
+	EXPECT(size > 0 && store_set(L"lock-screen", L"shown", L"?") && lock_restore() != RESTORE_FAILED);
+	EXPECT(lock_next() && size_of(path) == size);
+	lock_keep_picture();
+	EXPECT(size_of(path) == -1);
+	EXPECT(store_path(L"Earlier lock screen.jpg", path));
+	if (size_of(path) < 0) EXPECT(store_path(L"Earlier lock screen.png", path));
+	EXPECT(size_of(path) == size);
 	return 0;
 }
 

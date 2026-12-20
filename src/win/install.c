@@ -199,7 +199,12 @@ enum Restore install_remove(enum Restore *lock_screen) {
 	end_tray();
 	enum Restore restored = desktop_restore();
 	if (restored == RESTORE_FAILED) return restored; /* what's kept is still needed */
+	/* Or one that's being drawn now would come after. */
+	Settings settings = store_load();
+	settings.lock_screen = false;
+	store_save(&settings);
 	*lock_screen = lock_restore();
+	if (*lock_screen == RESTORE_FAILED) lock_keep_picture();
 	install_startup_set(false);
 	install_saver_set(false);
 	desktop_forget();

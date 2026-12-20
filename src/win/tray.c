@@ -100,6 +100,16 @@ static void ask(enum Render what, const uint64_t *seed) {
 	else render(what);
 }
 
+/* How far the clock on the wall is ahead of UTC now, in seconds. */
+static int64_t clock_offset(void) {
+	FILETIME utc, local;
+	GetSystemTimeAsFileTime(&utc);
+	if (!FileTimeToLocalFileTime(&utc, &local)) return 0;
+	int64_t ahead = (int64_t)((uint64_t)local.dwHighDateTime << 32 | local.dwLowDateTime) -
+		(int64_t)((uint64_t)utc.dwHighDateTime << 32 | utc.dwLowDateTime);
+	return ahead / 10000000;
+}
+
 /* Works out what's next, after anything that could change it. */
 static void plan(void) {
 	KillTimer(tray.window, TIMER_CHANGE);
@@ -120,7 +130,7 @@ static void plan(void) {
 	}
 	int64_t now = store_now(), last = store_last_change(), anchor = schedule_anchor(last, now);
 	if (anchor != last) store_set_last_change(anchor);
-	Moment moment = {.last_change = anchor, .now = now,
+	Moment moment = {.last_change = anchor, .now = now, .offset = clock_offset(),
 		.minutes = tray.settings.wallpaper_minutes, .paused = tray.settings.paused,
 		.locked = tray.locked,
 		.on_battery = tray.settings.battery_waits && on_battery(), .drawing = tray.drawing != NULL};
@@ -132,9 +142,8 @@ static void plan(void) {
 	if (next.draw) {
 		render(RENDER_NEXT);
 	} else if (next.wait_seconds >= 0) {
-		/* Windows may be a little late with it, and wake once for several programs. */
-		UINT late = next.wait_seconds >= 600 ? 30000 : 1000;
-		SetCoalescableTimer(tray.window, TIMER_CHANGE, (UINT)next.wait_seconds * 1000, NULL, late);
+		/* On the clock, but for the second that lets Windows wake once for several programs. */
+		SetCoalescableTimer(tray.window, TIMER_CHANGE, (UINT)next.wait_seconds * 1000, NULL, 1000);
 	}
 }
 
@@ -159,7 +168,9 @@ static void add_item(HMENU menu, int item, const wchar_t *text, wchar_t icon, HB
 
 /* When the wallpaper changes next, in words. */
 static void tell_next(wchar_t text[64]) {
-	int64_t left = store_last_change() + (int64_t)tray.settings.wallpaper_minutes * 60 - store_now();
+	Moment moment = {.last_change = store_last_change(), .now = store_now(), .offset = clock_offset(),
+		.minutes = tray.settings.wallpaper_minutes};
+	int64_t left = schedule_due(&moment) - moment.now;
 	int minutes = left > 0 ? (int)((left + 59) / 60) : 0;
 	if (tray.settings.paused) wcscpy(text, L"Paused");
 	else if (tray.settings.battery_waits && on_battery()) wcscpy(text, L"Waiting while on battery");

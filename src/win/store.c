@@ -57,7 +57,6 @@ static int64_t get_number(const wchar_t *file, const wchar_t *section, const wch
 }
 
 static const wchar_t SETTINGS[] = L"settings.ini", STATE[] = L"state.ini", MAIN[] = L"settings";
-#define VERSION 2 /* of the settings file */
 static const wchar_t MONITORS[] = L"monitors";
 static const wchar_t *const OWN[4] = {L"own-1", L"own-2", L"own-3", L"own-4"};
 
@@ -70,11 +69,13 @@ Settings store_load(void) {
 	Settings s = settings_default();
 	s.wallpaper_minutes = (int)get_number(SETTINGS, MAIN, L"minutes", s.wallpaper_minutes);
 	s.saver_seconds = (int)get_number(SETTINGS, MAIN, L"seconds", s.saver_seconds);
-	/* Before the second version there were fewer of both. */
-	bool old = get_number(SETTINGS, MAIN, L"version", 1) < VERSION;
-	s.kinds = (uint32_t)get_number(SETTINGS, MAIN, L"patterns", old ? (1 << OLD_KIND_COUNT) - 1 : s.kinds);
-	s.sets = (uint32_t)get_number(SETTINGS, MAIN, L"colours", old ? (1 << OLD_SET_COUNT) - 1 : s.sets);
-	if (old) settings_from_old(&s.kinds, &s.sets);
+	/* The first version, with fewer of both, kept them by other names. Its own stay as they are: its
+	 * screensaver may still be in System32. */
+	uint32_t kinds = (uint32_t)get_number(SETTINGS, MAIN, L"patterns", (1 << OLD_KIND_COUNT) - 1);
+	uint32_t sets = (uint32_t)get_number(SETTINGS, MAIN, L"colours", (1 << OLD_SET_COUNT) - 1);
+	settings_from_old(&kinds, &sets);
+	s.kinds = (uint32_t)get_number(SETTINGS, MAIN, L"kinds", kinds);
+	s.sets = (uint32_t)get_number(SETTINGS, MAIN, L"sets", sets);
 	s.made_up = get_number(SETTINGS, MAIN, L"made-up", s.made_up) != 0;
 	s.own = get_number(SETTINGS, MAIN, L"own", s.own) != 0;
 	for (int i = 0; i < 4; i++)
@@ -97,11 +98,10 @@ Settings store_load(void) {
 bool store_save(const Settings *s) {
 	for (int i = 0; i < 4; i++)
 		if (!put_number(SETTINGS, MAIN, OWN[i], s->own_colors[i])) return false;
-	return put_number(SETTINGS, MAIN, L"version", VERSION) &&
-		put_number(SETTINGS, MAIN, L"minutes", s->wallpaper_minutes) &&
+	return put_number(SETTINGS, MAIN, L"minutes", s->wallpaper_minutes) &&
 		put_number(SETTINGS, MAIN, L"seconds", s->saver_seconds) &&
-		put_number(SETTINGS, MAIN, L"patterns", s->kinds) &&
-		put_number(SETTINGS, MAIN, L"colours", s->sets) &&
+		put_number(SETTINGS, MAIN, L"kinds", s->kinds) &&
+		put_number(SETTINGS, MAIN, L"sets", s->sets) &&
 		put_number(SETTINGS, MAIN, L"made-up", s->made_up) &&
 		put_number(SETTINGS, MAIN, L"own", s->own) &&
 		put_number(SETTINGS, MAIN, L"accent", s->accent) &&
@@ -204,6 +204,23 @@ void store_go_back(const wchar_t *monitor) {
 	uint64_t seeds[SEEDS_MOST];
 	int count = get_seeds(monitor, seeds);
 	if (count > 1) put_seeds(monitor, &seeds[1], count - 1);
+}
+
+void store_set_accent(const wchar_t *monitor, const uint32_t colors[4]) {
+	wchar_t key[32], text[48];
+	as_key(monitor, key);
+	_snwprintf(text, ARRAYSIZE(text), L"%lu %lu %lu %lu", (unsigned long)colors[0],
+		(unsigned long)colors[1], (unsigned long)colors[2], (unsigned long)colors[3]);
+	put(STATE, L"accents", key, text);
+}
+
+void store_accent(const wchar_t *monitor, uint32_t colors[4]) {
+	wchar_t key[32], text[PATH_ROOM];
+	unsigned long read[4];
+	as_key(monitor, key);
+	get(STATE, L"accents", key, text);
+	if (swscanf(text, L"%lu %lu %lu %lu", &read[0], &read[1], &read[2], &read[3]) != 4) return;
+	for (int i = 0; i < 4; i++) colors[i] = (uint32_t)read[i] & 0xffffff;
 }
 
 /* The most seeds that any monitor has, and the newest of its. */

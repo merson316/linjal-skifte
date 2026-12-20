@@ -191,6 +191,10 @@ static bool draw(const Settings *settings, const wchar_t *path) {
 	return drawn;
 }
 
+/* What's kept as shown while a picture is being set, and when Windows won't say what it made of it:
+ * it's to be taken for one of ours. */
+#define OURS L"?"
+
 bool lock_next(void) {
 	HANDLE turn = take_turn();
 	if (!turn) return false;
@@ -198,10 +202,10 @@ bool lock_next(void) {
 	Settings settings = store_load();
 	wchar_t path[PATH_ROOM] = L"", mark[PATH_ROOM];
 	bool done = screen && settings.lock_screen && store_path(DRAWN, path) && backup(screen) &&
-		draw(&settings, path) && set_picture(screen, path);
+		draw(&settings, path) && store_set(SECTION, L"shown", OURS) && set_picture(screen, path);
 	if (done) {
 		mark_now(screen, mark);
-		store_set(SECTION, L"shown", mark);
+		if (*mark) store_set(SECTION, L"shown", mark);
 	}
 	if (screen) {
 		DeleteFileW(path); /* Windows has a copy of its own */
@@ -212,15 +216,20 @@ bool lock_next(void) {
 }
 
 enum Restore lock_restore(void) {
-	if (!is_kept(L"kept")) return RESTORED;
 	HANDLE turn = take_turn();
 	if (!turn) return RESTORE_FAILED;
+	if (!is_kept(L"kept")) {
+		end_turn(turn);
+		return RESTORED;
+	}
 	LockScreen *screen = open_lock_screen();
 	wchar_t shown[PATH_ROOM], now[PATH_ROOM] = L"", path[PATH_ROOM];
 	store_get(SECTION, L"shown", shown);
 	if (screen) mark_now(screen, now);
-	enum Restore restored = screen ? RESTORED : RESTORE_FAILED;
-	if (screen && *shown && wcscmp(shown, now) == 0) {
+	bool ours = wcscmp(shown, OURS) == 0;
+	enum Restore restored = *now || ours ? RESTORED : RESTORE_FAILED;
+	if (!screen) restored = RESTORE_FAILED;
+	else if (ours || (*shown && wcscmp(shown, now) == 0)) {
 		if (!store_path(BEFORE, path) || !set_picture(screen, path)) restored = RESTORE_FAILED;
 		else if (is_kept(L"spotlight")) restored = RESTORED_NOT_SPOTLIGHT;
 	}
@@ -231,4 +240,17 @@ enum Restore lock_restore(void) {
 	}
 	end_turn(turn);
 	return restored;
+}
+
+void lock_keep_picture(void) {
+	wchar_t path[PATH_ROOM], kept[PATH_ROOM];
+	if (!store_path(BEFORE, path)) return;
+	HANDLE file = CreateFileW(path, GENERIC_READ, 0, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+	if (file == INVALID_HANDLE_VALUE) return;
+	uint8_t first = 0;
+	DWORD got;
+	bool png = ReadFile(file, &first, 1, &got, NULL) && first == 0x89;
+	CloseHandle(file);
+	if (store_path(png ? L"Earlier lock screen.png" : L"Earlier lock screen.jpg", kept))
+		MoveFileExW(path, kept, MOVEFILE_REPLACE_EXISTING);
 }

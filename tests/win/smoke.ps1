@@ -56,6 +56,7 @@ $null = New-Item -ItemType Directory $data -Force
 Set-Content (Join-Path $data 'settings.ini') "[settings]`r`npatterns=32767`r`ncolours=7"
 Set-Content (Join-Path $data 'state.ini') "[state]`r`nwanted=77`r`n[monitors]`r`n0123456789abcdef=5 6"
 Check ((Run '--self-test', 'old-files') -eq 0) 'takes over the choices and patterns of the first version'
+Check ((Get-Content (Join-Path $data 'settings.ini')) -contains 'patterns=32767') 'leaves its choices for its screensaver'
 Remove-Item $data -Recurse -Force
 
 Write-Host '--- wallpaper'
@@ -155,7 +156,7 @@ else {
         ($json | ConvertFrom-Json).pattern | ConvertTo-Json -Compress
     }
     $link = "$(Get-Clipboard)"
-    $wanted = ((Get-Content (Join-Path $PSScriptRoot '..\fixtures\link.txt')) -match '^42 ') -split ' ' | Select-Object -Last 1
+    $wanted = ((Get-Content (Join-Path $PSScriptRoot '..\fixtures\link.txt')) -match '^42 ')[0] -split ' ' | Select-Object -Last 1 # the second is the old pattern
     Check ($code -eq 0 -and $link -like 'https://linjal.app/patterns#*' -and (Pattern $link) -eq (Pattern $wanted)) 'copies a link to it'
     $null = Run '--render', 'previous'
     $saved = Join-Path ([Environment]::GetFolderPath('MyPictures')) 'Skifte'
@@ -250,6 +251,7 @@ function Changed {
     if ($line) { [long]($line -replace 'changed=', '') } else { 0 }
 }
 Check ((Run '--self-test', 'settings-usual') -eq 0) 'saves usual settings'
+if ((Get-Date).Minute -eq 59) { Start-Sleep 65 } # it changes on the hour
 $tray = Start-Process $exe -PassThru
 $null = $tray.Handle
 Check (Until { (Tray) -ne 0 } 10) 'starts'
@@ -280,6 +282,16 @@ Start-Sleep 1
 Check (-not $tray.HasExited) 'outlives the taskbar starting again'
 $null = [Native]::PostMessage((Tray), 0x8002, 0, 0)
 Check ($tray.WaitForExit(10000) -and $tray.ExitCode -eq 0) 'quits when asked'
+Set-Content (Join-Path $data 'settings.ini') "[settings]`r`nminutes=1"
+$tray = Start-Process $exe -PassThru
+$null = $tray.Handle
+if (Until { (Tray) -ne 0 } 10) {
+    Start-Sleep 5 # it may have been due already
+    $last = Changed
+    Check ((Until { (Changed) -gt $last } 70) -and (Changed) % 60 -le 3) "changes by the clock ($((Changed) % 60) s past the minute)"
+    $null = [Native]::PostMessage((Tray), 0x8002, 0, 0)
+}
+if (-not $tray.WaitForExit(10000)) { $tray.Kill() }
 
 Write-Host '--- screensaver'
 function Saver { [Native]::FindWindow('SkifteSaver', [NullString]::Value) }

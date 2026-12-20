@@ -67,6 +67,10 @@ Left out, as few would miss them: hotkeys, different choices for each monitor, t
 - The old choices carry over. All 15 patterns become all 29, and all 12 sets all 17; otherwise only those chosen stay. Woodland, which Linjal dropped, is drawn only for old seeds.
 - Links open on Linjal's page as it is now. It deals mixed and shaded colours to a mesh's cells in another order than before, so for an old mesh picture the link can show the same shapes and colours with the colours in other places.
 
+## When it changes
+
+[owner, 2026-12-20] "It should match the clock." Every 15 minutes is at :00, :15, :30 and :45; every 4 or 12 hours counts from midnight, and every day is at midnight, all in local time. A change asked for from the menu doesn't move the next one. One that was missed (asleep, locked, a game) comes as soon as it can, and the next is on the clock again.
+
 ## Limits
 
 - Tray under 3 MB private and no CPU while idle, as before. Program under 500 KB.

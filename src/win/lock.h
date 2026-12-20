@@ -13,4 +13,7 @@ bool lock_next(void);
 /* Puts back what was there before Skifte, unless the user has chosen another picture since. */
 enum Restore lock_restore(void);
 
+/* Makes what was there before into a picture that the user can open, as it couldn't be put back. */
+void lock_keep_picture(void);
+
 #endif

@@ -810,8 +810,8 @@ static void tell_tray(UINT message, WPARAM w, LPARAM l) {
 void tell_lock_screen(HWND owner, enum Restore restored) {
 	if (restored == RESTORED) return;
 	say(owner, restored == RESTORE_FAILED ?
-		L"Your earlier lock screen picture couldn't be put back. You can choose one in the lock screen "
-		L"settings." :
+		L"Your earlier lock screen picture couldn't be put back. It's kept in the folder "
+		L"%LOCALAPPDATA%\\Skifte, and you can choose it in the lock screen settings." :
 		L"Your lock screen has its earlier picture again, but Windows doesn't let apps turn Spotlight back "
 		L"on. You can do it in the lock screen settings.", MB_ICONINFORMATION);
 	ShellExecuteW(NULL, L"open", L"ms-settings:lockscreen", NULL, NULL, SW_SHOWNORMAL);

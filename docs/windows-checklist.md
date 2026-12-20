@@ -25,6 +25,7 @@ signed: choose "More info", then "Run anyway".
 - [ ] With "1 minute", run a full-screen game or film for a few minutes. The wallpaper doesn't
       change; it does once, within about a minute of leaving.
 - [ ] Lock the PC (Win+L) for a few minutes. It changes once after you unlock.
+- [ ] Set it to 5 minutes. It changes at :00, :05, :10 and so on.
 - [ ] Let it sleep for longer than the interval. It changes once after it wakes.
 - [ ] In Task Manager, restart Windows Explorer. The icon comes back.
 
