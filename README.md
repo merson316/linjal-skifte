@@ -14,7 +14,8 @@ allows sharing.**
 ## Using it
 
 Put `Skifte.exe` in a folder where it can stay (not inside the zip) and start it. Right-click its icon for the settings; double-click for
-another wallpaper. Remove, in the settings, puts everything back; then delete the file.
+another wallpaper. Windows asks for an administrator's approval when the screensaver is turned on
+or off, as its file goes with Windows' own in `System32`; nothing else needs that. Remove, in the settings, puts everything back; then delete the file.
 
 ## Building (Debian)
 

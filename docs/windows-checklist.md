@@ -26,7 +26,7 @@ signed: choose "More info", then "Run anyway".
 
 **Screensaver**
 
-- [ ] Tick "Use as my screensaver" and press OK. "Wait time..." opens Windows' own dialog with
+- [ ] Tick "Use as my screensaver" and press OK. Windows asks for approval. "Wait time..." opens Windows' own dialog with
       Skifte chosen and a small preview running.
 - [ ] Press Preview there. A pattern covers each monitor and fades to others; a key, a click or
       the mouse ends it.
@@ -42,7 +42,7 @@ signed: choose "More info", then "Run anyway".
 - [ ] With two monitors showing different pictures before the first start, each gets its own back.
 - [ ] Anything you've chosen in Windows since then stays as it is.
 - [ ] In the settings, choose Remove. Your earlier wallpaper and screensaver are back, the icon is
-      gone, and it no longer starts at sign-in. If you had Windows Spotlight, Skifte says that
+      gone, and it no longer starts at sign-in. Windows asks for approval if the screensaver was on. If you had Windows Spotlight, Skifte says that
       Windows doesn't let programs turn it on, and opens the page where you can.
 - [ ] `%LOCALAPPDATA%\Skifte` is gone. One picture stays there only if it's the wallpaper you
       got back and its original file no longer exists.

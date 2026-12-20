@@ -63,8 +63,9 @@ static void fill(HWND dialog, HINSTANCE instance) {
 	CheckDlgButton(dialog, IDC_SAVER, install_saver_get());
 	if (install_is_screensaver_file()) {
 		/* Opened from Windows' dialog, this is the screensaver's copy: it can't start the tray
-		 * at sign-in, and can't delete itself. */
+		 * at sign-in, and can't delete or replace itself. */
 		EnableWindow(GetDlgItem(dialog, IDC_STARTUP), FALSE);
+		EnableWindow(GetDlgItem(dialog, IDC_SAVER), FALSE);
 		EnableWindow(GetDlgItem(dialog, IDC_REMOVE), FALSE);
 	}
 	allow_ok(dialog);
@@ -72,6 +73,15 @@ static void fill(HWND dialog, HINSTANCE instance) {
 
 static void say(HWND dialog, const wchar_t *text, UINT icon) {
 	MessageBoxW(dialog, text, APP_NAME, MB_OK | icon);
+}
+
+static void say_if_left(HWND dialog) {
+	wchar_t path[PATH_ROOM], text[PATH_ROOM + 128];
+	if (!install_saver_path(path, PATH_ROOM) || GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES)
+		return;
+	_snwprintf(text, ARRAYSIZE(text), L"The screensaver is off, but its file is still there, as "
+		L"deleting it wasn't approved:\n\n%ls\n\nYou can delete it yourself.", path);
+	say(dialog, text, MB_ICONINFORMATION);
 }
 
 /* Saves what's chosen. False, with the window left open, if something couldn't be done. */
@@ -94,9 +104,15 @@ static bool save(HWND dialog) {
 		say(dialog, L"Windows didn't let Skifte change what starts when you sign in.", MB_ICONWARNING);
 		return false;
 	}
-	if (saver != install_saver_get() && !install_saver_set(saver)) {
-		say(dialog, L"Windows didn't let Skifte change the screensaver.", MB_ICONWARNING);
-		return false;
+	if (saver != install_saver_get()) {
+		if (!install_saver_set(saver)) {
+			say(dialog, L"The screensaver wasn't changed. Windows needs an administrator's approval to "
+				L"put it with its own screensavers.", MB_ICONWARNING);
+			return false;
+		}
+		if (!saver) say_if_left(dialog);
+	} else if (saver && install_saver_is_old()) {
+		install_saver_set(true); /* if it isn't approved, the older version goes on working */
 	}
 	if (!store_save(&s)) {
 		say(dialog, L"The settings couldn't be saved.", MB_ICONWARNING);
@@ -120,6 +136,7 @@ static bool take_away(HWND dialog) {
 			L"You can choose a wallpaper in the background settings and try again.", MB_ICONWARNING);
 		return false;
 	}
+	say_if_left(dialog);
 	if (restored == RESTORED_NOT_SPOTLIGHT) {
 		say(dialog, L"Windows doesn't let apps turn Spotlight back on. You can do it in the "
 			L"background settings.", MB_ICONINFORMATION);

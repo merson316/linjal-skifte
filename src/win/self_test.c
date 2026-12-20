@@ -117,7 +117,7 @@ static int saver(void) {
 	const wchar_t *old = L"C:\\Windows\\System32\\Ribbons.scr";
 	wchar_t mine[PATH_ROOM], got[PATH_ROOM];
 	write_registry(SAVERS, L"SCRNSAVE.EXE", old);
-	EXPECT(com_start() && store_path(L"Skifte.scr", mine));
+	EXPECT(com_start() && install_saver_path(mine, PATH_ROOM));
 	EXPECT(!install_saver_get());
 	EXPECT(install_saver_set(true) && install_saver_get());
 	read_registry(SAVERS, L"SCRNSAVE.EXE", got);
@@ -125,16 +125,23 @@ static int saver(void) {
 	EXPECT(install_saver_set(false) && !install_saver_get());
 	read_registry(SAVERS, L"SCRNSAVE.EXE", got);
 	EXPECT(wcscmp(got, old) == 0 && GetFileAttributesW(mine) == INVALID_FILE_ATTRIBUTES);
-	/* Windows' dialog may write the short form of the path. */
-	wchar_t brief[PATH_ROOM];
-	EXPECT(install_saver_set(true));
-	EXPECT(GetShortPathNameW(mine, brief, PATH_ROOM));
-	EXPECT(lstrcmpiW(brief, mine) != 0); /* or this shows nothing */
-	write_registry(SAVERS, L"SCRNSAVE.EXE", brief);
-	EXPECT(install_saver_get());
+	/* An older version is replaced. */
+	EXPECT(install_saver_set(true) && !install_saver_is_old());
+	HANDLE file = CreateFileW(mine, GENERIC_WRITE, 0, NULL, TRUNCATE_EXISTING, 0, NULL);
+	EXPECT(file != INVALID_HANDLE_VALUE && CloseHandle(file) && install_saver_is_old());
+	EXPECT(install_saver_set(true) && !install_saver_is_old());
 	EXPECT(install_saver_set(false));
+	/* One in the data folder, from the first version, is given up for the one before; Windows'
+	 * dialog may have written the short form of its path. */
+	wchar_t first[PATH_ROOM], brief[PATH_ROOM];
+	EXPECT(store_path(L"Skifte.scr", first));
+	file = CreateFileW(first, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, 0, NULL);
+	EXPECT(file != INVALID_HANDLE_VALUE && CloseHandle(file));
+	EXPECT(GetShortPathNameW(first, brief, PATH_ROOM) && lstrcmpiW(brief, first) != 0);
+	write_registry(SAVERS, L"SCRNSAVE.EXE", brief);
+	install_refresh();
 	read_registry(SAVERS, L"SCRNSAVE.EXE", got);
-	EXPECT(wcscmp(got, old) == 0);
+	EXPECT(wcscmp(got, old) == 0 && GetFileAttributesW(first) == INVALID_FILE_ATTRIBUTES);
 	/* One chosen since then isn't Skifte's to change. */
 	EXPECT(install_saver_set(true));
 	write_registry(SAVERS, L"SCRNSAVE.EXE", L"C:\\Windows\\System32\\Mystify.scr");
@@ -148,8 +155,8 @@ static int remove_all(void) {
 	EXPECT(com_start());
 	EXPECT(install_startup_set(true) && install_saver_set(true));
 	EXPECT(install_remove() == RESTORED);
-	/* Not through install_saver_get, which would make the folder again. */
-	wchar_t chosen[PATH_ROOM];
+	wchar_t chosen[PATH_ROOM], copy[PATH_ROOM];
+	EXPECT(install_saver_path(copy, PATH_ROOM) && GetFileAttributesW(copy) == INVALID_FILE_ATTRIBUTES);
 	read_registry(SAVERS, L"SCRNSAVE.EXE", chosen);
 	EXPECT(!install_startup_get() && !wcsstr(chosen, L"Skifte"));
 	return 0;

@@ -66,6 +66,8 @@ static int run(HINSTANCE instance, int count, wchar_t **words) {
 	}
 	if (is(words[0], L"--self-test") && count == 2) return self_test(words[1]);
 	if (is(words[0], L"--settings") && count == 1) return dialog_run(instance, NULL);
+	if (is(words[0], L"--saver-file") && count == 2 && (is(words[1], L"on") || is(words[1], L"off")))
+		return install_saver_file(is(words[1], L"on")) ? EXIT_DONE : EXIT_FAILED;
 	if (is_switch(words[0], L'c')) return dialog_run(instance, window_of(count, words));
 	if (is_switch(words[0], L's')) return saver_run(instance, NULL);
 	if (is_switch(words[0], L'p')) {

@@ -8,6 +8,8 @@
 #include "store.h"
 #include "tray.h"
 
+#include <shellapi.h>
+
 static const wchar_t RUN[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 static const wchar_t SCREENSAVERS[] = L"Control Panel\\Desktop";
 static const wchar_t EARLIER[] = L"screensaver"; /* where state.ini keeps the one before */
@@ -71,17 +73,57 @@ static bool is_same_path(const wchar_t *a, const wchar_t *b) {
 	return lstrcmpiW(both ? x : a, both ? y : b) == 0;
 }
 
-bool install_saver_get(void) {
-	wchar_t chosen[PATH_ROOM], copy[PATH_ROOM];
-	return read_value(SCREENSAVERS, L"SCRNSAVE.EXE", chosen) && store_path(COPY, copy) &&
-		is_same_path(chosen, copy);
+static bool exists(const wchar_t *path) { return GetFileAttributesW(path) != INVALID_FILE_ATTRIBUTES; }
+
+/* A copy keeps the time its original was written, so the same time and size is the same file. */
+static bool is_same_file(const wchar_t *a, const wchar_t *b) {
+	WIN32_FILE_ATTRIBUTE_DATA x, y;
+	return GetFileAttributesExW(a, GetFileExInfoStandard, &x) &&
+		GetFileAttributesExW(b, GetFileExInfoStandard, &y) && x.nFileSizeLow == y.nFileSizeLow &&
+		CompareFileTime(&x.ftLastWriteTime, &y.ftLastWriteTime) == 0;
 }
 
-/* Makes the copy that Windows runs, unless this is it. */
-static bool copy_program(const wchar_t *copy) {
-	wchar_t path[PATH_ROOM];
-	if (!this_file(path)) return false;
-	return is_same_path(path, copy) || CopyFileW(path, copy, FALSE);
+bool install_saver_path(wchar_t *path, int room) {
+	wchar_t folder[MAX_PATH];
+	UINT length = GetSystemDirectoryW(folder, MAX_PATH);
+	if (length == 0 || length >= MAX_PATH) return false;
+	int written = _snwprintf(path, (size_t)room, L"%ls\\%ls", folder, COPY);
+	return written > 0 && written < room;
+}
+
+bool install_saver_file(bool there) {
+	wchar_t path[PATH_ROOM], copy[PATH_ROOM];
+	if (!this_file(path) || !install_saver_path(copy, PATH_ROOM)) return false;
+	return there ? CopyFileW(path, copy, FALSE) : DeleteFileW(copy) || !exists(copy);
+}
+
+/* Does install_saver_file in a process of its own that Windows asks the user to approve. */
+static bool ask_for_saver_file(bool there) {
+	wchar_t path[PATH_ROOM], folder[MAX_PATH];
+	if (!this_file(path) || !GetSystemDirectoryW(folder, MAX_PATH)) return false;
+	SHELLEXECUTEINFOW start = {.cbSize = sizeof start,
+		.fMask = SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI,
+		.hwnd = GetActiveWindow(), .lpVerb = L"runas", .lpFile = path,
+		.lpParameters = there ? L"--saver-file on" : L"--saver-file off", .lpDirectory = folder,
+		.nShow = SW_HIDE};
+	if (!ShellExecuteExW(&start) || !start.hProcess) return false;
+	DWORD code = EXIT_FAILED;
+	WaitForSingleObject(start.hProcess, INFINITE);
+	GetExitCodeProcess(start.hProcess, &code);
+	CloseHandle(start.hProcess);
+	return code == EXIT_DONE;
+}
+
+bool install_saver_is_old(void) {
+	wchar_t path[PATH_ROOM], copy[PATH_ROOM];
+	return !install_is_screensaver_file() && this_file(path) &&
+		install_saver_path(copy, PATH_ROOM) && exists(copy) && !is_same_file(path, copy);
+}
+
+bool install_saver_get(void) {
+	wchar_t chosen[PATH_ROOM], copy[PATH_ROOM];
+	return read_value(SCREENSAVERS, L"SCRNSAVE.EXE", chosen) && install_saver_path(copy, PATH_ROOM) &&
+		is_same_path(chosen, copy);
 }
 
 /* Keeps which screensaver is chosen, how long it waits and whether it's on. */
@@ -117,15 +159,15 @@ static bool put_back_screensaver(void) {
 
 bool install_saver_set(bool on) {
 	wchar_t copy[PATH_ROOM];
-	if (!store_path(COPY, copy)) return false;
+	if (!install_saver_path(copy, PATH_ROOM)) return false;
 	if (!on) {
-		bool done = !install_saver_get() || put_back_screensaver();
-		DeleteFileW(copy);
-		return done;
+		if (install_saver_get() && !put_back_screensaver()) return false;
+		if (exists(copy)) ask_for_saver_file(false);
+		return true;
 	}
+	if ((!exists(copy) || install_saver_is_old()) && !ask_for_saver_file(true)) return false;
 	if (install_saver_get()) return true;
-	if (!keep_screensaver() || !copy_program(copy)) return false;
-	if (!write_value(SCREENSAVERS, L"SCRNSAVE.EXE", copy)) return false;
+	if (!keep_screensaver() || !write_value(SCREENSAVERS, L"SCRNSAVE.EXE", copy)) return false;
 	UINT wait = 0;
 	SystemParametersInfoW(SPI_GETSCREENSAVETIMEOUT, 0, &wait, 0);
 	if (wait == 0)
@@ -134,19 +176,13 @@ bool install_saver_set(bool on) {
 		SPIF_UPDATEINIFILE | SPIF_SENDCHANGE);
 }
 
-/* A copy keeps the time its original was written, so the same time and size is the same file. */
-static bool is_same_file(const wchar_t *a, const wchar_t *b) {
-	WIN32_FILE_ATTRIBUTE_DATA x, y;
-	return GetFileAttributesExW(a, GetFileExInfoStandard, &x) &&
-		GetFileAttributesExW(b, GetFileExInfoStandard, &y) && x.nFileSizeLow == y.nFileSizeLow &&
-		CompareFileTime(&x.ftLastWriteTime, &y.ftLastWriteTime) == 0;
-}
-
 void install_refresh(void) {
-	wchar_t path[PATH_ROOM], copy[PATH_ROOM];
+	wchar_t chosen[PATH_ROOM], copy[PATH_ROOM];
 	if (install_startup_get()) install_startup_set(true);
-	if (install_saver_get() && this_file(path) && store_path(COPY, copy) && !is_same_file(path, copy))
-		copy_program(copy);
+	if (!store_path(COPY, copy)) return;
+	if (read_value(SCREENSAVERS, L"SCRNSAVE.EXE", chosen) && is_same_path(chosen, copy))
+		put_back_screensaver();
+	DeleteFileW(copy);
 }
 
 static void end_tray(void) {

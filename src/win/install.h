@@ -1,6 +1,7 @@
 #ifndef INSTALL_H
 #define INSTALL_H
 #include <stdbool.h>
+#include <stddef.h>
 
 #include "desktop.h"
 
@@ -16,12 +17,26 @@ bool install_is_temporary(void);
 bool install_startup_get(void);
 bool install_startup_set(bool on);
 
-/* Whether it's the chosen screensaver. Turned off, the one from before is chosen again. */
+/* The screensaver is a copy of the program in Windows' system folder, beside Windows' own. Only an
+ * administrator can write there, so Windows asks for approval when it's put there, brought up to
+ * date or taken away; which screensaver is chosen is this user's own setting and needs none. */
+
+/* Where the copy is. */
+bool install_saver_path(wchar_t *path, int room);
+
+/* Copies this program there or deletes the copy. Only works in a process that was approved. */
+bool install_saver_file(bool there);
+
+/* Whether the copy is there but isn't this version. */
+bool install_saver_is_old(void);
+
+/* Whether it's the chosen screensaver. Turned on, the copy is made or brought up to date. Turned
+ * off, the one from before is chosen again; the copy may stay if the user doesn't approve. */
 bool install_saver_get(void);
 bool install_saver_set(bool on);
 
-/* As the program starts: follows it if it was moved, and brings the screensaver's copy up to
- * date. Turns nothing on. */
+/* As the program starts: follows it if it was moved, and gives up a screensaver's copy in the data
+ * folder, where it was at first. Turns nothing on and never asks for approval. */
 void install_refresh(void);
 
 /* Ends the tray and puts everything back as it was before Skifte. Needs com_start. */

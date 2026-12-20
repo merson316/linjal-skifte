@@ -124,10 +124,10 @@ A plain native dialog that follows the system font and scaling:
 - With everything on and made-up colours off, choices match Linjal's `randomPattern`. Otherwise a seed is redrawn until its kind and colour set are allowed. With made-up colours on, they count as one more colour set.
 - "Start when I sign in" is off until ticked.
 - [call] The dialog opens on first run. Nothing changes until OK, which applies a wallpaper at once. Cancel on first run quits.
-- "Use as my screensaver" copies the program to `%LOCALAPPDATA%\Skifte\Skifte.scr` and registers it for this user only. Unticking restores the previous screensaver. The copy is refreshed when a newer `.exe` runs.
+- "Use as my screensaver" copies the program to `System32\Skifte.scr`, beside Windows' own screensavers, and chooses it for this user only. Unticking restores the previous screensaver and deletes the copy. A newer `.exe` replaces the copy the next time OK is pressed. [owner, 2026-12-20] Windows asks for an administrator's approval each time the file is written or deleted. It was in the data folder at first, where any program could have replaced it and where Defender took it for malware.
 - [call] Before the first change, the app copies the current picture for each monitor and notes its position setting, background colour, slideshow folder and screensaver.
 - "Remove" confirms, then restores those, removes the sign-in entry and the data folder, and quits. The user deletes the `.exe`. Windows has no documented way to switch Spotlight back on, so if Spotlight was in use, Remove says so and opens the Windows background settings.
-- Settings are stored in an INI file in the data folder. No administrator rights are needed.
+- Settings are stored in an INI file in the data folder. Only the screensaver's file needs an administrator's approval.
 
 ## Resource targets
 
