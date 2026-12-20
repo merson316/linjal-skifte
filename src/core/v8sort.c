@@ -4,7 +4,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* TimSort, following V8's third_party/v8/builtins/array-sort.tq step for step. */
+/* TimSort, following V8's third_party/v8/builtins/array-sort.tq step for step.
+ * Copyright (c) 2001-2026 Python Software Foundation; All Rights Reserved.
+ * Its licence is in THIRD-PARTY-NOTICES.md. */
 
 #define GALLOP_WINS 7
 #define MOST_RUNS 85

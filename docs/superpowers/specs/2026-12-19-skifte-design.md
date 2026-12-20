@@ -32,7 +32,7 @@ Each point is marked **[owner]** if the owner said it, or **[call]** if it is a 
 
 ## Constraints
 
-- [owner] Linjal's author has given the owner permission to use the code. The repo https://github.com/leonlarsson/linjal has no licence, so this project was private at first. [owner, 2026-12-20] It's public now that Linjal's author is a collaborator. The README credits Linjal.
+- [owner] Linjal's author has given the owner permission to use the code. The repo https://github.com/leonlarsson/linjal has no licence, so this project was private at first. [owner, 2026-12-20] It's public now that Linjal's author is a collaborator. Both now have the PolyForm Noncommercial License 1.0.0. The README credits Linjal.
 - [call] Windows 10 and 11, x64.
 - Development is on a Raspberry Pi 5 (arm64 Debian 13), which cannot run the Windows program. It has gcc and Node. The Windows PC is not reachable from it at the time of writing, so the owner runs the program and reports back.
 
