@@ -320,12 +320,12 @@ enum Restore desktop_restore(void) {
 /* --- New wallpapers --- */
 
 static bool draw_monitor(IDesktopWallpaper *desktop, const Settings *settings,
-	const wchar_t *monitor, int number, enum Render what, uint32_t given, bool for_all) {
+	const wchar_t *monitor, int number, enum Render what, uint64_t given, bool for_all) {
 	RECT place;
 	if (IDesktopWallpaper_GetMonitorRECT(desktop, monitor, &place) != S_OK) return false;
 	int w = place.right - place.left, h = place.bottom - place.top;
 	if (w < 1 || h < 1 || w > RASTER_MOST || h > RASTER_MOST) return false;
-	uint32_t seed;
+	uint64_t seed;
 	bool drawn = store_seed(monitor, &seed);
 	if (what == RENDER_SAME && drawn && !shows_ours(desktop, monitor)) return false;
 	if (what == RENDER_PREVIOUS && !for_all && !store_seed_before(monitor, &seed)) return false;
@@ -356,7 +356,7 @@ static bool draw_monitor(IDesktopWallpaper *desktop, const Settings *settings,
 /* The seed to draw again, or to go back to, when all monitors have the same: that of the first
  * one that has any. */
 static bool seed_for_all(IDesktopWallpaper *desktop, wchar_t **monitors, int count,
-	enum Render what, uint32_t *seed) {
+	enum Render what, uint64_t *seed) {
 	for (int i = 0; i < count; i++) {
 		if (what == RENDER_SAME ? shows_ours(desktop, monitors[i]) && store_seed(monitors[i], seed) :
 			store_seed_before(monitors[i], seed))
@@ -397,7 +397,7 @@ void desktop_forget(void) {
 	IDesktopWallpaper_Release(desktop);
 }
 
-bool desktop_render(enum Render what, const uint32_t *wanted) {
+bool desktop_render(enum Render what, const uint64_t *wanted) {
 	HANDLE turn = take_turn();
 	if (!turn) return false;
 	IDesktopWallpaper *desktop = open_desktop();
@@ -406,7 +406,7 @@ bool desktop_render(enum Render what, const uint32_t *wanted) {
 		Settings settings = store_load();
 		wchar_t *monitors[MOST_MONITORS];
 		int count = monitors_of(desktop, monitors);
-		uint32_t seed = store_new_seed();
+		uint64_t seed = store_new_seed();
 		bool for_all = settings.one_for_all;
 		if (what == RENDER_NEXT) {
 			if (wanted) seed = *wanted;
@@ -445,7 +445,7 @@ static const GUID PICTURES = {0x33e28130, 0x4e1e, 0x4676,
 
 /* A pattern on the desktop, as seeds and settings have it, and the monitor it's on. */
 typedef struct {
-	uint32_t seed;
+	uint64_t seed;
 	int w, h, percent;
 	Pattern pattern;
 } Shown;
@@ -492,7 +492,7 @@ static bool save_large(const Shown *shown, const wchar_t *folder, wchar_t path[P
 		wchar_t again[16] = L"";
 		if (copy > 1) _snwprintf(again, ARRAYSIZE(again), L" %d", copy);
 		int length = _snwprintf(path, PATH_ROOM, L"%ls\\" APP_NAME L" %lu (%d x %d)%ls.png", folder,
-			(unsigned long)shown->seed, w, h, again);
+			(unsigned long)(uint32_t)shown->seed, w, h, again);
 		if (length <= 0 || length >= PATH_ROOM) return false;
 		if (GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES) break;
 	}

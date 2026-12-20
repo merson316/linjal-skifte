@@ -37,6 +37,7 @@ signed: choose "More info", then "Run anyway".
 
 **Settings window**
 
+- [ ] After updating from an earlier version, the wallpaper stays as it was, and Previous still goes back.
 - [ ] The preview changes with each choice, and "Use this" puts that very pattern on the desktop.
 - [ ] Change Windows between light and dark while it's open. It follows.
 - [ ] With Tab, the arrows and Space everything can be reached and chosen, and you see where you are.

@@ -1,12 +1,47 @@
 #!/bin/sh
-# Writes tests/fixtures/<name>.txt from each <name>.mjs, run on Linjal's own code.
+# Writes tests/fixtures/<name>.txt from each <name>.mjs, run on Linjal's own code. The files named
+# old-*.txt have no script: they're from Linjal at 325f361, whose patterns old seeds still give.
 set -e
 cd "$(dirname "$0")"
 root=$(cd ../.. && pwd)
 ref=$root/reference/linjal
 mkdir -p "$ref/skifte" "$root/tests/fixtures"
-# Linjal keeps its cell functions to itself; a copy lets them out.
-{ cat "$ref/src/doc/patterns.ts"; echo 'export { MESHES, rampOf };'; } > "$ref/src/doc/patterns-open.ts"
+# Linjal keeps some of its functions to itself, and joins outlines that touch. In this copy they're
+# let out, and what was joined is kept as it was before, by the first of its edges.
+git -C "$ref" checkout -q -f -- src
+echo 'export { MESHES };' >> "$ref/src/doc/patterns.ts"
+sed -i 's/^export const outlinesParts = (/const joinedParts = (/' "$ref/src/doc/patternParts.ts"
+cat >> "$ref/src/doc/patternParts.ts" <<'END'
+export const APART = new Map<string, any>();
+export const outlinesParts = (outlines: TVec[][]) => {
+	const made = joinedParts(outlines);
+	const points: TPoint[] = [];
+	const edges: TEdge[] = [];
+	for (const outline of outlines) {
+		const mine = outline.map((at) => makePoint(at));
+		points.push(...mine);
+		mine.forEach((point, i) => edges.push(makeEdge(point.id, mine[(i + 1) % mine.length].id)));
+	}
+	if (made.edges.length > 0) {
+		APART.set(made.edges[0].id, { points, edges, cells: made.edgesOfCells });
+	}
+	return made;
+};
+END
+sed -i 's/^const gathered = (/const joinedUp = (/; s/^import {$/import { APART } from ".\/patternParts";\nimport {/;' "$ref/src/doc/patternMarks.ts"
+cat >> "$ref/src/doc/patternMarks.ts" <<'END'
+const gathered: typeof joinedUp = (parts, joinsShared) => {
+	const made = joinedUp(parts, joinsShared);
+	const apart = parts.map((part) => APART.get(part.edges[0]?.id) ?? part);
+	if (made.edges.length > 0) {
+		APART.set(made.edges[0].id, {
+			points: apart.flatMap((part) => part.points),
+			edges: apart.flatMap((part) => part.edges),
+		});
+	}
+	return made;
+};
+END
 for file in ${*:-*.mjs}; do
 	name=${file%.mjs}
 	cp "$file" "$ref/skifte/$file"
@@ -14,3 +49,4 @@ for file in ${*:-*.mjs}; do
 		--log-level=warning --outfile="skifte/out/$name.mjs" && node "skifte/out/$name.mjs") \
 		> "$root/tests/fixtures/$name.txt"
 done
+git -C "$ref" checkout -q -f -- src

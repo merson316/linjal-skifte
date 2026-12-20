@@ -71,12 +71,26 @@ static void blends_by_opacity(void) {
 	CHECK_NEAR(out[0], 7 * 0.15 + 255 * 0.85, 1);
 }
 
+/* Outlines of one item: a seam that two share doesn't show, and one that runs back is a hole. */
+static void fills_outlines_as_one(void) {
+	Vec a[] = {{0, 0}, {4.5, 0}, {4.5, 8}, {0, 8}}, b[] = {{4.5, 0}, {8, 0}, {8, 8}, {4.5, 8}};
+	Vec hole[] = {{1, 1}, {1, 3}, {3, 3}, {3, 1}};
+	Poly all[] = {{a, 4}, {b, 4}, {hole, 4}};
+	Item item = {.type = I_FILL, .color = WHITE, .opacity = 0.5, .shape = {all, 3, 3}};
+	Scene scene = scene_of(&item, 1, 8, 8);
+	uint8_t out[8 * 8 * 4];
+	CHECK(raster_draw(&scene, 8, 8, out));
+	CHECK_NEAR(pixel(out, 8, 4, 5)[0], 128, 1);
+	CHECK_NEAR(pixel(out, 8, 3, 5)[0], 128, 1);
+	CHECK(pixel(out, 8, 2, 2)[0] == 0);
+}
+
 static void draws_line(Item line, uint8_t *out) {
 	Vec p[] = {{0, 5}, {100, 5}};
 	Chain chain = {p, 2, false};
 	line.type = I_LINE;
 	line.color = WHITE;
-	line.opacity = 1;
+	if (line.opacity == 0) line.opacity = 1;
 	line.chains = &chain;
 	line.chain_count = 1;
 	Scene scene = scene_of(&line, 1, 100, 10);
@@ -96,6 +110,23 @@ static void dashes_and_dots_lines(void) {
 	CHECK(pixel(out, 100, 17, 5)[0] > 200 && pixel(out, 100, 19, 5)[0] == 0);
 	/* Round: its corner is empty where a square's would be full. */
 	CHECK(pixel(out, 100, 17, 2)[0] < 100 && pixel(out, 100, 15, 2)[0] > 150);
+	free(out);
+}
+
+static void tapers_and_colours_lines(void) {
+	uint8_t *out = malloc(100 * 10 * 4);
+	draws_line((Item){.width = 6, .tapers = true, .round_cap = true}, out);
+	CHECK(pixel(out, 100, 50, 3)[0] == 255 && pixel(out, 100, 10, 3)[0] == 0);
+	CHECK(pixel(out, 100, 90, 3)[0] == 0 && pixel(out, 100, 25, 5)[0] == 255);
+	/* Drawn once, however many pieces it's in. */
+	draws_line((Item){.width = 4, .opacity = 0.5, .dash = 3, .gap = 0.5, .round_cap = true}, out);
+	for (int x = 2; x < 98; x++) CHECK(pixel(out, 100, x, 5)[0] <= 128);
+	draws_line((Item){.width = 4, .ramp = {RED, WHITE, BLACK}, .ramp_count = 3}, out);
+	CHECK_NEAR(pixel(out, 100, 0, 5)[2], 200, 2);
+	CHECK_NEAR(pixel(out, 100, 25, 5)[2], 228, 2);
+	CHECK_NEAR(pixel(out, 100, 75, 5)[2], 126, 2);
+	draws_line((Item){.width = 4, .ramp = {RED, WHITE}, .ramp_count = 2, .ramp_angle = 180}, out);
+	CHECK_NEAR(pixel(out, 100, 99, 5)[2], 200, 2);
 	free(out);
 }
 
@@ -127,6 +158,8 @@ int main(void) {
 	clips_what_lies_outside();
 	leaves_no_gap_between_cells();
 	blends_by_opacity();
+	fills_outlines_as_one();
+	tapers_and_colours_lines();
 	dashes_and_dots_lines();
 	fades_a_patch_without_bands();
 	refuses_sizes_out_of_range();

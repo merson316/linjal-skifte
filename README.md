@@ -22,8 +22,8 @@ to `Pictures\Skifte`. A link opens the pattern on [Linjal's own page](https://li
 where it can be changed and downloaded. The pattern is in the link itself: Skifte sends nothing, and
 the link doesn't expire. With different patterns on several monitors you get one of each.
 
-The settings show a preview of what you choose: which of the 15 patterns, which colours (or four of
-your own), when it changes, the screensaver, and under Advanced the size, brightness and colour
+The settings show a preview of what you choose: which of the 29 patterns, which colours (also made
+up, four of your own, or shades of Windows' accent colour), when it changes, the screensaver, and under Advanced the size, brightness and colour
 strength. The window is light or dark as Windows is.
 
 Windows asks for an administrator's approval when the screensaver is turned on or off, as its file

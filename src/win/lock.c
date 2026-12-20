@@ -182,7 +182,7 @@ static void end_turn(HANDLE turn) {
 static bool draw(const Settings *settings, const wchar_t *path) {
 	int w = GetSystemMetrics(SM_CXSCREEN), h = GetSystemMetrics(SM_CYSCREEN);
 	if (w < 1 || h < 1 || w > RASTER_MOST || h > RASTER_MOST) return false;
-	uint32_t seed;
+	uint64_t seed;
 	Pattern pattern = look_colors(settings_pick(settings, store_new_seed(), &seed), &settings->look);
 	uint8_t *pixels = malloc((size_t)w * h * 4);
 	bool drawn = pixels && draw_pattern_sized(&pattern, settings->look.size, w, h, pixels) &&

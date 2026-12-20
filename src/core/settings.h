@@ -53,9 +53,16 @@ Settings settings_default(void);
 /* Puts back the default of whatever can't be so, as when the file was changed by hand. */
 void settings_fix(Settings *settings);
 
+/* The kinds and sets that were chosen before there were more of them: all of them stay all. */
+void settings_from_old(uint32_t *kinds, uint32_t *sets);
+
 /* A random pattern of the kinds and colours wanted. `used` is the seed it came from, which
  * gives the same one again (with the same settings). */
-Pattern settings_pick(const Settings *settings, uint32_t seed, uint32_t *used);
+Pattern settings_pick(const Settings *settings, uint64_t seed, uint64_t *used);
+
+/* A seed as it's written in files, and back. There it's the new ones that are marked, so that
+ * those written before there were any are read as old. */
+static inline uint64_t seed_kept(uint64_t seed) { return seed ^ SEED_OLD; }
 
 /* Whether what's on the screen would be drawn the same with both. */
 bool settings_look_alike(const Settings *a, const Settings *b);

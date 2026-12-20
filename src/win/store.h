@@ -28,19 +28,19 @@ bool store_set(const wchar_t *section, const wchar_t *name, const wchar_t *value
 
 /* The seeds of what a monitor shows and showed before. Setting another keeps the one there was;
  * going back drops the newest. */
-bool store_seed(const wchar_t *monitor, uint32_t *seed);
-void store_set_seed(const wchar_t *monitor, uint32_t seed);
-void store_replace_seed(const wchar_t *monitor, uint32_t seed); /* without keeping the newest */
-bool store_seed_before(const wchar_t *monitor, uint32_t *seed);
+bool store_seed(const wchar_t *monitor, uint64_t *seed);
+void store_set_seed(const wchar_t *monitor, uint64_t seed);
+void store_replace_seed(const wchar_t *monitor, uint64_t seed); /* without keeping the newest */
+bool store_seed_before(const wchar_t *monitor, uint64_t *seed);
 void store_go_back(const wchar_t *monitor);
 
-bool store_any_seed(uint32_t *seed); /* what one of the monitors shows */
+bool store_any_seed(uint64_t *seed); /* what one of the monitors shows */
 bool store_any_before(void);         /* whether one of them can go back */
 
 /* A seed for the next change to use rather than a new one, once. */
-void store_set_wanted(uint32_t seed);
-bool store_take_wanted(uint32_t *seed);
+void store_set_wanted(uint64_t seed);
+bool store_take_wanted(uint64_t *seed);
 
-uint32_t store_new_seed(void);
+uint64_t store_new_seed(void);
 
 #endif

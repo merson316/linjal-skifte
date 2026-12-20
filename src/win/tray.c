@@ -36,7 +36,7 @@ static struct {
 	ULONGLONG started; /* when it was started */
 	bool redraw;       /* the monitors or settings changed: draw the same patterns again */
 	enum Render asked; /* what the user asked for while it was drawing */
-	uint32_t seed;     /* the pattern asked for, if has_seed */
+	uint64_t seed;     /* the pattern asked for, if has_seed */
 	bool has_seed;
 } tray;
 
@@ -78,9 +78,9 @@ static bool on_battery(void) {
 
 static void render(enum Render what) {
 	if (tray.drawing) return;
-	wchar_t words[32];
+	wchar_t words[40];
 	if (what == RENDER_NEXT && tray.has_seed)
-		_snwprintf(words, ARRAYSIZE(words), L"--render next %lu", (unsigned long)tray.seed);
+		_snwprintf(words, ARRAYSIZE(words), L"--render next %I64u", (unsigned long long)tray.seed);
 	else wcscpy(words, what == RENDER_SAME ? L"--render same" :
 		what == RENDER_PREVIOUS ? L"--render previous" : L"--render next");
 	if (what != RENDER_SAME) tray.has_seed = false;
@@ -91,7 +91,7 @@ static void render(enum Render what) {
 }
 
 /* What the user asks for comes at once, or after what's being drawn. */
-static void ask(enum Render what, const uint32_t *seed) {
+static void ask(enum Render what, const uint64_t *seed) {
 	tray.has_seed = seed != NULL;
 	if (seed) tray.seed = *seed;
 	/* It's drawn as the settings and monitors are now. */
@@ -277,7 +277,7 @@ static LRESULT CALLBACK on_message(HWND window, UINT message, WPARAM w, LPARAM l
 	case TRAY_NEXT:
 		tray.settings = store_load();
 		show_icon(NIM_MODIFY);
-		ask(RENDER_NEXT, w ? &(uint32_t){(uint32_t)l} : NULL);
+		ask(RENDER_NEXT, w ? &(uint64_t){(uint64_t)l} : NULL);
 		plan();
 		return 0;
 	case TRAY_COPIED: tell_copied((int)w); return 0;

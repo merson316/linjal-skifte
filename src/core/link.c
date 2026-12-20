@@ -10,12 +10,11 @@
 #define SIDE_MOST 4096 /* of a picture on that page */
 
 /* Linjal's own names (PatternSchema in its schema.ts). */
-static const char *const KINDS[KIND_COUNT] = {"triangles", "shards", "splinters", "squares",
-	"hexagons", "stripes", "rays", "waves", "peaks", "steps", "bubbles", "rings", "dots", "blobs",
-	"wash"};
-static const char *const COLORINGS[] = {"gradient", "palette", "facets"};
+static const char *const COLORINGS[] = {"gradient", "palette", "facets", "tiled"};
 static const char *const SHAPES[] = {"linear", "radial", "conic", "spiral"};
 static const char *const LINES[] = {"solid", "dashed", "dotted"};
+static const char *const MARKS[] = {"mixed", "strip", "circle", "square", "diamond", "triangle",
+	"hexagon", "star", "cross"};
 
 /* Base64 in the letters that a link can hold, without the padding. */
 static bool put_base64(const char *text, char *out, size_t room) {
@@ -40,19 +39,20 @@ bool link_make(const Pattern *pattern, int percent, int screen_w, int screen_h, 
 	Pattern p = layout_of(pattern, percent, screen_w, screen_h, &w, &h);
 	/* A screen that's too wide for the page keeps its shape, and shows less of the pattern. */
 	double longer = w > h ? w : h, fit = longer > SIDE_MOST ? SIDE_MOST / longer : 1;
-	char colors[64] = "", json[600];
+	char colors[64] = "", json[760];
 	for (int i = 0, at = 0; i < p.color_count; i++)
 		at += snprintf(&colors[at], sizeof colors - (size_t)at, "%s\"#%02x%02x%02x\"", i ? "," : "",
 			p.colors[i].r, p.colors[i].g, p.colors[i].b);
-	/* The page's dots grow by how high this is, and did by half before it was asked for there. */
-	double height = p.kind == K_DOTS ? 0.5 : p.height;
+	const KindInfo *kind = &KINDS[p.kind];
 	int length = snprintf(json, sizeof json, "{\"pattern\":{\"kind\":\"%s\",\"size\":%.10g,\"stray\":%.10g,"
 		"\"count\":%d,\"height\":%.10g,\"angle\":%.10g,\"coloring\":\"%s\",\"gradientShape\":\"%s\","
 		"\"hasLines\":%s,\"lineWidth\":%.10g,\"lineColor\":null,\"lineStyle\":\"%s\",\"colors\":[%s],"
-		"\"margin\":0,\"seed\":%u},\"width\":%.0f,\"height\":%.0f}",
-		KINDS[p.kind], p.size, p.stray, p.count, height, p.angle + 0.0, COLORINGS[p.coloring],
+		"\"margin\":0,\"variant\":\"%s\",\"markShape\":\"%s\",\"center\":[%.10g,%.10g],\"twist\":%.10g,"
+		"\"cellGap\":%.10g,\"seed\":%u},\"width\":%.0f,\"height\":%.0f}",
+		kind->id, p.size, p.stray, p.count, p.height, p.angle + 0.0, COLORINGS[p.coloring],
 		SHAPES[p.shape], p.has_lines ? "true" : "false", p.line_width, LINES[p.line], colors,
-		(unsigned)p.seed, js_round(w * fit), js_round(h * fit));
+		kind->variant_count ? kind->variants[p.variant] : "", MARKS[p.mark], p.center_x, p.center_y,
+		p.twist + 0.0, p.gap, (unsigned)p.seed, js_round(w * fit), js_round(h * fit));
 	if (length < 0 || (size_t)length >= sizeof json) return false;
 	strcpy(link, PAGE);
 	return put_base64(json, link + strlen(PAGE), LINK_ROOM - strlen(PAGE));

@@ -4,11 +4,29 @@
 
 #include "mesh_parts.h"
 
-static void add_if_large(Mesh *m, Polys *cells, Poly cell) {
-	if (cell.n >= 3 && poly_area(cell) > 0.5) polys_add(m->arena, cells, cell.p, cell.n);
+void tiling_put(Mesh *m, Tiling *t, const Vec *corners, int count, int place) {
+	if (t->cells.n == t->room) {
+		int room = t->room ? t->room * 2 : 64;
+		int *grown = arena_alloc(m->arena, (size_t)room * sizeof(int));
+		if (t->cells.n) memcpy(grown, t->tile, (size_t)t->cells.n * sizeof(int));
+		t->tile = grown;
+		t->room = room;
+	}
+	t->tile[t->cells.n] = place;
+	polys_add(m->arena, &t->cells, corners, count);
 }
 
-static Polys triangles(Mesh *m) {
+static void put_if_large(Mesh *m, Tiling *t, Poly cell, int place) {
+	if (cell.n >= 3 && poly_area(cell) > 0.5) tiling_put(m, t, cell.p, cell.n, place);
+}
+
+void tiling_cut(Mesh *m, Tiling *t, const Vec *corners, int count, int place) {
+	Vec kept[64];
+	memcpy(kept, corners, (size_t)count * sizeof(Vec));
+	put_if_large(m, t, (Poly){kept, corners_in_box(kept, count, m->w, m->h)}, place);
+}
+
+static Tiling triangles(Mesh *m) {
 	Rng rng = rng_make(m->p->seed);
 	double side = size_for(m, m->p->size, 2.3);
 	int columns = parts(m->w, side), rows = parts(m->h, side * sqrt(3) / 2);
@@ -27,25 +45,25 @@ static Polys triangles(Mesh *m) {
 			at->y = row * m->h / rows + nudge(&rng, row == 0 || row == rows, reach);
 		}
 	}
-	Polys cells = {0};
+	Tiling t = {0};
 	for (int row = 0; row < rows; row++) {
 		const Vec *upper = &grid[row * stride], *lower = upper + stride;
 		int last_upper = columns + row % 2, last_lower = columns + (row + 1) % 2;
 		for (int i = 0, j = 0; i < last_upper || j < last_lower;) {
 			/* On along whichever row's next point comes first. */
 			if (j >= last_lower || (i < last_upper && upper[i + 1].x <= lower[j + 1].x)) {
-				polys_add(m->arena, &cells, (Vec[]){upper[i], upper[i + 1], lower[j]}, 3);
+				tiling_put(m, &t, (Vec[]){upper[i], upper[i + 1], lower[j]}, 3, 1);
 				i++;
 			} else {
-				polys_add(m->arena, &cells, (Vec[]){upper[i], lower[j + 1], lower[j]}, 3);
+				tiling_put(m, &t, (Vec[]){upper[i], lower[j + 1], lower[j]}, 3, 0);
 				j++;
 			}
 		}
 	}
-	return cells;
+	return t;
 }
 
-static Polys squares(Mesh *m) {
+static Tiling squares(Mesh *m) {
 	Rng rng = rng_make(m->p->seed);
 	double side = size_for(m, m->p->size, 1);
 	int columns = parts(m->w, side), rows = parts(m->h, side), stride = columns + 1;
@@ -58,19 +76,21 @@ static Polys squares(Mesh *m) {
 			at->y = row * m->h / rows + nudge(&rng, row == 0 || row == rows, reach);
 		}
 	}
-	Polys cells = {0};
+	Tiling t = {0};
 	for (int row = 0; row < rows; row++) {
 		for (int c = 0; c < columns; c++) {
 			const Vec *at = &grid[row * stride + c];
-			polys_add(m->arena, &cells, (Vec[]){at[0], at[1], at[stride + 1], at[stride]}, 4);
+			/* Checks for two colours; for more, each row two along, so no neighbours are alike. */
+			int place = c + (m->p->color_count == 2 ? 1 : 2) * row;
+			tiling_put(m, &t, (Vec[]){at[0], at[1], at[stride + 1], at[stride]}, 4, place);
 		}
 	}
-	return cells;
+	return t;
 }
 
-static Polys hexagons(Mesh *m) {
+static Tiling hexagons(Mesh *m) {
 	double across = size_for(m, m->p->size, 1.2), radius = across / sqrt(3);
-	Polys cells = {0};
+	Tiling t = {0};
 	for (int row = 0; row * radius * 1.5 - radius < m->h; row++) {
 		double shift = row % 2 ? across / 2 : 0;
 		for (int c = 0; c * across + shift - across / 2 < m->w; c++) {
@@ -80,10 +100,11 @@ static Polys hexagons(Mesh *m) {
 				corners[i] = (Vec){c * across + shift + cos(angle) * radius,
 					row * radius * 1.5 + sin(angle) * radius};
 			}
-			add_if_large(m, &cells, poly_in_box(m->arena, (Poly){corners, 6}, m->w, m->h));
+			/* Three colours, each by where it is, keep every neighbour apart. */
+			tiling_cut(m, &t, corners, 6, mod(c - row / 2 - row, 3));
 		}
 	}
-	return cells;
+	return t;
 }
 
 static Poly whole_box(Mesh *m) {
@@ -92,7 +113,7 @@ static Poly whole_box(Mesh *m) {
 	return (Poly){p, 4};
 }
 
-static Polys stripes(Mesh *m) {
+static Tiling stripes(Mesh *m) {
 	Rng rng = rng_make(m->p->seed);
 	double turn = m->p->angle * TAU / 360;
 	/* Stripes run along the angle; they follow one another across it. */
@@ -105,55 +126,82 @@ static Polys stripes(Mesh *m) {
 		high = fmax(high, at);
 	}
 	double width = fmax(fmax(m->p->size, (high - low) / 600), 2);
-	Polys cells = {0};
+	Tiling t = {0};
 	for (double from = low; from < high - 1e-6;) {
 		double to = fmin(from + width * (1 + (rng_next(&rng) - 0.5) * 1.6 * m->p->stray), high);
 		Poly strip = poly_clip(m->arena, box, (Vec){across.x * to, across.y * to}, across);
-		add_if_large(m, &cells,
-			poly_clip(m->arena, strip, (Vec){across.x * from, across.y * from}, back));
+		put_if_large(m, &t,
+			poly_clip(m->arena, strip, (Vec){across.x * from, across.y * from}, back), t.cells.n);
 		from = to;
 	}
-	return cells;
+	return t;
 }
 
-static Polys rays(Mesh *m) {
+static Tiling rays(Mesh *m) {
 	Rng rng = rng_make(m->p->seed);
 	int count = m->p->count < 3 ? 3 : m->p->count > 360 ? 360 : m->p->count;
-	Vec middle = {m->w / 2, m->h / 2};
+	Vec middle = center_of(m);
 	double step = TAU / count, turns[361];
 	for (int i = 0; i < count; i++)
 		turns[i] = i * step + (rng_next(&rng) - 0.5) * step * 0.8 * m->p->stray;
 	turns[count] = turns[0] + TAU;
-	Polys cells = {0};
+	Tiling t = {0};
 	for (int i = 0; i < count; i++) {
 		/* Between two lines through the middle: the box cut by each. */
 		double from = turns[i], to = turns[i + 1];
 		Poly wedge = poly_clip(m->arena, whole_box(m), middle, (Vec){sin(from), -cos(from)});
-		add_if_large(m, &cells, poly_clip(m->arena, wedge, middle, (Vec){-sin(to), cos(to)}));
+		wedge = poly_clip(m->arena, wedge, middle, (Vec){-sin(to), cos(to)});
+		if (wedge.n < 3 || poly_area(wedge) <= 0.5) continue;
+		tiling_put(m, &t, wedge.p, corners_tidy(wedge.p, wedge.n), i);
 	}
-	return cells;
+	return t;
 }
 
-static Polys shards(Mesh *m) {
+static Tiling shards(Mesh *m) {
 	Shards made = shards_make(m, m->p->size);
-	Polys cells = {0};
+	Tiling t = {0};
 	for (int i = 0; i < made.n; i++) {
 		const int *c = made.corner[i];
-		polys_add(m->arena, &cells, (Vec[]){made.spots[c[0]], made.spots[c[1]], made.spots[c[2]]}, 3);
+		polys_add(m->arena, &t.cells, (Vec[]){made.spots[c[0]], made.spots[c[1]], made.spots[c[2]]}, 3);
 	}
-	return cells;
+	return t;
 }
 
-Polys mesh_cells(Arena *arena, const Pattern *pattern, double w, double h) {
-	Mesh m = {arena, pattern, w, h};
-	switch (pattern->kind) {
-	case K_TRIANGLES: return triangles(&m);
-	case K_SHARDS: return shards(&m);
-	case K_SPLINTERS: return splinters(&m);
-	case K_SQUARES: return squares(&m);
-	case K_HEXAGONS: return hexagons(&m);
-	case K_STRIPES: return stripes(&m);
-	case K_RAYS: return rays(&m);
-	default: return (Polys){0};
+static Tiling tiling_of(Mesh *m) {
+	switch (m->p->kind) {
+	case K_TRIANGLES: return triangles(m);
+	case K_SHARDS: return shards(m);
+	case K_SPLINTERS: return (Tiling){.cells = splinters(m)};
+	case K_SQUARES: return squares(m);
+	case K_HEXAGONS: return hexagons(m);
+	case K_STRIPES: return stripes(m);
+	case K_RAYS: return m->p->twist != 0 ? tiling_twisted_rays(m) : rays(m);
+	case K_CELLS: return tiling_cells(m);
+	case K_CUBES: return tiling_cubes(m);
+	case K_BRICKS: return tiling_bricks(m);
+	case K_HERRINGBONE: return tiling_herringbone(m);
+	case K_CHEVRONS: return tiling_chevrons(m);
+	case K_QUILT: return tiling_quilt(m);
+	case K_PENROSE: return tiling_penrose(m);
+	default: return (Tiling){0};
 	}
+}
+
+/* Whether the places of a tiling's cells keep neighbours apart with so many colours. */
+static bool has_order(const Pattern *p) {
+	switch (p->kind) {
+	case K_TRIANGLES: return p->color_count == 2;
+	case K_HEXAGONS: return p->color_count >= 3;
+	case K_BRICKS: return p->variant == V_BASKET;
+	case K_SHARDS: case K_SPLINTERS: case K_CELLS: return false;
+	default: return true;
+	}
+}
+
+Tiling mesh_tiling(Arena *arena, const Pattern *pattern, double w, double h) {
+	Mesh m = {arena, pattern, w, h};
+	Tiling t = tiling_of(&m);
+	if (!has_order(pattern)) t.tile = NULL;
+	for (int i = 0; t.tile && i < t.cells.n; i++) t.tile[i] = mod(t.tile[i], pattern->color_count);
+	return t;
 }

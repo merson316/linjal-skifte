@@ -4,7 +4,7 @@
 
 #include "pattern.h"
 
-#define LINK_ROOM 1024
+#define LINK_ROOM 1200
 
 /* A link that opens a pattern on Linjal's own page. The pattern is in the link itself, after the #,
  * which browsers don't send to the site, so nothing is kept anywhere and the link doesn't expire.

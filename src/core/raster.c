@@ -22,7 +22,8 @@ typedef struct {
 	float *change;    /* width + 2 to a row, all zero between outlines */
 	int low[BAND], high[BAND]; /* where in each row `change` was written */
 	Ink *cells;       /* sums of colour by cover, while drawing mesh cells */
-	float *cover;     /* sums of cover */
+	float *cover;     /* sums of cover; or the most there is, while drawing a line */
+	int line_low[BAND], line_high[BAND]; /* where in each row the line is */
 } Band;
 
 /* A piece of a side within one row and within the width, `height` of the row long: below 0
@@ -84,24 +85,32 @@ static void add_side(Band *b, Vec from, Vec to) {
 	}
 }
 
-/* Draws an outline given in pixels of the whole picture. As a cell, it's added to the sums. */
-static void draw_outline(Band *b, const Vec *p, int n, double scale_x, double scale_y, Rgba color,
-	double opacity, bool as_cell) {
+static void clear_rows(Band *b) {
+	for (int row = 0; row < b->rows; row++) {
+		b->low[row] = b->width;
+		b->high[row] = -1;
+	}
+}
+
+/* Adds the sides of an outline, scaled to pixels of the whole picture. */
+static void add_outline(Band *b, const Vec *p, int n, double scale_x, double scale_y) {
 	double low = INFINITY, high = -INFINITY;
 	for (int i = 0; i < n; i++) {
 		low = fmin(low, p[i].y);
 		high = fmax(high, p[i].y);
 	}
 	if (low * scale_y >= b->top + b->rows || high * scale_y <= b->top) return;
-	for (int row = 0; row < b->rows; row++) {
-		b->low[row] = b->width;
-		b->high[row] = -1;
-	}
 	for (int i = 0; i < n; i++) {
 		Vec from = p[i], to = p[i + 1 < n ? i + 1 : 0];
 		add_side(b, (Vec){from.x * scale_x, from.y * scale_y - b->top},
 			(Vec){to.x * scale_x, to.y * scale_y - b->top});
 	}
+}
+
+enum Into { TO_INK, TO_CELLS, TO_LINE };
+
+/* Draws what the sides added so far enclose, and forgets them. */
+static void sweep(Band *b, Rgba color, double opacity, enum Into into) {
 	Ink ink = {color.r, color.g, color.b};
 	for (int row = 0; row < b->rows; row++) {
 		if (b->high[row] < 0) continue;
@@ -113,7 +122,7 @@ static void draw_outline(Band *b, const Vec *p, int n, double scale_x, double sc
 			float share = fabsf(sum);
 			if (share < 1e-5f) continue;
 			if (share > 1) share = 1;
-			if (as_cell) {
+			if (into == TO_CELLS) {
 				Ink *cell = &b->cells[start + x];
 				cell->r += ink.r * share;
 				cell->g += ink.g * share;
@@ -121,11 +130,19 @@ static void draw_outline(Band *b, const Vec *p, int n, double scale_x, double sc
 				b->cover[start + x] += share;
 				continue;
 			}
+			if (into == TO_LINE) {
+				if (share > b->cover[start + x]) b->cover[start + x] = share;
+				continue;
+			}
 			share *= (float)opacity;
 			Ink *at = &b->ink[start + x];
 			at->r += (ink.r - at->r) * share;
 			at->g += (ink.g - at->g) * share;
 			at->b += (ink.b - at->b) * share;
+		}
+		if (into == TO_LINE) {
+			if (b->low[row] < b->line_low[row]) b->line_low[row] = b->low[row];
+			if (end > b->line_high[row]) b->line_high[row] = end;
 		}
 		memset(&change[b->low[row]], 0, (size_t)(b->high[row] - b->low[row] + 1) * sizeof(float));
 	}
@@ -147,10 +164,12 @@ static void finish_cells(Band *b) {
 	memset(b->cover, 0, (size_t)b->width * b->rows * sizeof(float));
 }
 
-/* A straight piece of a line, in pixels, with either end round or cut straight. */
-static void draw_piece(Band *b, Vec from, Vec to, double width, bool round_from, bool round_to,
-	Rgba color) {
-	double reach = width / 2, length = hypot(to.x - from.x, to.y - from.y);
+/* A straight piece of a line, in pixels, as wide as given at each end, and with either round or cut
+ * straight. */
+static void draw_piece(Band *b, Vec from, Vec to, const double widths[2], bool round_from,
+	bool round_to) {
+	double reach = fmax(widths[0], widths[1]) / 2, length = hypot(to.x - from.x, to.y - from.y);
+	if (reach <= 0) return;
 	if (fmax(from.y, to.y) + reach <= b->top || fmin(from.y, to.y) - reach >= b->top + b->rows) return;
 	Vec along = length > 0 ? (Vec){(to.x - from.x) / length, (to.y - from.y) / length} : (Vec){1, 0};
 	enum { MOST = 24 };
@@ -160,7 +179,7 @@ static void draw_piece(Band *b, Vec from, Vec to, double width, bool round_from,
 	for (int end = 0; end < 2; end++) {
 		Vec at = end ? from : to;
 		bool round = end ? round_from : round_to;
-		double side = end ? -reach : reach;
+		double side = end ? -widths[0] / 2 : widths[1] / 2;
 		for (int i = 0; i <= steps; i += round ? 1 : steps) {
 			/* From a quarter turn left of the way it points to a quarter right. */
 			double turn = M_PI * (0.5 - (double)i / steps);
@@ -169,47 +188,112 @@ static void draw_piece(Band *b, Vec from, Vec to, double width, bool round_from,
 				at.y + along.y * forward + along.x * left};
 		}
 	}
-	draw_outline(b, p, n, 1, 1, color, 1, false);
+	clear_rows(b);
+	add_outline(b, p, n, 1, 1);
+	sweep(b, (Rgba){0}, 1, TO_LINE);
 }
 
-static void draw_line(Band *b, const Item *item) {
-	double scale = sqrt(b->scale_x * b->scale_y), width = item->width * scale;
-	for (int i = 0; i < item->chain_count; i++) {
-		Chain chain = item->chains[i];
-		int sides = chain.closed ? chain.n : chain.n - 1;
-		bool on = true, started = true; /* drawing, and at the start of a dash */
-		double left = item->dash * scale;
-		for (int k = 0; k < sides; k++) {
-			Vec from = chain.p[k], to = chain.p[(k + 1) % chain.n];
-			from = (Vec){from.x * b->scale_x, from.y * b->scale_y};
-			to = (Vec){to.x * b->scale_x, to.y * b->scale_y};
-			if (item->dash <= 0) {
-				draw_piece(b, from, to, width, true, true, item->color);
-				continue;
+/* A chain as it's walked, in pixels. */
+typedef struct {
+	const Item *item;
+	double width, whole; /* of the line, and how long all of it is if it tapers */
+} Pen;
+
+static double width_at(const Pen *pen, double along) {
+	if (!pen->item->tapers) return pen->width;
+	return pen->width * fmax(1 - fabs(along / pen->whole * 2 - 1), 0);
+}
+
+/* From one place to another on a side that begins `before` along the line. */
+static void draw_span(Band *b, const Pen *pen, Vec from, Vec to, double before, bool round_from,
+	bool round_to) {
+	double after = before + hypot(to.x - from.x, to.y - from.y), half = pen->whole / 2;
+	if (pen->item->tapers && before < half && after > half) {
+		double t = (half - before) / (after - before);
+		Vec middle = {from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t};
+		draw_piece(b, from, middle, (double[]){width_at(pen, before), pen->width}, round_from, true);
+		draw_piece(b, middle, to, (double[]){pen->width, width_at(pen, after)}, true, round_to);
+		return;
+	}
+	draw_piece(b, from, to, (double[]){width_at(pen, before), width_at(pen, after)}, round_from,
+		round_to);
+}
+
+static void draw_chain(Band *b, const Item *item, const Chain *chain) {
+	double scale = sqrt(b->scale_x * b->scale_y), along = 0;
+	Pen pen = {item, item->width * scale, 0};
+	int sides = chain->closed ? chain->n : chain->n - 1;
+	bool on = true, started = true; /* drawing, and at the start of a dash */
+	double left = item->dash * scale;
+	for (int k = 0; item->tapers && k < sides; k++) {
+		Vec from = chain->p[k], to = chain->p[(k + 1) % chain->n];
+		pen.whole += hypot((to.x - from.x) * b->scale_x, (to.y - from.y) * b->scale_y);
+	}
+	for (int k = 0; k < sides; k++) {
+		Vec from = chain->p[k], to = chain->p[(k + 1) % chain->n];
+		from = (Vec){from.x * b->scale_x, from.y * b->scale_y};
+		to = (Vec){to.x * b->scale_x, to.y * b->scale_y};
+		double length = hypot(to.x - from.x, to.y - from.y), at = 0;
+		if (item->dash <= 0) draw_span(b, &pen, from, to, along, true, true);
+		while (item->dash > 0 && at < length) {
+			double next = fmin(at + left, length);
+			bool ends = at + left <= length;
+			if (on) {
+				Vec a = {from.x + (to.x - from.x) * at / length, from.y + (to.y - from.y) * at / length};
+				Vec c = {from.x + (to.x - from.x) * next / length,
+					from.y + (to.y - from.y) * next / length};
+				/* Round where the line turns a corner mid-dash, whatever its ends are. */
+				draw_span(b, &pen, a, c, along + at, item->round_cap || !started, item->round_cap || !ends);
+				started = false;
 			}
-			double length = hypot(to.x - from.x, to.y - from.y), at = 0;
-			while (at < length) {
-				double next = fmin(at + left, length);
-				bool ends = at + left <= length;
-				if (on) {
-					Vec a = {from.x + (to.x - from.x) * at / length,
-						from.y + (to.y - from.y) * at / length};
-					Vec c = {from.x + (to.x - from.x) * next / length,
-						from.y + (to.y - from.y) * next / length};
-					/* Round where the line turns a corner mid-dash, whatever its ends are. */
-					draw_piece(b, a, c, width, item->round_cap || !started, item->round_cap || !ends,
-						item->color);
-					started = false;
-				}
-				left -= next - at;
-				at = next;
-				if (ends) {
-					on = !on;
-					started = on;
-					left = (on ? item->dash : item->gap) * scale;
-				}
+			left -= next - at;
+			at = next;
+			if (ends) {
+				on = !on;
+				started = on;
+				left = (on ? item->dash : item->gap) * scale;
 			}
 		}
+		along += length;
+	}
+}
+
+/* The colour of a line at a share of the way through its ramp. */
+static Ink ramp_at(const Item *item, double share) {
+	double at = fmin(fmax(share, 0), 1) * (item->ramp_count - 1);
+	int from = (int)fmin(at, item->ramp_count - 2);
+	float t = (float)(at - from);
+	Rgba a = item->ramp[from], b = item->ramp[from + 1];
+	return (Ink){a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t};
+}
+
+/* All of a line's pieces are gathered first and then drawn at once, so it's no heavier where they
+ * overlap. */
+static void draw_line(Band *b, const Item *item, double w, double h) {
+	for (int row = 0; row < b->rows; row++) {
+		b->line_low[row] = b->width;
+		b->line_high[row] = -1;
+	}
+	for (int i = 0; i < item->chain_count; i++) draw_chain(b, item, &item->chains[i]);
+	double angle = item->ramp_angle * M_PI / 180, c = cos(angle), s = sin(angle);
+	double reach = fabs(c) * w + fabs(s) * h, step = reach > 0 ? c / b->scale_x / reach : 0;
+	Ink ink = {item->color.r, item->color.g, item->color.b};
+	for (int row = 0; row < b->rows; row++) {
+		int low = b->line_low[row], high = b->line_high[row];
+		if (high < low) continue;
+		float *cover = &b->cover[(size_t)row * b->width];
+		Ink *line = &b->ink[(size_t)row * b->width];
+		double y = (b->top + row + 0.5) / b->scale_y - h / 2;
+		double first = reach > 0 ? (y * s + (0.5 / b->scale_x - w / 2) * c) / reach + 0.5 : 0;
+		for (int x = low; x <= high; x++) {
+			if (cover[x] <= 0) continue;
+			float share = cover[x] * (float)item->opacity;
+			if (item->ramp_count > 1) ink = ramp_at(item, first + x * step);
+			line[x].r += (ink.r - line[x].r) * share;
+			line[x].g += (ink.g - line[x].g) * share;
+			line[x].b += (ink.b - line[x].b) * share;
+		}
+		memset(&cover[low], 0, (size_t)(high - low + 1) * sizeof(float));
 	}
 }
 
@@ -243,14 +327,15 @@ static void draw_band(Band *b, const Scene *scene) {
 	for (int i = 0; i < scene->count; i++) {
 		const Item *item = &scene->items[i];
 		if (item->type == I_LINE) {
-			draw_line(b, item);
+			draw_line(b, item, scene->w, scene->h);
 		} else if (item->type == I_RADIAL) {
 			draw_radial(b, item);
 		} else {
 			bool cell = item->type == I_MESH_CELL;
+			clear_rows(b);
 			for (int k = 0; k < item->shape.n; k++)
-				draw_outline(b, item->shape.v[k].p, item->shape.v[k].n, b->scale_x, b->scale_y,
-					item->color, item->opacity, cell);
+				add_outline(b, item->shape.v[k].p, item->shape.v[k].n, b->scale_x, b->scale_y);
+			sweep(b, item->color, item->opacity, cell ? TO_CELLS : TO_INK);
 			if (cell && (i + 1 == scene->count || scene->items[i + 1].type != I_MESH_CELL))
 				finish_cells(b);
 		}
@@ -311,7 +396,7 @@ static Pattern with_count_for(Pattern p, int percent) {
 	double more = 100.0 / percent;
 	switch (p.kind) {
 	case K_RAYS: case K_RINGS: case K_WAVES: case K_PEAKS: case K_STEPS: break;
-	case K_BUBBLES: case K_BLOBS: case K_WASH: more *= more; break;
+	case K_BUBBLES: case K_BLOBS: case K_WASH: case K_CONFETTI: more *= more; break;
 	default: return p;
 	}
 	p.count = (int)(p.count * more + 0.5);

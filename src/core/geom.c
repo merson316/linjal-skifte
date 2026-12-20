@@ -64,17 +64,49 @@ static double side_of(Vec at, Vec on, Vec normal) {
 	return (at.x - on.x) * normal.x + (at.y - on.y) * normal.y;
 }
 
-Poly poly_clip(Arena *arena, Poly poly, Vec on, Vec normal) {
-	Poly kept = {arena_alloc(arena, (size_t)poly.n * 2 * sizeof(Vec)), 0};
-	for (int i = 0; i < poly.n; i++) {
-		Vec a = poly.p[i], b = poly.p[(i + 1) % poly.n];
+static int clip_into(Vec *kept, const Vec *p, int count, Vec on, Vec normal) {
+	int n = 0;
+	for (int i = 0; i < count; i++) {
+		Vec a = p[i], b = p[(i + 1) % count];
 		double side_a = side_of(a, on, normal), side_b = side_of(b, on, normal);
-		if (side_a <= 0) kept.p[kept.n++] = a;
+		if (side_a <= 0) kept[n++] = a;
 		if ((side_a < 0) != (side_b < 0) && side_a != 0 && side_b != 0) {
 			double t = side_a / (side_a - side_b);
-			kept.p[kept.n++] = (Vec){a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t};
+			kept[n++] = (Vec){a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t};
 		}
 	}
+	return n;
+}
+
+int corners_tidy(Vec *p, int count) {
+	const double closest = 0.01;
+	int n = 0;
+	for (int i = 0; i < count; i++)
+		if (!n || hypot(p[i].x - p[n - 1].x, p[i].y - p[n - 1].y) > closest) p[n++] = p[i];
+	if (n > 1 && hypot(p[0].x - p[n - 1].x, p[0].y - p[n - 1].y) <= closest) n--;
+	return n;
+}
+
+int corners_clip(Vec *corners, int count, Vec on, Vec normal) {
+	Vec few[64], *before = count <= 64 ? few : malloc((size_t)count * sizeof(Vec));
+	must(before);
+	memcpy(before, corners, (size_t)count * sizeof(Vec));
+	int n = clip_into(corners, before, count, on, normal);
+	if (before != few) free(before);
+	return n;
+}
+
+int corners_in_box(Vec *corners, int count, double w, double h) {
+	count = corners_clip(corners, count, (Vec){0, 0}, (Vec){-1, 0});
+	count = corners_clip(corners, count, (Vec){w, 0}, (Vec){1, 0});
+	count = corners_clip(corners, count, (Vec){0, 0}, (Vec){0, -1});
+	count = corners_clip(corners, count, (Vec){0, h}, (Vec){0, 1});
+	return corners_tidy(corners, count);
+}
+
+Poly poly_clip(Arena *arena, Poly poly, Vec on, Vec normal) {
+	Poly kept = {arena_alloc(arena, (size_t)poly.n * 2 * sizeof(Vec)), 0};
+	kept.n = clip_into(kept.p, poly.p, poly.n, on, normal);
 	return kept;
 }
 
@@ -82,14 +114,18 @@ Poly poly_in_box(Arena *arena, Poly poly, double w, double h) {
 	poly = poly_clip(arena, poly, (Vec){0, 0}, (Vec){-1, 0});
 	poly = poly_clip(arena, poly, (Vec){w, 0}, (Vec){1, 0});
 	poly = poly_clip(arena, poly, (Vec){0, 0}, (Vec){0, -1});
-	return poly_clip(arena, poly, (Vec){0, h}, (Vec){0, 1});
+	poly = poly_clip(arena, poly, (Vec){0, h}, (Vec){0, 1});
+	poly.n = corners_tidy(poly.p, poly.n);
+	return poly;
 }
 
-double poly_area(Poly poly) {
+double poly_signed_area(Poly poly) {
 	double twice = 0;
 	for (int i = 0; i < poly.n; i++) {
 		Vec a = poly.p[i], b = poly.p[(i + 1) % poly.n];
 		twice += a.x * b.y - b.x * a.y;
 	}
-	return fabs(twice) / 2;
+	return twice / 2;
 }
+
+double poly_area(Poly poly) { return fabs(poly_signed_area(poly)); }

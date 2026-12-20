@@ -24,7 +24,8 @@ enum {
 	WIDTH = 860, HEIGHT = 584, RAIL = 340,
 	LEFT = RAIL + 24, ACROSS = WIDTH - LEFT - 24, /* of a page */
 	PREVIEW_W = 308, PREVIEW_H = 173,
-	TILE_W = 88, TILE_H = 88, TILE_PICTURE_H = 62,
+	TILE_W = 72, TILE_H = 72, TILE_PICTURE_H = 52, TILES = 6, /* across */
+	SET_W = 88, SET_H = 60, SETS_ACROSS = 5,
 	CARD_H = 60,
 };
 
@@ -81,7 +82,7 @@ static struct {
 	/* As they were before the user changed them here; they can be changed elsewhere too. */
 	bool startup_before, saver_before, lock_before, asked_to_update;
 	int minutes_before;
-	uint32_t seed; /* of the preview */
+	uint64_t seed; /* of the preview */
 	Pattern shown;
 	uint32_t *pictures[KIND_COUNT + 1];
 	SIZE sizes[KIND_COUNT + 1];
@@ -101,8 +102,9 @@ static struct {
 	SIZE screen, preview, tile;
 } artist = {.kinds_drawn = KIND_COUNT};
 
-/* A seed that gives each kind, for its picture. */
-static const uint32_t SEEDS[KIND_COUNT] = {4, 7, 6, 30, 10, 36, 15, 1, 25, 18, 2, 59, 3, 31, 23};
+/* A seed for each kind that makes a picture which shows well in a tile. */
+static const uint32_t SEEDS[KIND_COUNT] = {2, 4, 7, 10, 3, 14, 11, 14, 7, 12, 10, 10, 2, 10, 10,
+	14, 2, 14, 4, 7, 7, 7, 4, 10, 7, 16, 4, 12, 12};
 
 /* Takes the next picture to draw; the preview goes first. False if there's none. */
 static bool next_picture(int *number, Pattern *pattern, int *percent, SIZE *screen, SIZE *size) {
@@ -116,8 +118,8 @@ static bool next_picture(int *number, Pattern *pattern, int *percent, SIZE *scre
 		return true;
 	}
 	if (artist.kinds_drawn == KIND_COUNT) return false;
-	*number = artist.kinds_drawn++;
-	*pattern = pattern_random(SEEDS[*number]);
+	*number = KIND_ORDER[artist.kinds_drawn++];
+	*pattern = pattern_random_of(SEEDS[*number], (enum Kind)*number);
 	*percent = 160; /* or there'd be too much in it to see at this size */
 	*screen = *size = artist.tile;
 	return true;
@@ -226,7 +228,7 @@ static void show_choice(void) {
 	enable(IDC_USE, possible && (dialog.first_run || FindWindowW(TRAY_CLASS, NULL)));
 	enable(IDC_ANOTHER, possible);
 	if (possible) {
-		uint32_t used;
+		uint64_t used;
 		dialog.shown = settings_pick(s, dialog.seed, &used);
 		want_pictures(false);
 	}
@@ -378,31 +380,33 @@ static void draw_kind(Canvas *c, const Control *control, State state) {
 		DT_CENTER | ONE_LINE);
 }
 
-/* The colours that a tile stands for. */
-static void colors_of_tile(int number, COLORREF out[4]) {
+/* The colours that a tile stands for, and how many. */
+static int colors_of_tile(int number, COLORREF out[MOST_COLORS]) {
 	Rgba made_up[4] = {0};
+	int count = number < SET_COUNT ? SETS[number].count : 4;
 	if (number == SET_MADE_UP) pattern_made_up_colors(dialog.seed, made_up);
-	for (int i = 0; i < 4; i++)
+	for (int i = 0; i < count; i++)
 		out[i] = number == SET_OWN ? of_number(dialog.settings.own_colors[i]) :
 			number == SET_ACCENT ? of_number(dialog.settings.accent_colors[i]) :
-			number == SET_MADE_UP ? of_rgba(made_up[i]) : of_number(SET_COLORS[number][i]);
+			number == SET_MADE_UP ? of_rgba(made_up[i]) : of_number(SETS[number].colors[i]);
+	return count;
 }
 
 static void draw_set(Canvas *c, const Control *control, State state) {
 	const Palette *p = &dialog.colors;
-	COLORREF colors[4];
-	colors_of_tile(control->id - IDC_SETS, colors);
+	COLORREF colors[MOST_COLORS];
+	int count = colors_of_tile(control->id - IDC_SETS, colors), last = count - 1;
 	int bar = px(30), w = c->w;
 	card(c, 0, 0, w, c->h, state.down ? p->card_down : state.hot ? p->card_hot : p->card);
 	/* Round at the ends and straight between. */
 	int x = px(8), across = w - 2 * x, y = px(8);
-	for (int i = 0; i < 4; i++) {
-		int from = x + across * i / 4, to = x + across * (i + 1) / 4, over = px(4);
-		canvas_round(c, from, y, to - from, bar - y + px(4), i == 0 || i == 3 ? over : 0, colors[i]);
+	for (int i = 0; i < count; i++) {
+		int from = x + across * i / count, to = x + across * (i + 1) / count, over = px(4);
+		canvas_round(c, from, y, to - from, bar - y + px(4), i == 0 || i == last ? over : 0, colors[i]);
 		if (i == 0) canvas_round(c, to - over, y, over, bar - y + px(4), 0, colors[i]);
-		if (i == 3) canvas_round(c, from, y, over, bar - y + px(4), 0, colors[i]);
+		if (i == last) canvas_round(c, from, y, over, bar - y + px(4), 0, colors[i]);
 	}
-	canvas_text(c, control->text, (RECT){px(8), px(34), w - px(6), c->h - px(2)}, dialog.small,
+	canvas_text(c, control->text, (RECT){px(7), px(34), w - px(3), c->h - px(2)}, dialog.small,
 		state.ticked ? p->text : p->faint, ONE_LINE);
 	if (state.ticked) {
 		canvas_ring(c, 0, 0, w, c->h, px(6), px(2), p->accent);
@@ -507,8 +511,9 @@ static void draw_preview(Canvas *c) {
 	canvas_ring(c, x, y, w, h, px(8), 1, p->border);
 	wchar_t text[96];
 	int set = dialog.shown.set;
-	_snwprintf(text, ARRAYSIZE(text), L"%hs  \x00b7  %hs", KIND_NAMES[dialog.shown.kind],
-		set == SET_ACCENT ? "Accent colour" : set == SET_OWN ? "Your colours" : set == SET_MADE_UP ? "Made-up colours" : SET_NAMES[set]);
+	_snwprintf(text, ARRAYSIZE(text), L"%hs  \x00b7  %hs", KINDS[dialog.shown.kind].name,
+		set == SET_ACCENT ? "Accent colour" : set == SET_OWN ? "Your colours" : set == SET_MADE_UP ? "Made-up colours" :
+		set == SET_RETIRED ? WOODLAND.name : SETS[set].name);
 	canvas_text(c, text, (RECT){px(16), px(193), px(16 + PREVIEW_W), px(215)}, dialog.small, p->faint, DT_CENTER | ONE_LINE);
 }
 
@@ -595,15 +600,16 @@ static void add_all(void) {
 	add(IDC_ALL_KINDS, T_LINK, P_PATTERNS, right - 154, 22, 84, 28, L"Select all", NULL);
 	add(IDC_NO_KINDS, T_LINK, P_PATTERNS, right - 64, 22, 64, 28, L"Clear", NULL);
 	for (int i = 0; i < KIND_COUNT; i++)
-		add(IDC_KINDS + i, T_KIND, P_PATTERNS, LEFT + i % 5 * (TILE_W + 8), 72 + i / 5 * (TILE_H + 12),
-			TILE_W, TILE_H, wide(KIND_NAMES[i], i), NULL);
+		add(IDC_KINDS + KIND_ORDER[i], T_KIND, P_PATTERNS, LEFT + i % TILES * (TILE_W + 8),
+			72 + i / TILES * (TILE_H + 10), TILE_W, TILE_H, wide(KINDS[KIND_ORDER[i]].name, i), NULL);
 
 	add(IDC_ALL_SETS, T_LINK, P_COLORS, right - 154, 22, 84, 28, L"Select all", NULL);
 	add(IDC_NO_SETS, T_LINK, P_COLORS, right - 64, 22, 64, 28, L"Clear", NULL);
 	for (int i = 0; i < SET_COUNT + 3; i++)
-		add(IDC_SETS + i, T_SET, P_COLORS, LEFT + i % 4 * 120, 72 + i / 4 * 72, 112, 60,
+		add(IDC_SETS + i, T_SET, P_COLORS, LEFT + i % SETS_ACROSS * (SET_W + 8),
+			72 + i / SETS_ACROSS * (SET_H + 10), SET_W, SET_H,
 			i == SET_MADE_UP ? L"Made-up" : i == SET_OWN ? L"Your colours" :
-			i == SET_ACCENT ? L"Accent colour" : wide(SET_NAMES[i], KIND_COUNT + i), NULL);
+			i == SET_ACCENT ? L"Accent colour" : wide(SETS[i].name, KIND_COUNT + i), NULL);
 	static const wchar_t *const own[4] = {L"Background", L"Second colour", L"Third colour", L"Fourth colour"};
 	for (int i = 0; i < 4; i++)
 		add(IDC_OWN + i, T_OWN, P_COLORS, right - 196 + i * 46, OWN_Y + 11, 38, 38, own[i], NULL);

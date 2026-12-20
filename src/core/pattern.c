@@ -1,29 +1,81 @@
 #include "pattern.h"
 
 #include <math.h>
+#include <stddef.h>
 
 #include "color.h"
 #include "num.h"
 
-const char *const KIND_NAMES[KIND_COUNT] = {"Triangles", "Shards", "Splinters", "Squares",
-	"Hexagons", "Stripes", "Rays", "Waves", "Peaks", "Steps", "Bubbles", "Rings", "Dots", "Blobs",
-	"Colour wash"};
+#define LAYERED 2, {"bands", "lines"}
+#define NO_VARIANTS 0, {0}
+#define NO_MARKS 0, {0}
+#define USUAL_COUNTS {3, 8}
 
-const char *const SET_NAMES[SET_COUNT] = {"Dusk", "Woodland", "Deep sea", "Ember", "Forest",
-	"Candy", "Ice", "Neon", "Clay", "Ink", "Orchard", "Plum"};
-
-const uint32_t SET_COLORS[SET_COUNT][4] = {
-	{0x1d1b4b, 0x7a3cff, 0xff3d81, 0xffc53d}, {0x3a3240, 0x4e4f30, 0x7d7d2f, 0xa0977b},
-	{0x04162e, 0x0b4f8a, 0x19b3c4, 0xb8f5e0}, {0x1f0a0a, 0x8a1c1c, 0xf25c1f, 0xffd36b},
-	{0x0b1f17, 0x1f6b47, 0x7fc96b, 0xf2f0c4}, {0x2b1055, 0xd53f8c, 0xff9ec4, 0xfff1b8},
-	{0x0a1128, 0x274690, 0x8fb8ed, 0xf1f7ff}, {0x0a0a14, 0x00e5ff, 0xff2bd6, 0xf9f871},
-	{0x2d1e17, 0xa4553b, 0xe0a76f, 0xf6e7cf}, {0x101014, 0x3a3a46, 0x9a9aa8, 0xf2f2f5},
-	{0x1b2a1f, 0xd1495b, 0xedae49, 0x66a182}, {0x1a0b2e, 0x5b2a86, 0xc964cf, 0xffd6f5},
+const KindInfo KINDS[KIND_COUNT] = {
+	[K_TRIANGLES] = {"Triangles", "triangles", F_MESH, {24, 90}, USUAL_COUNTS, NO_VARIANTS, NO_MARKS},
+	[K_SHARDS] = {"Shards", "shards", F_MESH, {24, 90}, USUAL_COUNTS, NO_VARIANTS, NO_MARKS},
+	[K_SPLINTERS] = {"Splinters", "splinters", F_MESH, {60, 160}, USUAL_COUNTS, NO_VARIANTS, NO_MARKS},
+	[K_SQUARES] = {"Squares", "squares", F_MESH, {24, 90}, USUAL_COUNTS, NO_VARIANTS, NO_MARKS},
+	[K_HEXAGONS] = {"Hexagons", "hexagons", F_MESH, {24, 90}, USUAL_COUNTS, NO_VARIANTS, NO_MARKS},
+	[K_STRIPES] = {"Stripes", "stripes", F_MESH, {24, 90}, USUAL_COUNTS, NO_VARIANTS, NO_MARKS},
+	[K_RAYS] = {"Rays", "rays", F_MESH, {24, 90}, {8, 36}, NO_VARIANTS, NO_MARKS},
+	[K_WAVES] = {"Waves", "waves", F_LAYERS, {40, 140}, USUAL_COUNTS, LAYERED, NO_MARKS},
+	[K_PEAKS] = {"Peaks", "peaks", F_LAYERS, {40, 140}, USUAL_COUNTS, LAYERED, NO_MARKS},
+	[K_STEPS] = {"Steps", "steps", F_LAYERS, {30, 100}, USUAL_COUNTS, LAYERED, NO_MARKS},
+	[K_BUBBLES] = {"Bubbles", "bubbles", F_STREWN, {8, 28}, {20, 140}, NO_VARIANTS,
+		6, {M_CIRCLE, M_SQUARE, M_DIAMOND, M_TRIANGLE, M_HEXAGON, M_STAR}},
+	[K_RINGS] = {"Rings", "rings", F_LAYERS, {24, 90}, {4, 14}, NO_VARIANTS,
+		5, {M_CIRCLE, M_SQUARE, M_DIAMOND, M_HEXAGON, M_STAR}},
+	[K_DOTS] = {"Dots", "dots", F_STREWN, {12, 36}, USUAL_COUNTS, NO_VARIANTS,
+		6, {M_CIRCLE, M_SQUARE, M_DIAMOND, M_HEXAGON, M_STAR, M_CROSS}},
+	[K_BLOBS] = {"Blobs", "blobs", F_STREWN, {50, 140}, {3, 9}, NO_VARIANTS, NO_MARKS},
+	[K_WASH] = {"Colour wash", "wash", F_LAYERS, {50, 120}, USUAL_COUNTS, NO_VARIANTS, NO_MARKS},
+	[K_CELLS] = {"Cells", "cells", F_MESH, {30, 110}, USUAL_COUNTS, NO_VARIANTS, NO_MARKS},
+	[K_CUBES] = {"Cubes", "cubes", F_MESH, {30, 110}, USUAL_COUNTS, NO_VARIANTS, NO_MARKS},
+	[K_BRICKS] = {"Bricks", "bricks", F_MESH, {16, 60}, USUAL_COUNTS,
+		3, {"running", "stacked", "basket"}, NO_MARKS},
+	[K_HERRINGBONE] = {"Herringbone", "herringbone", F_MESH, {14, 50}, USUAL_COUNTS, NO_VARIANTS, NO_MARKS},
+	[K_CHEVRONS] = {"Chevrons", "chevrons", F_MESH, {20, 80}, USUAL_COUNTS, NO_VARIANTS, NO_MARKS},
+	[K_QUILT] = {"Quilt", "quilt", F_MESH, {30, 100}, USUAL_COUNTS, NO_VARIANTS, NO_MARKS},
+	[K_PENROSE] = {"Penrose", "penrose", F_MESH, {24, 80}, USUAL_COUNTS, NO_VARIANTS, NO_MARKS},
+	[K_PLAID] = {"Plaid", "plaid", F_LAYERS, {16, 70}, USUAL_COUNTS, 2, {"gingham", "tartan"}, NO_MARKS},
+	[K_SCALES] = {"Scales", "scales", F_LAYERS, {24, 80}, {2, 5}, 2, {"rings", "flat"}, NO_MARKS},
+	[K_ARCHES] = {"Arches", "arches", F_LAYERS, {50, 160}, {2, 6},
+		3, {"corners", "rainbows", "rings"}, NO_MARKS},
+	[K_CONFETTI] = {"Confetti", "confetti", F_STREWN, {10, 32}, {40, 260}, NO_VARIANTS,
+		7, {M_MIXED, M_STRIP, M_CIRCLE, M_SQUARE, M_TRIANGLE, M_STAR, M_CROSS}},
+	[K_CONTOURS] = {"Contours", "contours", F_LINES, {40, 160}, {8, 24},
+		3, {"lines", "bands", "map"}, NO_MARKS},
+	[K_TRUCHET] = {"Truchet", "truchet", F_LINES, {20, 70}, USUAL_COUNTS,
+		3, {"arcs", "lines", "triangles"}, NO_MARKS},
+	[K_FLOW] = {"Flow", "flow", F_LINES, {10, 36}, USUAL_COUNTS, 2, {"even", "tapered"}, NO_MARKS},
 };
 
-typedef struct {
-	int low, high;
-} Span;
+const enum Kind KIND_ORDER[KIND_COUNT] = {K_TRIANGLES, K_SHARDS, K_SPLINTERS, K_CELLS, K_SQUARES,
+	K_HEXAGONS, K_CUBES, K_BRICKS, K_HERRINGBONE, K_CHEVRONS, K_QUILT, K_PENROSE, K_STRIPES, K_RAYS,
+	K_WAVES, K_PEAKS, K_STEPS, K_RINGS, K_PLAID, K_SCALES, K_ARCHES, K_WASH,
+	K_BUBBLES, K_DOTS, K_BLOBS, K_CONFETTI, K_CONTOURS, K_TRUCHET, K_FLOW};
+
+const ColorSet SETS[SET_COUNT] = {
+	{"Dusk", 4, {0x1d1b4b, 0x7a3cff, 0xff3d81, 0xffc53d}},
+	{"Deep sea", 4, {0x04162e, 0x0b4f8a, 0x19b3c4, 0xb8f5e0}},
+	{"Ember", 4, {0x1f0a0a, 0x8a1c1c, 0xf25c1f, 0xffd36b}},
+	{"Forest", 4, {0x0b1f17, 0x1f6b47, 0x7fc96b, 0xf2f0c4}},
+	{"Candy", 4, {0x2b1055, 0xd53f8c, 0xff9ec4, 0xfff1b8}},
+	{"Ice", 4, {0x0a1128, 0x274690, 0x8fb8ed, 0xf1f7ff}},
+	{"Neon", 4, {0x0a0a14, 0x00e5ff, 0xff2bd6, 0xf9f871}},
+	{"Clay", 4, {0x2d1e17, 0xa4553b, 0xe0a76f, 0xf6e7cf}},
+	{"Ink", 4, {0x101014, 0x3a3a46, 0x9a9aa8, 0xf2f2f5}},
+	{"Orchard", 4, {0x1b2a1f, 0xd1495b, 0xedae49, 0x66a182}},
+	{"Plum", 4, {0x1a0b2e, 0x5b2a86, 0xc964cf, 0xffd6f5}},
+	{"Paper", 4, {0xf4efe6, 0xd9cbb3, 0x8c7b6b, 0x2e2a26}},
+	{"Primary", 4, {0xf2ead8, 0x1f4e9c, 0xe0412b, 0xf2b705}},
+	{"Sunset", 4, {0x2a0f3d, 0x9b2f6f, 0xf0745a, 0xffd8a8}},
+	{"Print", 4, {0xfbf6ec, 0xff6f91, 0x3d5afe, 0xffd166}},
+	{"Rust Belt", 5, {0x190612, 0xdb0608, 0xf5c509, 0x2ae77d, 0x10578a}},
+	{"Game Show", 4, {0x141518, 0xb01a33, 0xd21f3c, 0xe5e6e8}},
+};
+const ColorSet WOODLAND = {"Woodland", 4, {0x3a3240, 0x4e4f30, 0x7d7d2f, 0xa0977b}};
 
 static Rgba of_hex(uint32_t hex) {
 	return (Rgba){(uint8_t)(hex >> 16), (uint8_t)(hex >> 8), (uint8_t)hex, 255};
@@ -31,54 +83,113 @@ static Rgba of_hex(uint32_t hex) {
 
 static int pick(Rng *rng, int count) { return (int)(rng_next(rng) * count); }
 
-static int between(Rng *rng, int low, int high) {
-	return (int)js_round(low + rng_next(rng) * (high - low));
-}
+static double among(Rng *rng, double low, double high) { return low + rng_next(rng) * (high - low); }
+
+static int between(Rng *rng, int low, int high) { return (int)js_round(among(rng, low, high)); }
 
 static double hundredths(double x) { return js_round(x * 100) / 100; }
 
-static Span counts_of(enum Kind kind) {
-	switch (kind) {
-	case K_RAYS: return (Span){8, 36};
-	case K_BUBBLES: return (Span){20, 140};
-	case K_RINGS: return (Span){4, 14};
-	case K_BLOBS: return (Span){3, 9};
-	default: return (Span){3, 8};
+static double share(Rng *rng, double low, double high) { return hundredths(among(rng, low, high)); }
+
+static void take_colors(Pattern *p, const ColorSet *set, bool reversed, bool fewer) {
+	for (int i = 0; i < set->count; i++) {
+		/* Fewer is one gone after the first, so the base stays. */
+		if (fewer && i == 1) continue;
+		p->colors[p->color_count++] = of_hex(set->colors[reversed ? set->count - 1 - i : i]);
 	}
 }
 
-static Span sizes_of(enum Kind kind) {
-	switch (kind) {
-	case K_BUBBLES: return (Span){8, 28};
-	case K_DOTS: return (Span){12, 36};
-	case K_BLOBS: return (Span){50, 140};
-	case K_WASH: return (Span){50, 120};
-	case K_SPLINTERS: return (Span){60, 160};
-	case K_WAVES:
-	case K_PEAKS: return (Span){40, 140};
-	case K_STEPS: return (Span){30, 100};
-	default: return (Span){24, 90};
+bool pattern_is_lines(const Pattern *p) {
+	switch (p->kind) {
+	case K_FLOW: return true;
+	case K_TRUCHET: return p->variant != V_HALVES;
+	case K_CONTOURS: return p->variant == V_CONTOUR_LINES;
+	case K_WAVES: case K_PEAKS: case K_STEPS: return p->variant == V_LINES;
+	default: return false;
 	}
 }
 
-Pattern pattern_random(uint32_t seed) {
-	/* The draws are in Linjal's order, used or not: each one moves the next along. */
+bool pattern_takes_outlines(const Pattern *p) {
+	return KINDS[p->kind].family != F_MESH && p->kind != K_WASH && !pattern_is_lines(p);
+}
+
+/* A family first, then a kind in it, so the many tilings don't crowd out the few kinds of lines. */
+static enum Kind pick_kind(Rng *rng) {
+	enum Family family = (enum Family)pick(rng, FAMILY_COUNT);
+	int first = 0, count = 0;
+	while (KINDS[KIND_ORDER[first]].family != family) first++;
+	while (first + count < KIND_COUNT && KINDS[KIND_ORDER[first + count]].family == family) count++;
+	return KIND_ORDER[first + pick(rng, count)];
+}
+
+static Pattern throw_all(uint32_t seed, const enum Kind *wanted) {
+	/* The draws are in Linjal's order: each one moves the next along. */
 	Rng rng = rng_make((double)seed * 2654435761.0 + 17);
 	Pattern p = {0};
-	p.kind = (enum Kind)pick(&rng, KIND_COUNT);
+	p.kind = pick_kind(&rng);
+	if (wanted) p.kind = *wanted;
+	const KindInfo *kind = &KINDS[p.kind];
 	p.set = pick(&rng, SET_COUNT);
-	bool light_first = rng_next(&rng) < 0.25;
-	bool fewer = rng_next(&rng) < 0.25;
-	for (int i = 0; i < 4; i++) {
-		if (fewer && i == 1) continue;
-		p.colors[p.color_count++] = of_hex(SET_COLORS[p.set][light_first ? 3 - i : i]);
-	}
-	Span counts = counts_of(p.kind), sizes = sizes_of(p.kind);
-	/* Only a mesh has lines, and only for a mesh is this drawn. */
-	p.has_lines = p.kind <= K_RAYS && rng_next(&rng) < 0.35;
-	p.size = between(&rng, sizes.low, sizes.high);
-	p.stray = hundredths(rng_next(&rng));
+	bool reversed = rng_next(&rng) < 0.25;
+	bool fewer = rng_next(&rng) < 0.25 && SETS[p.set].count > 3;
+	take_colors(&p, &SETS[p.set], reversed, fewer);
+	if (kind->variant_count) p.variant = pick(&rng, kind->variant_count);
+	bool lines = pattern_is_lines(&p);
+	/* Bands drawn as lines alone want many more of them. */
+	Span counts = lines && kind->family == F_LAYERS ? (Span){12, 30} : kind->counts;
+	p.size = between(&rng, kind->sizes.low, kind->sizes.high);
+	if (kind->family == F_MESH) p.has_lines = rng_next(&rng) < 0.35;
+	else p.has_lines = pattern_takes_outlines(&p) && rng_next(&rng) < 0.12;
+	p.stray = share(&rng, 0, 1);
 	p.count = between(&rng, counts.low, counts.high);
+	p.height = share(&rng, 0.2, 0.9);
+	p.angle = between(&rng, -12, 12) * 15;
+	p.coloring = (const enum Coloring[]){C_GRADIENT, C_GRADIENT, C_PALETTE, C_TILED, C_FACETS}[pick(&rng, 5)];
+	p.shape = (const enum Shape[]){G_LINEAR, G_LINEAR, G_RADIAL, G_CONIC, G_SPIRAL}[pick(&rng, 5)];
+	/* Where size is how far apart its lines are, they're as heavy as that allows. */
+	if (p.kind == K_TRUCHET || p.kind == K_FLOW)
+		p.line_width = fmax(js_round(p.size * share(&rng, 0.06, 0.2) * 2) / 2, 1.5);
+	else if (lines) p.line_width = (const double[]){1, 1.5, 2, 2.5, 3}[pick(&rng, 5)];
+	else p.line_width = (const double[]){1, 1, 1.5, 2, 3}[pick(&rng, 5)];
+	p.line = lines ? (pick(&rng, 5) < 4 ? L_SOLID : L_DASHED) :
+		(const enum Line[]){L_SOLID, L_SOLID, L_DASHED, L_DOTTED}[pick(&rng, 4)];
+	p.mark = kind->marks[0];
+	if (kind->mark_count && rng_next(&rng) >= 0.5) p.mark = kind->marks[pick(&rng, kind->mark_count)];
+	p.center_x = p.center_y = 0.5;
+	if (rng_next(&rng) < 0.3) {
+		p.center_x = share(&rng, 0.15, 0.85);
+		p.center_y = share(&rng, 0.15, 0.85);
+	}
+	if (p.kind == K_RAYS && rng_next(&rng) < 0.45)
+		p.twist = js_round((rng_next(&rng) - 0.5) * 30) / 10 + 0.0;
+	if ((p.kind == K_ARCHES || p.kind == K_CONTOURS) && rng_next(&rng) < 0.3)
+		p.gap = share(&rng, 0.04, 0.25);
+	p.seed = (uint32_t)between(&rng, 1, 9999);
+	return p;
+}
+
+Pattern pattern_random(uint32_t seed) { return throw_all(seed, NULL); }
+
+Pattern pattern_random_of(uint32_t seed, enum Kind kind) { return throw_all(seed, &kind); }
+
+/* The sets there were, in the order they were in. */
+static int old_set(int number) { return number == 0 ? 0 : number == 1 ? SET_RETIRED : number - 1; }
+
+Pattern pattern_random_old(uint32_t seed) {
+	Rng rng = rng_make((double)seed * 2654435761.0 + 17);
+	Pattern p = {.center_x = 0.5, .center_y = 0.5, .old = true};
+	p.kind = (enum Kind)pick(&rng, OLD_KIND_COUNT);
+	const KindInfo *kind = &KINDS[p.kind];
+	p.mark = kind->marks[0];
+	p.set = old_set(pick(&rng, OLD_SET_COUNT));
+	bool reversed = rng_next(&rng) < 0.25;
+	bool fewer = rng_next(&rng) < 0.25;
+	take_colors(&p, p.set == SET_RETIRED ? &WOODLAND : &SETS[p.set], reversed, fewer);
+	/* Only a mesh had lines, and only for a mesh was this drawn. */
+	p.has_lines = kind->family == F_MESH && rng_next(&rng) < 0.35;
+	p.size = between(&rng, kind->sizes.low, kind->sizes.high);
+	p.stray = hundredths(rng_next(&rng));
+	p.count = between(&rng, kind->counts.low, kind->counts.high);
 	p.height = hundredths(0.2 + rng_next(&rng) * 0.7);
 	p.angle = between(&rng, -12, 12) * 15;
 	p.coloring = (const enum Coloring[]){C_GRADIENT, C_GRADIENT, C_PALETTE, C_FACETS}[pick(&rng, 4)];
@@ -86,6 +197,14 @@ Pattern pattern_random(uint32_t seed) {
 	p.line_width = (const double[]){1, 1, 1.5, 2, 3}[pick(&rng, 5)];
 	p.line = (const enum Line[]){L_SOLID, L_SOLID, L_DASHED, L_DOTTED}[pick(&rng, 4)];
 	p.seed = (uint32_t)between(&rng, 1, 9999);
+	return p;
+}
+
+Pattern pattern_of(uint64_t seed) {
+	if (!(seed & SEED_OLD)) return pattern_random((uint32_t)seed);
+	Pattern p = pattern_random_old((uint32_t)seed);
+	/* Dots took no notice of it, and grew as they now do by half. */
+	if (p.kind == K_DOTS) p.height = 0.5;
 	return p;
 }
 

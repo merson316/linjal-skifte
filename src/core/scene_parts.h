@@ -1,0 +1,86 @@
+#ifndef SCENE_PARTS_H
+#define SCENE_PARTS_H
+#include <math.h>
+
+#include "color.h"
+#include "num.h"
+#include "scene.h"
+
+/* What the kinds that aren't a mesh share. Only for scene.c, marks.c, contours.c and flow.c. */
+
+#define TAU 6.283185307179586
+#define QUARTER 0.5522847498 /* the handles of a quarter of a circle drawn as one curve */
+
+typedef struct {
+	Arena *arena;
+	const Pattern *p;
+	double w, h;
+	Scene scene;
+	int room;
+	bool has_backdrop; /* the first item is what the others lie on */
+} Maker;
+
+/* An outline or a line as it's being made. */
+typedef struct {
+	Vec *p;
+	int n, room;
+} Path;
+
+Item *add_item(Maker *m, enum ItemType type, Rgba color);
+void add_backdrop(Maker *m); /* the whole box in the first colour */
+
+void path_add(Maker *m, Path *path, Vec at);
+/* A curve from `a` to `d`, without `d`, in steps that lie within 0.05 of it. */
+void path_curve(Maker *m, Path *path, Vec a, Vec b, Vec c, Vec d);
+
+void add_outline(Maker *m, Item *item, const Path *path);
+void add_ellipse(Maker *m, Item *item, Vec at, double rx, double ry);
+int outline_round(Vec *out, Vec at, double radius, int sides, double turn);
+/* A mark reaching `radius` from a place. `pick`, from 0 to 1, chooses among mixed ones. */
+void add_mark(Maker *m, Item *item, enum Mark mark, Vec at, double radius, double turn, double pick);
+
+Polys one_line(Maker *m, const Path *path);
+/* Lines in the pattern's own style; `how` as for topology_find. */
+Item *add_lines(Maker *m, Polys lines, int how, Rgba color, double width);
+void set_stroke(Item *line, const Pattern *pattern, double width);
+
+void add_plaid(Maker *m);
+void add_scales(Maker *m);
+void add_arches(Maker *m);
+void add_confetti(Maker *m);
+void add_truchet(Maker *m);
+void add_contours(Maker *m);
+void add_flow(Maker *m);
+
+static inline Vec center_at(const Maker *m) {
+	return (Vec){m->w * m->p->center_x, m->h * m->p->center_y};
+}
+
+static inline double farthest_corner(const Maker *m) {
+	Vec at = center_at(m);
+	return hypot(fmax(at.x, m->w - at.x), fmax(at.y, m->h - at.y));
+}
+
+/* The colours marks are drawn in: all but the first, which is the ground they lie on. */
+static inline int mark_count(const Pattern *p) { return p->color_count > 1 ? p->color_count - 1 : 1; }
+static inline const Rgba *mark_colors(const Pattern *p) { return &p->colors[p->color_count > 1]; }
+static inline Rgba mark_ramp(const Pattern *p, double share) {
+	return color_ramp(mark_colors(p), mark_count(p), share);
+}
+
+/* A smooth field of noise, about 0 to 1 anywhere, with hills `scale` apart. */
+typedef struct {
+	double *values, scale, gain, whole;
+} Noise;
+Noise noise_make(Arena *arena, double seed, double scale, double roughness);
+double noise_at(const Noise *noise, double x, double y);
+
+/* A line through places with fewer of them, none of those left out further than `tolerance` from
+ * it, in place: how many are left. */
+int line_simplify(Arena *arena, Vec *spots, int count, double tolerance);
+
+/* A smooth line through places, as Linjal's smoothLineParts: the two handles of the side from place
+ * `i` to the next. */
+void line_handles(const Vec *spots, int count, bool closed, int i, Vec *out, Vec *into);
+
+#endif

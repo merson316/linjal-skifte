@@ -57,6 +57,7 @@ static int64_t get_number(const wchar_t *file, const wchar_t *section, const wch
 }
 
 static const wchar_t SETTINGS[] = L"settings.ini", STATE[] = L"state.ini", MAIN[] = L"settings";
+#define VERSION 2 /* of the settings file */
 static const wchar_t MONITORS[] = L"monitors";
 static const wchar_t *const OWN[4] = {L"own-1", L"own-2", L"own-3", L"own-4"};
 
@@ -69,8 +70,11 @@ Settings store_load(void) {
 	Settings s = settings_default();
 	s.wallpaper_minutes = (int)get_number(SETTINGS, MAIN, L"minutes", s.wallpaper_minutes);
 	s.saver_seconds = (int)get_number(SETTINGS, MAIN, L"seconds", s.saver_seconds);
-	s.kinds = (uint32_t)get_number(SETTINGS, MAIN, L"patterns", s.kinds);
-	s.sets = (uint32_t)get_number(SETTINGS, MAIN, L"colours", s.sets);
+	/* Before the second version there were fewer of both. */
+	bool old = get_number(SETTINGS, MAIN, L"version", 1) < VERSION;
+	s.kinds = (uint32_t)get_number(SETTINGS, MAIN, L"patterns", old ? (1 << OLD_KIND_COUNT) - 1 : s.kinds);
+	s.sets = (uint32_t)get_number(SETTINGS, MAIN, L"colours", old ? (1 << OLD_SET_COUNT) - 1 : s.sets);
+	if (old) settings_from_old(&s.kinds, &s.sets);
 	s.made_up = get_number(SETTINGS, MAIN, L"made-up", s.made_up) != 0;
 	s.own = get_number(SETTINGS, MAIN, L"own", s.own) != 0;
 	for (int i = 0; i < 4; i++)
@@ -93,7 +97,8 @@ Settings store_load(void) {
 bool store_save(const Settings *s) {
 	for (int i = 0; i < 4; i++)
 		if (!put_number(SETTINGS, MAIN, OWN[i], s->own_colors[i])) return false;
-	return put_number(SETTINGS, MAIN, L"minutes", s->wallpaper_minutes) &&
+	return put_number(SETTINGS, MAIN, L"version", VERSION) &&
+		put_number(SETTINGS, MAIN, L"minutes", s->wallpaper_minutes) &&
 		put_number(SETTINGS, MAIN, L"seconds", s->saver_seconds) &&
 		put_number(SETTINGS, MAIN, L"patterns", s->kinds) &&
 		put_number(SETTINGS, MAIN, L"colours", s->sets) &&
@@ -140,69 +145,69 @@ static void as_key(const wchar_t *monitor, wchar_t key[32]) {
 /* A monitor's seeds are kept as numbers with spaces between, the newest first. */
 #define SEEDS_MOST 10
 
-static int seeds_of(const wchar_t *text, uint32_t seeds[SEEDS_MOST]) {
+static int seeds_of(const wchar_t *text, uint64_t seeds[SEEDS_MOST]) {
 	int count = 0;
 	for (wchar_t *end; count < SEEDS_MOST; text = end) {
 		uint64_t seed = _wcstoui64(text, &end, 10);
 		if (end == text) break;
-		seeds[count++] = (uint32_t)seed;
+		seeds[count++] = seed_kept(seed) & (SEED_OLD * 2 - 1);
 	}
 	return count;
 }
 
-static int get_seeds(const wchar_t *monitor, uint32_t seeds[SEEDS_MOST]) {
+static int get_seeds(const wchar_t *monitor, uint64_t seeds[SEEDS_MOST]) {
 	wchar_t key[32], text[PATH_ROOM];
 	as_key(monitor, key);
 	get(STATE, MONITORS, key, text);
 	return seeds_of(text, seeds);
 }
 
-static void put_seeds(const wchar_t *monitor, const uint32_t *seeds, int count) {
-	wchar_t key[32], text[SEEDS_MOST * 12] = L"";
+static void put_seeds(const wchar_t *monitor, const uint64_t *seeds, int count) {
+	wchar_t key[32], text[SEEDS_MOST * 22] = L"";
 	as_key(monitor, key);
 	for (int i = 0, at = 0; i < count; i++)
-		at += _snwprintf(&text[at], ARRAYSIZE(text) - (size_t)at, i ? L" %lu" : L"%lu",
-			(unsigned long)seeds[i]);
+		at += _snwprintf(&text[at], ARRAYSIZE(text) - (size_t)at, i ? L" %I64u" : L"%I64u",
+			(unsigned long long)seed_kept(seeds[i]));
 	put(STATE, MONITORS, key, text);
 }
 
-bool store_seed(const wchar_t *monitor, uint32_t *seed) {
-	uint32_t seeds[SEEDS_MOST] = {0};
+bool store_seed(const wchar_t *monitor, uint64_t *seed) {
+	uint64_t seeds[SEEDS_MOST] = {0};
 	int count = get_seeds(monitor, seeds);
 	*seed = seeds[0];
 	return count > 0;
 }
 
-void store_set_seed(const wchar_t *monitor, uint32_t seed) {
-	uint32_t seeds[SEEDS_MOST + 1];
+void store_set_seed(const wchar_t *monitor, uint64_t seed) {
+	uint64_t seeds[SEEDS_MOST + 1];
 	int count = get_seeds(monitor, &seeds[1]);
 	if (count > 0 && seeds[1] == seed) return;
 	seeds[0] = seed;
 	put_seeds(monitor, seeds, count < SEEDS_MOST ? count + 1 : SEEDS_MOST);
 }
 
-void store_replace_seed(const wchar_t *monitor, uint32_t seed) {
-	uint32_t seeds[SEEDS_MOST];
+void store_replace_seed(const wchar_t *monitor, uint64_t seed) {
+	uint64_t seeds[SEEDS_MOST];
 	int count = get_seeds(monitor, seeds);
 	seeds[0] = seed;
 	put_seeds(monitor, seeds, count > 0 ? count : 1);
 }
 
-bool store_seed_before(const wchar_t *monitor, uint32_t *seed) {
-	uint32_t seeds[SEEDS_MOST] = {0};
+bool store_seed_before(const wchar_t *monitor, uint64_t *seed) {
+	uint64_t seeds[SEEDS_MOST] = {0};
 	int count = get_seeds(monitor, seeds);
 	*seed = seeds[1];
 	return count > 1;
 }
 
 void store_go_back(const wchar_t *monitor) {
-	uint32_t seeds[SEEDS_MOST];
+	uint64_t seeds[SEEDS_MOST];
 	int count = get_seeds(monitor, seeds);
 	if (count > 1) put_seeds(monitor, &seeds[1], count - 1);
 }
 
 /* The most seeds that any monitor has, and the newest of its. */
-static int most_seeds(uint32_t *newest) {
+static int most_seeds(uint64_t *newest) {
 	wchar_t path[PATH_ROOM], all[4096];
 	int most = 0;
 	*newest = 0;
@@ -210,7 +215,7 @@ static int most_seeds(uint32_t *newest) {
 	GetPrivateProfileSectionW(MONITORS, all, ARRAYSIZE(all), path);
 	for (const wchar_t *line = all; *line; line += wcslen(line) + 1) {
 		const wchar_t *value = wcschr(line, L'=');
-		uint32_t seeds[SEEDS_MOST];
+		uint64_t seeds[SEEDS_MOST];
 		int count = value ? seeds_of(value + 1, seeds) : 0;
 		if (count <= most) continue;
 		most = count;
@@ -219,19 +224,19 @@ static int most_seeds(uint32_t *newest) {
 	return most;
 }
 
-bool store_any_seed(uint32_t *seed) { return most_seeds(seed) > 0; }
+bool store_any_seed(uint64_t *seed) { return most_seeds(seed) > 0; }
 
 bool store_any_before(void) {
-	uint32_t newest;
+	uint64_t newest;
 	return most_seeds(&newest) > 1;
 }
 
-void store_set_wanted(uint32_t seed) { put_number(STATE, L"state", L"wanted", seed); }
+void store_set_wanted(uint64_t seed) { put_number(STATE, L"state", L"wanted", (int64_t)seed_kept(seed)); }
 
-bool store_take_wanted(uint32_t *seed) {
+bool store_take_wanted(uint64_t *seed) {
 	int64_t wanted = get_number(STATE, L"state", L"wanted", -1);
 	if (wanted < 0) return false;
-	*seed = (uint32_t)wanted;
+	*seed = seed_kept((uint64_t)wanted) & (SEED_OLD * 2 - 1);
 	put(STATE, L"state", L"wanted", NULL);
 	return true;
 }
@@ -239,7 +244,7 @@ bool store_take_wanted(uint32_t *seed) {
 /* RtlGenRandom, by the name advapi32 has it under. */
 BOOLEAN NTAPI SystemFunction036(void *buffer, ULONG length);
 
-uint32_t store_new_seed(void) {
+uint64_t store_new_seed(void) {
 	uint32_t seed;
 	if (!SystemFunction036(&seed, sizeof seed)) seed = GetTickCount() * 2654435761u;
 	return seed;

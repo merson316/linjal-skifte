@@ -48,46 +48,68 @@ void settings_fix(Settings *s) {
 	if (!among(FADES, FADES_COUNT, s->fade_ms)) s->fade_ms = usual.fade_ms;
 }
 
+void settings_from_old(uint32_t *kinds, uint32_t *sets) {
+	*kinds = *kinds == ALL(OLD_KIND_COUNT) ? ALL(KIND_COUNT) : *kinds & ALL(OLD_KIND_COUNT);
+	/* Woodland, the second, has gone. */
+	if (*sets == ALL(OLD_SET_COUNT)) *sets = ALL(SET_COUNT);
+	else *sets = (*sets & 1) | (*sets & ALL(OLD_SET_COUNT)) >> 2 << 1;
+}
+
+/* Whether a set is wanted, by its number. The one that has gone is while nothing's left out. */
+static bool wants_set(const Settings *s, int set) {
+	return set == SET_RETIRED ? s->sets == ALL(SET_COUNT) : s->sets >> set & 1;
+}
+
 /* Which colours a seed gives when there are others than the sets: a set's number, SET_MADE_UP,
- * SET_OWN or SET_ACCENT. */
-static int colors_of(const Settings *s, uint32_t seed) {
-	Rng rng = rng_make((double)seed * 7001 + 3);
+ * SET_OWN or SET_ACCENT. An old one has the sets there were, and no accent colour. */
+static int colors_of(const Settings *s, uint64_t seed) {
+	static const int OLD_SETS[OLD_SET_COUNT] = {0, SET_RETIRED, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
+	bool old = seed & SEED_OLD;
+	Rng rng = rng_make((double)(uint32_t)seed * 7001 + 3);
 	int wanted = 0, choices[SET_COUNT + 3];
-	for (int i = 0; i < SET_COUNT; i++)
-		if (s->sets >> i & 1) choices[wanted++] = i;
+	for (int i = 0; i < (old ? OLD_SET_COUNT : SET_COUNT); i++) {
+		int set = old ? OLD_SETS[i] : i;
+		if (wants_set(s, set)) choices[wanted++] = set;
+	}
 	if (s->made_up) choices[wanted++] = SET_MADE_UP;
 	if (s->own) choices[wanted++] = SET_OWN;
-	if (s->accent) choices[wanted++] = SET_ACCENT;
-	return choices[(int)(rng_next(&rng) * wanted)];
+	if (s->accent && !old) choices[wanted++] = SET_ACCENT;
+	return wanted ? choices[(int)(rng_next(&rng) * wanted)] : -1;
 }
 
 static Rgba of_number(uint32_t rgb) {
 	return (Rgba){(uint8_t)(rgb >> 16), (uint8_t)(rgb >> 8), (uint8_t)rgb, 255};
 }
 
-Pattern settings_pick(const Settings *settings, uint32_t seed, uint32_t *used) {
+/* The pattern of a seed, if it's one that's wanted. */
+static bool fits(const Settings *s, uint64_t seed, Pattern *p) {
+	*p = pattern_of(seed);
+	bool others = s->made_up || s->own || s->accent;
+	int choice = others ? colors_of(s, seed) : p->set;
+	bool from_set = choice < SET_COUNT || choice == SET_RETIRED;
+	if (choice < 0 || !(s->kinds >> p->kind & 1) || (from_set && !wants_set(s, p->set))) return false;
+	/* A seed comes with one of the sets. Holding the other colours to one of them too gives them
+	 * the same chance as each set that's wanted. */
+	if (others && p->set != (from_set ? choice : 0)) return false;
+	if (from_set) return true;
+	p->set = choice;
+	p->color_count = 4;
+	memset(p->colors, 0, sizeof p->colors);
+	if (choice == SET_MADE_UP) pattern_made_up_colors((uint32_t)seed, p->colors);
+	else
+		for (int i = 0; i < 4; i++)
+			p->colors[i] = of_number((choice == SET_OWN ? s->own_colors : s->accent_colors)[i]);
+	return true;
+}
+
+Pattern settings_pick(const Settings *settings, uint64_t seed, uint64_t *used) {
 	Settings s = *settings;
 	settings_fix(&s);
-	for (Rng rng = rng_make(seed);; seed = (uint32_t)(rng_next(&rng) * 4294967296.0)) {
-		Pattern p = pattern_random(seed);
-		bool others = s.made_up || s.own || s.accent;
-		int choice = others ? colors_of(&s, seed) : p.set;
-		bool from_set = choice < SET_COUNT;
-		if (!(s.kinds >> p.kind & 1) || (from_set && !(s.sets >> p.set & 1))) continue;
-		/* A seed comes with one set of the twelve. Holding the other colours to one of them too
-		 * gives them the same chance as each set that's wanted. */
-		if (others && p.set != (from_set ? choice : 0)) continue;
-		if (!from_set) {
-			p.set = choice;
-			p.color_count = 4;
-			if (choice == SET_MADE_UP) pattern_made_up_colors(seed, p.colors);
-			else
-				for (int i = 0; i < 4; i++)
-					p.colors[i] = of_number((choice == SET_OWN ? s.own_colors : s.accent_colors)[i]);
-		}
-		*used = seed;
-		return p;
-	}
+	Pattern p;
+	Rng rng = rng_make((uint32_t)seed);
+	while (!fits(&s, seed, &p)) seed = (uint32_t)(rng_next(&rng) * 4294967296.0);
+	*used = seed;
+	return p;
 }
 
 bool settings_look_alike(const Settings *a, const Settings *b) {

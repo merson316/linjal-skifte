@@ -6,18 +6,9 @@
 #include "color.h"
 #include "mesh.h"
 #include "num.h"
+#include "scene_parts.h"
 
-#define TAU 6.283185307179586
-
-typedef struct {
-	Arena *arena;
-	const Pattern *p;
-	double w, h;
-	Scene scene;
-	int room;
-} Maker;
-
-static Item *add_item(Maker *m, enum ItemType type, Rgba color) {
+Item *add_item(Maker *m, enum ItemType type, Rgba color) {
 	if (m->scene.count == m->room) {
 		int room = m->room ? m->room * 2 : 64;
 		Item *grown = arena_alloc(m->arena, (size_t)room * sizeof(Item));
@@ -44,7 +35,9 @@ static double wrap(double x) { return x - floor(x); }
 /* How far along the gradient a place is, 0 to 1. */
 static double share_at(const Maker *m, Vec at) {
 	const Pattern *p = m->p;
-	double dx = at.x - m->w / 2, dy = at.y - m->h / 2, corner = hypot(m->w, m->h) / 2;
+	/* Round shapes are round the pattern's own middle, and a slope is across the whole box. */
+	Vec middle = p->shape == G_LINEAR ? (Vec){m->w / 2, m->h / 2} : center_at(m);
+	double dx = at.x - middle.x, dy = at.y - middle.y, corner = farthest_corner(m);
 	if (p->shape == G_RADIAL) return fmin(hypot(dx, dy) / corner, 1);
 	if (p->shape == G_LINEAR) {
 		/* Stripes run along the angle, so their colours run across it. */
@@ -58,7 +51,7 @@ static double share_at(const Maker *m, Vec at) {
 
 /* Between the colours at even stops, as a canvas gradient mixes them. */
 static Rgba gradient_at(const Pattern *p, double share) {
-	Rgba stops[7];
+	Rgba stops[2 * MOST_COLORS - 1];
 	int n = p->color_count;
 	for (int i = 0; i < n; i++) stops[i] = p->colors[i];
 	if (p->shape == G_SPIRAL) {
@@ -85,47 +78,115 @@ static Rgba facet_at(const Maker *m, Vec at, double stray) {
 	return color_shade(m->p->colors[0], (lit - 0.5 + stray * variation) * contrast);
 }
 
+/* A colour for each cell with no two that share a side alike, where that can be helped: each takes
+ * one at random from those its neighbours so far haven't. */
+static int *neighbourly(Maker *m, const Topology *topology, int cells) {
+	const int colors = m->p->color_count;
+	Rng rng = rng_make((double)m->p->seed * 7919 + 29);
+	/* The cells on each side: two, or rarely more. */
+	int *first = arena_alloc(m->arena, ((size_t)topology->side_count + 2) * sizeof(int)), total = 0;
+	for (int i = 0; i < cells; i++) {
+		for (int k = 0; k < topology->sides[i].n; k++) first[topology->sides[i].v[k] + 2]++;
+		total += topology->sides[i].n;
+	}
+	for (int i = 2; i < topology->side_count + 2; i++) first[i] += first[i - 1];
+	int *on = arena_alloc(m->arena, ((size_t)total + 1) * sizeof(int));
+	for (int i = 0; i < cells; i++)
+		for (int k = 0; k < topology->sides[i].n; k++) on[first[topology->sides[i].v[k] + 1]++] = i;
+	int *tile = arena_alloc(m->arena, ((size_t)cells + 1) * sizeof(int));
+	for (int i = 0; i < cells; i++) tile[i] = -1;
+	for (int i = 0; i < cells; i++) {
+		bool near[MOST_COLORS] = {false};
+		for (int k = 0; k < topology->sides[i].n; k++) {
+			int side = topology->sides[i].v[k];
+			for (int at = first[side]; at < first[side + 1]; at++)
+				if (on[at] != i && tile[on[at]] >= 0) near[tile[on[at]]] = true;
+		}
+		int free[MOST_COLORS], count = 0;
+		for (int k = 0; k < colors; k++)
+			if (!near[k]) free[count++] = k;
+		tile[i] = count ? free[(int)(rng_next(&rng) * count)] : (int)(rng_next(&rng) * colors);
+	}
+	return tile;
+}
+
+void set_stroke(Item *line, const Pattern *p, double width) {
+	line->width = width;
+	line->round_cap = p->line != L_DASHED;
+	if (p->line == L_DASHED) {
+		line->dash = width * 4;
+		line->gap = width * 3;
+	} else if (p->line == L_DOTTED) {
+		/* A dash too short to see, with round ends: a row of dots. */
+		line->dash = 0.01;
+		line->gap = width * 2.5;
+	}
+}
+
+/* The colour of the lines between cells and round shapes: a darker shade of the first. */
+static Rgba outline_color(const Pattern *p) {
+	return color_mix(p->colors[0], (Rgba){0, 0, 0, 255}, 0.55);
+}
+
 static void add_mesh(Maker *m) {
 	const double cell_variation = 0.16;
 	const Pattern *p = m->p;
-	Topology topology = topology_find(m->arena, mesh_cells(m->arena, p, m->w, m->h));
+	Tiling tiling = mesh_tiling(m->arena, p, m->w, m->h);
+	Topology topology = topology_find(m->arena, tiling.cells, p->old ? T_OLD : 0);
+	const int *tile = tiling.tile;
+	if (p->coloring == C_TILED && !tile) tile = neighbourly(m, &topology, tiling.cells.n);
 	Rng deal = rng_make((double)p->seed * 7919 + 13);
 	/* Linjal's cells stray by their random names; these get names from the seed. */
 	Rng names = rng_make((double)p->seed * 6007 + 29);
 	for (int i = 0; i < topology.cells.n; i++) {
 		char key[32];
 		snprintf(key, sizeof key, "%.0f", rng_next(&names) * 4294967296.0);
-		double stray = hash_unit(key) - 0.5;
+		double stray = hash_unit(key) - 0.5, shade = tiling.shade ? tiling.shade[i] : 0;
 		Vec at = middle_of(topology.cells.v[i]);
-		Rgba color = p->coloring == C_PALETTE ? p->colors[(int)(rng_next(&deal) * p->color_count)]
-			: p->coloring == C_FACETS ? facet_at(m, at, stray)
-			: gradient_at(p, share_at(m, at) + stray * cell_variation);
+		Rgba color;
+		switch (p->coloring) {
+		case C_PALETTE: color = p->colors[(int)(rng_next(&deal) * p->color_count)]; break;
+		case C_TILED: color = p->colors[tile[i]]; break;
+		case C_FACETS: color = facet_at(m, at, stray); break;
+		default: color = gradient_at(p, share_at(m, at) + (shade != 0 ? 0 : stray * cell_variation));
+		}
+		if (shade != 0 && (p->coloring == C_PALETTE || p->coloring == C_GRADIENT))
+			color = color_shade(color, shade);
 		Item *item = add_item(m, I_MESH_CELL, color);
 		item->shape = (Polys){&topology.cells.v[i], 1, 1};
 	}
 	if (!p->has_lines) return;
-	Item *line = add_item(m, I_LINE, color_mix(p->colors[0], (Rgba){0, 0, 0, 255}, 0.55));
+	Item *line = add_item(m, I_LINE, outline_color(p));
 	line->chains = topology.chains;
 	line->chain_count = topology.chain_count;
-	line->width = p->line_width;
-	line->round_cap = p->line != L_DASHED;
-	if (p->line == L_DASHED) {
-		line->dash = p->line_width * 4;
-		line->gap = p->line_width * 3;
-	} else if (p->line == L_DOTTED) {
-		/* A dash too short to see, with round ends: a row of dots. */
-		line->dash = 0.01;
-		line->gap = p->line_width * 2.5;
+	set_stroke(line, p, p->line_width);
+}
+
+Item *add_lines(Maker *m, Polys lines, int how, Rgba color, double width) {
+	Topology topology = topology_find(m->arena, lines, how);
+	Item *line = add_item(m, I_LINE, color);
+	line->chains = topology.chains;
+	line->chain_count = topology.chain_count;
+	set_stroke(line, m->p, width);
+	return line;
+}
+
+/* Filled shapes outlined: each but what they lie on, under those over it. */
+static void add_outlines(Maker *m) {
+	Scene filled = m->scene;
+	m->scene.items = NULL;
+	m->scene.count = m->room = 0;
+	for (int i = 0; i < filled.count; i++) {
+		*add_item(m, I_FILL, (Rgba){0}) = filled.items[i];
+		if (filled.items[i].type != I_FILL || (i == 0 && m->has_backdrop)) continue;
+		/* Arches that touch are one shape, with no line between them. */
+		int how = m->p->kind == K_ARCHES ? T_DROP_SHARED : 0;
+		Item *line = add_lines(m, filled.items[i].shape, how, outline_color(m->p), m->p->line_width);
+		line->opacity = filled.items[i].opacity;
 	}
 }
 
-/* An outline as it's being made. */
-typedef struct {
-	Vec *p;
-	int n, room;
-} Path;
-
-static void path_add(Maker *m, Path *path, Vec at) {
+void path_add(Maker *m, Path *path, Vec at) {
 	if (path->n == path->room) {
 		int room = path->room ? path->room * 2 : 64;
 		Vec *grown = arena_alloc(m->arena, (size_t)room * sizeof(Vec));
@@ -136,8 +197,7 @@ static void path_add(Maker *m, Path *path, Vec at) {
 	path->p[path->n++] = at;
 }
 
-/* A curve from `a` to `d`, without `d`, in steps that lie within 0.05 of it. */
-static void path_curve(Maker *m, Path *path, Vec a, Vec b, Vec c, Vec d) {
+void path_curve(Maker *m, Path *path, Vec a, Vec b, Vec c, Vec d) {
 	double bend = fmax(hypot(a.x - 2 * b.x + c.x, a.y - 2 * b.y + c.y),
 		hypot(b.x - 2 * c.x + d.x, b.y - 2 * c.y + d.y));
 	int n = (int)fmax(ceil(sqrt(bend * 0.75 / 0.05)), 1);
@@ -149,22 +209,74 @@ static void path_curve(Maker *m, Path *path, Vec a, Vec b, Vec c, Vec d) {
 	}
 }
 
-static void add_outline(Maker *m, Item *item, const Path *path) {
+Polys one_line(Maker *m, const Path *path) {
+	Polys line = {0};
+	polys_add(m->arena, &line, path->p, path->n);
+	return line;
+}
+
+void add_outline(Maker *m, Item *item, const Path *path) {
 	polys_add(m->arena, &item->shape, path->p, path->n);
 }
 
-static void add_circle(Maker *m, Item *item, Vec at, double radius) {
-	const double k = radius * 0.5522847498; /* a quarter of a circle as one curve */
-	double x = at.x, y = at.y, r = radius;
+void add_ellipse(Maker *m, Item *item, Vec at, double rx, double ry) {
+	const double kx = rx * QUARTER, ky = ry * QUARTER;
+	double x = at.x, y = at.y;
 	Path path = {0};
-	path_curve(m, &path, (Vec){x + r, y}, (Vec){x + r, y + k}, (Vec){x + k, y + r}, (Vec){x, y + r});
-	path_curve(m, &path, (Vec){x, y + r}, (Vec){x - k, y + r}, (Vec){x - r, y + k}, (Vec){x - r, y});
-	path_curve(m, &path, (Vec){x - r, y}, (Vec){x - r, y - k}, (Vec){x - k, y - r}, (Vec){x, y - r});
-	path_curve(m, &path, (Vec){x, y - r}, (Vec){x + k, y - r}, (Vec){x + r, y - k}, (Vec){x + r, y});
+	path_curve(m, &path, (Vec){x + rx, y}, (Vec){x + rx, y + ky}, (Vec){x + kx, y + ry}, (Vec){x, y + ry});
+	path_curve(m, &path, (Vec){x, y + ry}, (Vec){x - kx, y + ry}, (Vec){x - rx, y + ky}, (Vec){x - rx, y});
+	path_curve(m, &path, (Vec){x - rx, y}, (Vec){x - rx, y - ky}, (Vec){x - kx, y - ry}, (Vec){x, y - ry});
+	path_curve(m, &path, (Vec){x, y - ry}, (Vec){x + kx, y - ry}, (Vec){x + rx, y - ky}, (Vec){x + rx, y});
 	add_outline(m, item, &path);
 }
 
-static void add_backdrop(Maker *m, Rgba color) {
+/* Corners round a place, evenly round it, the first at `turn`; every other one of a star's is
+ * `inner` of the way out. */
+static int corners_round(Vec *out, Vec at, double radius, int count, double inner, double turn) {
+	for (int i = 0; i < count; i++) {
+		double angle = turn + TAU * i / count, reach = i % 2 ? radius * inner : radius;
+		out[i] = (Vec){at.x + cos(angle) * reach, at.y + sin(angle) * reach};
+	}
+	return count;
+}
+
+int outline_round(Vec *out, Vec at, double radius, int sides, double turn) {
+	return corners_round(out, at, radius, sides, 1, turn);
+}
+
+void add_mark(Maker *m, Item *item, enum Mark mark, Vec at, double radius, double turn, double pick) {
+	static const enum Mark mixed[6] = {M_STRIP, M_CIRCLE, M_TRIANGLE, M_SQUARE, M_STRIP, M_STAR};
+	Vec p[12];
+	int n = 0;
+	if (mark == M_MIXED) mark = mixed[(int)(pick * 6) % 6];
+	switch (mark) {
+	case M_SQUARE: n = corners_round(p, at, radius * 0.92, 4, 1, turn + M_PI / 4); break;
+	case M_DIAMOND: n = corners_round(p, at, radius, 4, 1, turn); break;
+	case M_TRIANGLE: n = corners_round(p, at, radius * 1.1, 3, 1, turn - M_PI / 2); break;
+	case M_HEXAGON: n = corners_round(p, at, radius, 6, 1, turn); break;
+	case M_STAR: n = corners_round(p, at, radius * 1.15, 10, 0.45, turn - M_PI / 2); break;
+	case M_CROSS:
+	case M_STRIP: {
+		double w = radius * (mark == M_CROSS ? 0.34 : 0.28), l = radius * (mark == M_CROSS ? 1 : 1.1);
+		const Vec cross[12] = {{w, -w}, {l, -w}, {l, w}, {w, w}, {w, l}, {-w, l}, {-w, w}, {-l, w},
+			{-l, -w}, {-w, -w}, {-w, -l}, {w, -l}};
+		const Vec strip[4] = {{-l, -w}, {l, -w}, {l, w}, {-l, w}};
+		double c = cos(turn), s = sin(turn);
+		n = mark == M_CROSS ? 12 : 4;
+		for (int i = 0; i < n; i++) {
+			Vec d = mark == M_CROSS ? cross[i] : strip[i];
+			p[i] = (Vec){at.x + d.x * c - d.y * s, at.y + d.x * s + d.y * c};
+		}
+		break;
+	}
+	default: add_ellipse(m, item, at, radius, radius); return;
+	}
+	polys_add(m->arena, &item->shape, p, n);
+}
+
+void add_backdrop(Maker *m) {
+	Rgba color = m->p->colors[0];
+	m->has_backdrop = true;
 	Item *item = add_item(m, I_FILL, color);
 	polys_add(m->arena, &item->shape, (Vec[]){{0, 0}, {m->w, 0}, {m->w, m->h}, {0, m->h}}, 4);
 }
@@ -183,9 +295,10 @@ static void path_smooth(Maker *m, Path *path, Vec from, Vec out, Vec to, Vec int
 static void add_layers(Maker *m) {
 	const Pattern *p = m->p;
 	Rng rng = rng_make(p->seed);
-	int layers = p->count < 24 ? p->count : 24;
+	bool lines = p->variant == V_LINES;
+	int layers = p->count < (lines ? 60 : 24) ? p->count : lines ? 60 : 24;
 	int bends = (int)fmin(fmax(js_round(m->w / fmax(p->size, 4)), 1), 200);
-	add_backdrop(m, p->colors[0]);
+	add_backdrop(m);
 	for (int layer = 0; layer < layers; layer++) {
 		double level = m->h * (layer + 0.9) / (layers + 0.9);
 		double swing = m->h / (layers + 1) * p->height * 0.95;
@@ -208,6 +321,12 @@ static void add_layers(Maker *m) {
 			}
 		}
 		if (p->kind != K_STEPS) path_add(m, &path, line[bends]);
+		if (lines) {
+			/* The top of each band alone. */
+			double share = layers == 1 ? 1 : (double)layer / (layers - 1);
+			add_lines(m, one_line(m, &path), T_OPEN, mark_ramp(p, share), p->line_width);
+			continue;
+		}
 		path_add(m, &path, (Vec){m->w, m->h});
 		path_add(m, &path, (Vec){0, m->h});
 		Rgba color = color_ramp(p->colors, p->color_count, (layer + 1.0) / layers);
@@ -215,7 +334,7 @@ static void add_layers(Maker *m) {
 	}
 }
 
-/* Circles strewn over the box without touching. */
+/* Marks strewn over the box without touching. */
 static void add_bubbles(Maker *m) {
 	const Pattern *p = m->p;
 	Rng rng = rng_make(p->seed);
@@ -224,8 +343,8 @@ static void add_bubbles(Maker *m) {
 		double radius;
 		int color;
 	} *placed = arena_alloc(m->arena, (size_t)p->count * sizeof *placed);
-	int n = 0;
-	for (int tries = 0; n < p->count && tries < p->count * 40; tries++) {
+	int n = 0, wanted = p->count < 600 ? p->count : 600;
+	for (int tries = 0; n < wanted && tries < wanted * 40; tries++) {
 		double first = rng_next(&rng), radius = fmax(p->size * (0.25 + first * rng_next(&rng) * 1.5), 1);
 		Vec at;
 		at.x = radius + rng_next(&rng) * fmax(m->w - radius * 2, 0);
@@ -244,17 +363,28 @@ static void add_bubbles(Maker *m) {
 		for (int i = 0; i < n; i++) {
 			if (placed[i].color != color) continue;
 			if (!item) item = add_item(m, I_FILL, p->colors[color]);
-			add_circle(m, item, placed[i].at, placed[i].radius);
+			add_mark(m, item, p->mark, placed[i].at, placed[i].radius, 0, 0);
 		}
 	}
 }
 
-/* Rings round the middle, the widest first, cut off at the box's edges. */
+/* The outline of a ring, sized so that the widest covers the box. */
+static int ring_outline(Vec *out, enum Mark mark, Vec at, double reach) {
+	switch (mark) {
+	case M_SQUARE: return corners_round(out, at, reach / cos(M_PI / 4), 4, 1, M_PI / 4);
+	case M_DIAMOND: return corners_round(out, at, reach / cos(M_PI / 4), 4, 1, -M_PI / 2);
+	case M_HEXAGON: return corners_round(out, at, reach / cos(M_PI / 6), 6, 1, 0);
+	case M_STAR: return corners_round(out, at, reach / 0.5, 10, 0.5, -M_PI / 2);
+	default: return corners_round(out, at, reach, 96, 1, 0);
+	}
+}
+
+/* Rings round a middle, the widest first, cut off at the box's edges. */
 static void add_rings(Maker *m) {
 	const Pattern *p = m->p;
 	Rng rng = rng_make(p->seed);
 	int rings = p->count < 60 ? p->count : 60;
-	double far = hypot(m->w / 2, m->h / 2), radius = far, whole = 0;
+	double far = farthest_corner(m), radius = far, whole = 0;
 	/* Each ring's own width, some wider than others; together they reach the corners. */
 	double *widths = arena_alloc(m->arena, (size_t)rings * sizeof(double));
 	for (int i = 0; i < rings; i++) {
@@ -262,14 +392,11 @@ static void add_rings(Maker *m) {
 		whole += widths[i];
 	}
 	for (int ring = 0; ring < rings; ring++) {
-		Vec circle[96];
-		for (int i = 0; i < 96; i++) {
-			double angle = TAU * i / 96;
-			circle[i] = (Vec){m->w / 2 + cos(angle) * radius, m->h / 2 + sin(angle) * radius};
-		}
+		Vec outline[96];
+		int corners = ring_outline(outline, p->mark, center_at(m), radius);
 		radius -= far * widths[ring] / whole;
-		Poly kept = poly_in_box(m->arena, (Poly){circle, 96}, m->w, m->h);
-		if (kept.n < 3) continue;
+		Poly kept = poly_in_box(m->arena, (Poly){outline, corners}, m->w, m->h);
+		if (kept.n < 3 || poly_area(kept) <= 0.5) continue;
 		double share = rings == 1 ? 1 : (double)ring / (rings - 1);
 		Item *item = add_item(m, I_FILL, color_ramp(p->colors, p->color_count, share));
 		polys_add(m->arena, &item->shape, kept.p, kept.n);
@@ -284,6 +411,7 @@ static void add_dots(Maker *m) {
 	double step = fmax(fmax(p->size, sqrt(m->w * m->h / most_dots)), 3);
 	double turn = p->angle * TAU / 360, c = cos(turn), s = sin(turn);
 	double low = fmin(c, 0) * m->w + fmin(s, 0) * m->h, high = fmax(c, 0) * m->w + fmax(s, 0) * m->h;
+	double smallest = fmax(0.27 - p->height * 0.3, 0.02);
 	int bands = p->color_count * 2 - 1;
 	int rows = (int)fmax(floor(m->h / (step * 0.866)), 1);
 	int columns = (int)fmax(floor(m->w / step), 1);
@@ -295,12 +423,12 @@ static void add_dots(Maker *m) {
 			for (int column = 0; column < columns - row % 2; column++) {
 				Vec at = {(column + 0.5 + row % 2 / 2.0) * (m->w / columns), (row + 0.5) * (m->h / rows)};
 				double share = (at.x * c + at.y * s - low) / fmax(high - low, 1e-6);
-				double radius = step * (0.12 + share * 0.3) * (1 + (rng_next(&again) - 0.5) * p->stray);
+				double radius = step * (smallest + share * p->height * 0.6) * (1 + (rng_next(&again) - 0.5) * p->stray);
 				if ((int)fmin(floor(share * bands), bands - 1) != band) continue;
 				if (!item)
 					item = add_item(m, I_FILL,
 						color_ramp(p->colors, p->color_count, (double)band / (bands - 1)));
-				add_circle(m, item, at, fmax(fmin(radius, step * 0.48), 0.5));
+				add_mark(m, item, p->mark, at, fmax(fmin(radius, step * 0.48), 0.5), 0, 0);
 			}
 		}
 	}
@@ -311,7 +439,7 @@ static void add_blobs(Maker *m) {
 	enum { BENDS = 7 };
 	const Pattern *p = m->p;
 	Rng rng = rng_make(p->seed);
-	add_backdrop(m, p->colors[0]);
+	add_backdrop(m);
 	for (int blob = 0; blob < p->count && blob < 60; blob++) {
 		/* No larger than fits the box, and wholly inside it. */
 		double reach = fmin(p->size * (0.7 + rng_next(&rng) * 1.1), fmin(m->w, m->h) / 2);
@@ -339,7 +467,7 @@ static void add_blobs(Maker *m) {
 static void add_wash(Maker *m) {
 	const Pattern *p = m->p;
 	Rng rng = rng_make(p->seed);
-	add_backdrop(m, p->colors[0]);
+	add_backdrop(m);
 	for (int patch = 0; patch < p->count && patch < 24; patch++) {
 		Item *item = add_item(m, I_RADIAL, p->colors[1 + patch % (p->color_count - 1)]);
 		double longer = fmax(m->w, m->h);
@@ -350,9 +478,21 @@ static void add_wash(Maker *m) {
 	}
 }
 
+/* With a variant and marks that its kind has: its usual ones if it was given others. */
+static Pattern with_its_own(Pattern p) {
+	const KindInfo *kind = &KINDS[p.kind];
+	bool has_mark = false;
+	for (int i = 0; i < kind->mark_count; i++) has_mark |= kind->marks[i] == p.mark;
+	if (!has_mark) p.mark = kind->marks[0];
+	if (p.variant < 0 || p.variant >= kind->variant_count) p.variant = 0;
+	return p;
+}
+
 Scene scene_make(Arena *arena, const Pattern *pattern, double w, double h) {
-	Maker m = {arena, pattern, w, h, {w, h, {0x07, 0x08, 0x0b, 255}, NULL, 0}, 0};
-	switch (pattern->kind) {
+	Pattern own = with_its_own(*pattern);
+	Maker m = {.arena = arena, .p = &own, .w = w, .h = h,
+		.scene = {w, h, {0x07, 0x08, 0x0b, 255}, NULL, 0}};
+	switch (own.kind) {
 	case K_WAVES:
 	case K_PEAKS:
 	case K_STEPS: add_layers(&m); break;
@@ -361,7 +501,15 @@ Scene scene_make(Arena *arena, const Pattern *pattern, double w, double h) {
 	case K_DOTS: add_dots(&m); break;
 	case K_BLOBS: add_blobs(&m); break;
 	case K_WASH: add_wash(&m); break;
+	case K_PLAID: add_plaid(&m); break;
+	case K_SCALES: add_scales(&m); break;
+	case K_ARCHES: add_arches(&m); break;
+	case K_CONFETTI: add_confetti(&m); break;
+	case K_CONTOURS: add_contours(&m); break;
+	case K_TRUCHET: add_truchet(&m); break;
+	case K_FLOW: add_flow(&m); break;
 	default: add_mesh(&m);
 	}
+	if (own.has_lines && pattern_takes_outlines(&own)) add_outlines(&m);
 	return m.scene;
 }

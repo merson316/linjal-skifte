@@ -32,8 +32,8 @@ The first design still holds: resource usage is key, and the tray process stays 
 
 | Page | Choice | Usual |
 |---|---|---|
-| Patterns | each of the 15 | all |
-| Colours | each of the 12 sets; made-up colours; four colours of your own | sets only |
+| Patterns | each of the 29 | all |
+| Colours | each of the 17 sets; made-up colours; four colours of your own; shades of Windows' accent colour | sets only |
 | Schedule | change every; a different pattern on each monitor; wait while on battery; start at sign-in | 1 hour; yes; no; no |
 | Screensaver | use it; change every; fade: none, 1 second, 3 seconds; Windows' wait time | no; 30 s; 1 s |
 | Advanced | pattern size 50-200 %; brightness 40-100 %; colour strength 0-150 %; Defaults; Remove | 100 % |
@@ -58,6 +58,14 @@ Left out, as few would miss them: hotkeys, different choices for each monitor, t
 - Windows' own menu, dark when Windows is, with icons.
 - Previous goes back up to nine. Earlier patterns are drawn with the choices as they are now, so one that's no longer wanted comes back as another. Save draws the picture again in 8K into `Pictures\Skifte` and shows it there.
 - [owner, 2026-12-20] "save the current wallpaper, both in a high quality image and another as a share link through linjal". The link is the kind that Linjal's Patterns page makes, with the pattern in the link itself. [call] Not the uploaded kind that Linjal added the same night: those expire after 30 days at most, hold a whole drawing, and would need Skifte to go online.
+
+## Linjal's new patterns
+
+[owner, 2026-12-20] Linjal added 14 patterns, variants of some it had, and new colour sets; Skifte has them all, from its commit 36bd715.
+
+- Seeds now give what that version gives. A seed from the first version of Skifte still draws the picture it drew: the old generator is kept for it, and files mark the new seeds (by adding 2^32).
+- The old choices carry over. All 15 patterns become all 29, and all 12 sets all 17; otherwise only those chosen stay. Woodland, which Linjal dropped, is drawn only for old seeds.
+- Links open on Linjal's page as it is now. It deals mixed and shaded colours to a mesh's cells in another order than before, so for an old mesh picture the link can show the same shapes and colours with the colours in other places.
 
 ## Limits
 

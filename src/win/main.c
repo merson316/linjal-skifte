@@ -33,7 +33,7 @@
 static int render_file(wchar_t **words) {
 	int w = _wtoi(words[1]), h = _wtoi(words[2]);
 	if (w < 1 || h < 1 || w > RASTER_MOST || h > RASTER_MOST) return EXIT_FAILED;
-	Pattern pattern = pattern_random(wcstoul(words[0], NULL, 10));
+	Pattern pattern = pattern_of(_wcstoui64(words[0], NULL, 10));
 	uint8_t *pixels = malloc((size_t)w * h * 4);
 	bool done = pixels && com_start() && draw_pattern(&pattern, w, h, pixels) &&
 		png_write(words[3], pixels, w, h);
@@ -41,7 +41,7 @@ static int render_file(wchar_t **words) {
 	return done ? EXIT_DONE : EXIT_FAILED;
 }
 
-static int render(enum Render what, const uint32_t *wanted) {
+static int render(enum Render what, const uint64_t *wanted) {
 	/* It's done in the background, so anything else goes first. */
 	SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS);
 	if (!com_start()) return EXIT_FAILED;
@@ -106,7 +106,7 @@ static int run(HINSTANCE instance, int count, wchar_t **words) {
 		if (is(words[1], L"same")) return render(RENDER_SAME, NULL);
 	}
 	if (is(words[0], L"--render") && count == 3 && is(words[1], L"next")) {
-		uint32_t seed = wcstoul(words[2], NULL, 10);
+		uint64_t seed = _wcstoui64(words[2], NULL, 10);
 		return render(RENDER_NEXT, &seed);
 	}
 	if (is(words[0], L"--self-test") && count == 2) return self_test(words[1]);

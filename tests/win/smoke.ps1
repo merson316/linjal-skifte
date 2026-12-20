@@ -30,14 +30,17 @@ Check ((Run '--render-file', '7', '1920', '1080', "`"$png`"") -eq 0) 'draws a fi
 $image = [Drawing.Image]::FromFile($png)
 Check ($image.Width -eq 1920 -and $image.Height -eq 1080) 'the file is 1920 x 1080'
 $image.Dispose()
+Check ((Run '--render-file', '4294967303', '1920', '1080', "`"$png`"") -eq 0) 'draws a pattern of the first version'
 Check ((Run '--render-file', '7', '0', '1080', "`"$png`"") -eq 1) 'refuses a size of 0'
 Check ((Run '--render-file', '7', '64', '64', "`"$folder\none\x.png`"") -eq 1) 'fails where it cannot write'
 Check ((Run '--nonsense') -eq 2) 'refuses unknown words'
 Check ((Run '--render-file', '7') -eq 2) 'refuses missing words'
 
 Write-Host '--- time to draw and save 3840 x 2160'
-$kinds = 'Triangles', 'Shards', 'Splinters', 'Squares', 'Hexagons', 'Stripes', 'Rays', 'Waves', 'Peaks', 'Steps', 'Bubbles', 'Rings', 'Dots', 'Blobs', 'Colour wash'
-$seeds = 4, 7, 6, 30, 10, 36, 15, 1, 25, 18, 2, 59, 3, 31, 23 # the first of each kind
+$kinds = 'Triangles', 'Shards', 'Splinters', 'Cells', 'Squares', 'Hexagons', 'Cubes', 'Bricks',
+    'Herringbone', 'Chevrons', 'Quilt', 'Penrose', 'Stripes', 'Rays', 'Waves', 'Peaks', 'Steps', 'Rings', 'Plaid', 'Scales',
+    'Arches', 'Colour wash', 'Bubbles', 'Dots', 'Blobs', 'Confetti', 'Contours', 'Truchet', 'Flow'
+$seeds = 6, 13, 46, 4, 41, 16, 7, 19, 65, 89, 55, 47, 261, 63, 1, 15, 10, 12, 58, 108, 36, 57, 2, 9, 27, 5, 3, 21, 24 # the first of each kind
 for ($i = 0; $i -lt $kinds.Count; $i++) {
     $took = (Measure-Command { $script:code = Run '--render-file', "$($seeds[$i])", '3840', '2160', "`"$png`"" }).TotalSeconds
     Check ($script:code -eq 0 -and $took -lt 1) ('{0,-10} {1:N2} s' -f $kinds[$i], $took)
@@ -48,6 +51,11 @@ $data = Join-Path $env:LOCALAPPDATA 'Skifte'
 $null = New-Item -ItemType Directory $data -Force
 Set-Content (Join-Path $data 'settings.ini') "[settings]`r`nminutes=lots`r`nseconds=-4`r`nkinds=0`r`n%%%`r`n[[["
 Check ((Run '--self-test', 'settings') -eq 0) 'mends a damaged settings file, and keeps what is saved'
+Remove-Item $data -Recurse -Force
+$null = New-Item -ItemType Directory $data -Force
+Set-Content (Join-Path $data 'settings.ini') "[settings]`r`npatterns=32767`r`ncolours=7"
+Set-Content (Join-Path $data 'state.ini') "[state]`r`nwanted=77`r`n[monitors]`r`n0123456789abcdef=5 6"
+Check ((Run '--self-test', 'old-files') -eq 0) 'takes over the choices and patterns of the first version'
 Remove-Item $data -Recurse -Force
 
 Write-Host '--- wallpaper'

@@ -17,10 +17,9 @@ int main(int argc, char **argv) {
 	for (int kind = 0; kind < KIND_COUNT; kind++) {
 		double worst = 0, total = 0;
 		for (uint32_t seed = 1; seed <= 4; seed++) {
-			Pattern p = pattern_random(seed), own = p;
-			/* A seed that gives this kind, so that its sizes are as they would be. */
-			for (uint32_t s = seed * 1000; own.kind != (enum Kind)kind; s++) own = pattern_random(s);
-			own.has_lines = kind <= K_RAYS && seed > 2;
+			Pattern own = pattern_random_of(seed * 10, (enum Kind)kind);
+			own.variant = KINDS[kind].variant_count ? (int)(seed - 1) % KINDS[kind].variant_count : 0;
+			own.has_lines = seed > 2 && kind != K_WASH && !pattern_is_lines(&own);
 			own.line = seed == 3 ? L_DOTTED : L_SOLID;
 			double start = now();
 			if (!draw_pattern(&own, w, h, pixels)) return 1;
@@ -28,7 +27,7 @@ int main(int argc, char **argv) {
 			total += took;
 			if (took > worst) worst = took;
 		}
-		printf("%-11s mean %5.2f s, worst %5.2f s\n", KIND_NAMES[kind], total / 4, worst);
+		printf("%-11s mean %5.2f s, worst %5.2f s\n", KINDS[kind].name, total / 4, worst);
 	}
 	free(pixels);
 }

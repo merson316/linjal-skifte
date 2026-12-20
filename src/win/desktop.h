@@ -26,7 +26,7 @@ enum Render {
 
 /* Draws and sets a wallpaper for each monitor. True if any was set; the others keep theirs. With a
  * seed, which only goes with RENDER_NEXT, that pattern is drawn on every monitor. */
-bool desktop_render(enum Render what, const uint32_t *wanted);
+bool desktop_render(enum Render what, const uint64_t *wanted);
 
 /* Draws what's on the desktop again, in 8K, into the user's own pictures and shows them there. */
 bool desktop_save_pictures(void);

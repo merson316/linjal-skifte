@@ -41,7 +41,7 @@ static int settings(void) {
 	store_set_last_change(5000000000);
 	EXPECT(store_last_change() == 5000000000);
 
-	uint32_t seed;
+	uint64_t seed;
 	const wchar_t *monitor = L"\\\\?\\DISPLAY#DELA0\x00e5\x4e2d=;#5&1&0&UID4353#{e6f0}";
 	EXPECT(!store_seed(monitor, &seed));
 	store_set_seed(monitor, 4294967295u);
@@ -60,6 +60,10 @@ static int settings(void) {
 	}
 	EXPECT(!store_seed_before(monitor, &seed) && !store_any_before());
 	EXPECT(!store_take_wanted(&seed));
+	store_set_seed(monitor, SEED_OLD | 5);
+	EXPECT(store_seed(monitor, &seed) && seed == (SEED_OLD | 5));
+	store_set_wanted(SEED_OLD | 4294967295u);
+	EXPECT(store_take_wanted(&seed) && seed == (SEED_OLD | 4294967295u));
 	store_set_wanted(77);
 	EXPECT(store_take_wanted(&seed) && seed == 77 && !store_take_wanted(&seed));
 	EXPECT(store_new_seed() != store_new_seed());
@@ -70,6 +74,20 @@ static int settings(void) {
 	EXPECT(wcscmp(text, L"C:\\B\x00f6" L"cker\\\x7535\x5f71.jpg") == 0);
 	store_get(L"before", L"nothing", text);
 	EXPECT(text[0] == 0);
+	return 0;
+}
+
+/* Run with the files of the first version in place. */
+static int old_files(void) {
+	Settings s = store_load();
+	EXPECT(s.kinds == (1u << KIND_COUNT) - 1);
+	EXPECT(s.sets == (1 | 1u << 1)); /* there was one between them that's gone */
+	uint64_t seed;
+	EXPECT(store_any_seed(&seed) && seed == (SEED_OLD | 5));
+	EXPECT(store_take_wanted(&seed) && seed == (SEED_OLD | 77));
+	EXPECT(store_save(&s));
+	Settings again = store_load();
+	EXPECT(memcmp(&again, &s, sizeof s) == 0);
 	return 0;
 }
 
@@ -225,6 +243,7 @@ static int lock_screen(void) {
 int self_test(const wchar_t *part) {
 	if (lstrcmpiW(part, L"lock-screen") == 0) return lock_screen();
 	if (lstrcmpiW(part, L"settings") == 0) return settings();
+	if (lstrcmpiW(part, L"old-files") == 0) return old_files();
 	if (lstrcmpiW(part, L"settings-usual") == 0) return usual();
 	if (lstrcmpiW(part, L"desktop") == 0) return desktop();
 	if (lstrcmpiW(part, L"shown") == 0) return shown();

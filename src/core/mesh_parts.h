@@ -4,10 +4,11 @@
 #include <stdbool.h>
 
 #include "geom.h"
+#include "mesh.h"
 #include "num.h"
 #include "pattern.h"
 
-/* What the mesh kinds share. Only for mesh.c, shards.c and splinters.c. */
+/* What the mesh kinds share. Only for mesh.c, tilings.c, twisted.c, shards.c and splinters.c. */
 
 #define TAU 6.283185307179586
 #define MOST_CELLS 4000
@@ -38,5 +39,30 @@ typedef struct {
 
 Shards shards_make(Mesh *m, double size);
 Polys splinters(Mesh *m);
+
+/* A cell and its place in the tiling, which the caller turns into a colour. */
+void tiling_put(Mesh *m, Tiling *tiling, const Vec *corners, int count, int place);
+/* The same with what's outside the box cut off. Nothing if hardly any is left. */
+void tiling_cut(Mesh *m, Tiling *tiling, const Vec *corners, int count, int place);
+
+Tiling tiling_cells(Mesh *m);
+Tiling tiling_cubes(Mesh *m);
+Tiling tiling_bricks(Mesh *m);
+Tiling tiling_herringbone(Mesh *m);
+Tiling tiling_chevrons(Mesh *m);
+Tiling tiling_quilt(Mesh *m);
+Tiling tiling_penrose(Mesh *m);
+Tiling tiling_twisted_rays(Mesh *m);
+
+static inline Vec center_of(const Mesh *m) {
+	return (Vec){m->w * m->p->center_x, m->h * m->p->center_y};
+}
+
+/* How far a box's farthest corner is from a place in it. */
+static inline double farthest(double w, double h, Vec at) {
+	return hypot(fmax(at.x, w - at.x), fmax(at.y, h - at.y));
+}
+
+static inline int mod(int value, int by) { return (value % by + by) % by; }
 
 #endif

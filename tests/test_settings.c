@@ -20,10 +20,10 @@ static void puts_back_defaults(void) {
 	s.kinds = s.sets = 0;
 	settings_fix(&s);
 	CHECK(s.kinds == (1u << KIND_COUNT) - 1 && s.sets == (1u << SET_COUNT) - 1);
-	s.kinds = 0xffff0001u;
+	s.kinds = 1u << KIND_COUNT | 1;
 	settings_fix(&s);
 	CHECK(s.kinds == 1);
-	s.kinds = 0xffff0000u;
+	s.kinds = 1u << KIND_COUNT;
 	settings_fix(&s);
 	CHECK(s.kinds == (1u << KIND_COUNT) - 1);
 }
@@ -58,7 +58,7 @@ static void keeps_what_is_allowed(void) {
 static void picks_as_linjal_by_default(void) {
 	Settings s = settings_default();
 	for (uint32_t seed = 0; seed < 500; seed++) {
-		uint32_t used;
+		uint64_t used;
 		CHECK(same(settings_pick(&s, seed, &used), pattern_random(seed)) && used == seed);
 	}
 }
@@ -68,7 +68,7 @@ static void picks_only_what_is_wanted(void) {
 	s.kinds = 1u << K_RINGS;
 	s.sets = 1u << 3;
 	for (uint32_t seed = 0; seed < 200; seed++) {
-		uint32_t used, again;
+		uint64_t used, again;
 		Pattern p = settings_pick(&s, seed, &used);
 		CHECK(p.kind == K_RINGS && p.set == 3);
 		CHECK(same(settings_pick(&s, used, &again), p) && again == used);
@@ -81,16 +81,16 @@ static void makes_up_colours_among_the_sets(void) {
 	s.made_up = true;
 	int made_up = 0;
 	for (uint32_t seed = 0; seed < 200; seed++) {
-		uint32_t used, again;
+		uint64_t used, again;
 		Pattern p = settings_pick(&s, seed, &used);
-		CHECK(p.set == 5 || p.set == SET_COUNT);
+		CHECK(p.set == 5 || p.set == SET_MADE_UP);
 		CHECK(same(settings_pick(&s, used, &again), p));
-		made_up += p.set == SET_COUNT;
+		made_up += p.set == SET_MADE_UP;
 	}
 	CHECK(made_up > 60 && made_up < 140);
 	s.sets = 0;
-	uint32_t used;
-	CHECK(settings_pick(&s, 1, &used).set == SET_COUNT);
+	uint64_t used;
+	CHECK(settings_pick(&s, 1, &used).set == SET_MADE_UP);
 }
 
 static void uses_own_colours(void) {
@@ -100,7 +100,7 @@ static void uses_own_colours(void) {
 	s.own_colors[0] = 0x102030;
 	int counts[3] = {0};
 	for (uint32_t seed = 0; seed < 600; seed++) {
-		uint32_t used, again;
+		uint64_t used, again;
 		Pattern p = settings_pick(&s, seed, &used);
 		CHECK(same(settings_pick(&s, used, &again), p) && again == used);
 		counts[p.set == 5 ? 0 : p.set == SET_MADE_UP ? 1 : 2]++;
@@ -120,7 +120,7 @@ static void uses_the_accent_colours(void) {
 	s.accent_colors[3] = 0xa0b0c0;
 	int count = 0;
 	for (uint32_t seed = 0; seed < 600; seed++) {
-		uint32_t used, again;
+		uint64_t used, again;
 		Pattern p = settings_pick(&s, seed, &used);
 		CHECK(same(settings_pick(&s, used, &again), p) && again == used);
 		if (p.set != SET_ACCENT) continue;
@@ -132,7 +132,7 @@ static void uses_the_accent_colours(void) {
 	s.made_up = s.own = false;
 	settings_fix(&s);
 	CHECK(s.sets == 0); /* it's enough by itself */
-	uint32_t used;
+	uint64_t used;
 	CHECK(settings_pick(&s, 1, &used).set == SET_ACCENT);
 	Settings other = s;
 	CHECK(settings_look_alike(&s, &other));
@@ -140,6 +140,57 @@ static void uses_the_accent_colours(void) {
 	CHECK(!settings_look_alike(&s, &other));
 	s.accent = other.accent = false;
 	CHECK(settings_look_alike(&s, &other)); /* they don't matter when they aren't used */
+}
+
+/* A seed from before there were more patterns is the picture it was. */
+static void keeps_old_seeds(void) {
+	Settings s = settings_default();
+	uint64_t used;
+	int retired = 0;
+	for (uint32_t seed = 0; seed < 500; seed++) {
+		Pattern p = settings_pick(&s, SEED_OLD | seed, &used);
+		CHECK(p.old && same(p, pattern_of(SEED_OLD | seed)) && used == (SEED_OLD | seed));
+		retired += p.set == SET_RETIRED;
+	}
+	CHECK(retired > 10);
+	/* Until it isn't what's wanted: then it's a new one. */
+	s.sets = 1u << 3;
+	s.kinds = 1u << K_RINGS | 1u << K_PENROSE;
+	int kept = 0;
+	for (uint32_t seed = 0; seed < 500; seed++) {
+		Pattern p = settings_pick(&s, SEED_OLD | seed, &used);
+		CHECK(p.set == 3 && (p.kind == K_RINGS || p.kind == K_PENROSE) && p.old == (used >> 32 == 1));
+		kept += p.old;
+	}
+	CHECK(kept > 0 && kept < 20);
+	/* Own and made up colours were dealt over the twelve sets there were. */
+	s = settings_default();
+	s.made_up = s.own = true;
+	int counts[3] = {0};
+	for (uint32_t seed = 0; seed < 4000; seed++) {
+		Pattern p = settings_pick(&s, SEED_OLD | seed, &used);
+		if (p.old) counts[p.set == SET_OWN ? 0 : p.set == SET_MADE_UP ? 1 : 2]++;
+	}
+	CHECK(counts[0] > 10 && counts[1] > 10 && counts[2] > 10 * counts[0] / 2);
+}
+
+static void takes_over_old_choices(void) {
+	uint32_t kinds = 0x7fff, sets = 0xfff;
+	settings_from_old(&kinds, &sets);
+	CHECK(kinds == (1u << KIND_COUNT) - 1 && sets == (1u << SET_COUNT) - 1); /* all stays all */
+	kinds = 1u << K_RINGS | 1;
+	sets = 1 | 1u << 1 | 1u << 2 | 1u << 11; /* Dusk, Woodland, Deep sea, Plum */
+	settings_from_old(&kinds, &sets);
+	CHECK(kinds == (1u << K_RINGS | 1) && sets == (1 | 1u << 1 | 1u << 10));
+	kinds = sets = 0;
+	settings_from_old(&kinds, &sets);
+	CHECK(!kinds && !sets);
+}
+
+static void reads_seeds_as_kept(void) {
+	/* A bare number in a file is from before. */
+	CHECK(seed_kept(77) == (SEED_OLD | 77) && seed_kept(SEED_OLD | 77) == 77);
+	CHECK(seed_kept(seed_kept(4294967295u)) == 4294967295u);
 }
 
 static void changes_colours(void) {
@@ -172,6 +223,9 @@ int main(void) {
 	makes_up_colours_among_the_sets();
 	uses_own_colours();
 	uses_the_accent_colours();
+	keeps_old_seeds();
+	takes_over_old_choices();
+	reads_seeds_as_kept();
 	changes_colours();
 	CHECK_DONE();
 }

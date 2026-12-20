@@ -63,11 +63,11 @@ static bool make(Picture *picture, int w, int h) {
 static DWORD WINAPI draw_next(void *unused) {
 	(void)unused;
 	const Settings *s = &saver.settings;
-	uint32_t shared = store_new_seed();
+	uint64_t shared = store_new_seed();
 	for (int i = 0; i < saver.count; i++) {
 		Screen *screen = &saver.screens[i];
 		if (!make(&screen->next, screen->w, screen->h)) continue;
-		uint32_t seed;
+		uint64_t seed;
 		Pattern pattern = settings_pick(s, s->one_for_all ? shared : store_new_seed(), &seed);
 		pattern = look_colors(pattern, &s->look);
 		if (!draw_pattern_sized(&pattern, s->look.size, screen->w, screen->h, screen->next.pixels)) drop(&screen->next);

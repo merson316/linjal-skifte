@@ -6,31 +6,7 @@
 #include <string.h>
 
 #include "num.h"
-
-/* Whole numbers found by a pair of others. */
-typedef struct {
-	struct Slot {
-		int64_t a, b;
-		int value; /* counted from 1; 0 is an empty slot */
-	} *slots;
-	size_t mask;
-} Table;
-
-static Table table_new(Arena *arena, int most) {
-	size_t size = 16;
-	while (size < (size_t)most * 2) size *= 2;
-	return (Table){arena_alloc(arena, size * sizeof(struct Slot)), size - 1};
-}
-
-/* The value kept under a pair, or `fresh`, now kept there, if there was none. */
-static int table_get(Table *table, int64_t a, int64_t b, int fresh) {
-	uint64_t hash = ((uint64_t)a * 0x9e3779b97f4a7c15u ^ (uint64_t)b) * 0xbf58476d1ce4e5b9u;
-	for (size_t at = (hash ^ (hash >> 32)) & table->mask;; at = (at + 1) & table->mask) {
-		struct Slot *slot = &table->slots[at];
-		if (!slot->value) *slot = (struct Slot){a, b, fresh + 1};
-		if (slot->a == a && slot->b == b) return slot->value - 1;
-	}
-}
+#include "table.h"
 
 /* A side walked one way is a half: side `n` is 2n from its `a` to its `b`, and 2n+1 back. */
 typedef struct {
@@ -59,29 +35,56 @@ static int by_angle(const void *a, const void *b) {
 	return x->half - y->half;
 }
 
-static Graph graph_of(Arena *arena, Polys cells) {
+static Graph graph_of(Arena *arena, Polys cells, int how, Topology *topology) {
 	int corners = 0;
 	for (int i = 0; i < cells.n; i++) corners += cells.v[i].n;
 	size_t most = (size_t)corners + 1;
 	Graph g = {.points = arena_alloc(arena, most * sizeof(Vec)),
 		.side = arena_alloc(arena, most * sizeof(int[2]))};
 	Table points = table_new(arena, corners), sides = table_new(arena, corners);
+	bool *shared = arena_alloc(arena, most);
+	topology->sides = arena_alloc(arena, ((size_t)cells.n + 1) * sizeof(Sides));
 	for (int i = 0; i < cells.n; i++) {
 		Poly cell = cells.v[i];
 		int *at = arena_alloc(arena, (size_t)cell.n * sizeof(int));
+		Sides *mine = &topology->sides[i];
+		*mine = (Sides){arena_alloc(arena, (size_t)cell.n * sizeof(int)), 0};
 		for (int k = 0; k < cell.n; k++) {
-			at[k] = table_get(&points, (int64_t)js_round(cell.p[k].x * 100),
-				(int64_t)js_round(cell.p[k].y * 100), g.point_count);
+			if (how & T_OLD)
+				at[k] = table_get(&points, (int64_t)js_round(cell.p[k].x * 100),
+					(int64_t)js_round(cell.p[k].y * 100), g.point_count);
+			else at[k] = table_near(&points, cell.p[k], 100, g.point_count);
 			if (at[k] == g.point_count) g.points[g.point_count++] = cell.p[k];
 		}
-		for (int k = 0; k < cell.n; k++) {
+		for (int k = 0; k < cell.n - (how & T_OPEN ? 1 : 0); k++) {
 			int a = at[k], b = at[(k + 1) % cell.n];
 			if (a == b) continue;
 			int known = table_get(&sides, a < b ? a : b, a < b ? b : a, g.side_count);
-			if (known < g.side_count) continue;
+			mine->v[mine->n++] = known;
+			if (known < g.side_count) {
+				shared[known] = true;
+				continue;
+			}
 			g.side[g.side_count][0] = a;
 			g.side[g.side_count++][1] = b;
 		}
+		if (how & (T_OLD | T_OPEN)) continue;
+		/* The cell again, by the points it shares. */
+		Vec *merged = arena_alloc(arena, (size_t)cell.n * sizeof(Vec));
+		int n = 0;
+		for (int k = 0; k < cell.n; k++)
+			if (at[k] != at[(k + 1) % cell.n]) merged[n++] = g.points[at[k]];
+		polys_add(arena, &topology->cells, merged, n);
+	}
+	topology->side_count = g.side_count;
+	if (how & T_DROP_SHARED) {
+		int kept = 0;
+		for (int i = 0; i < g.side_count; i++) {
+			if (shared[i]) continue;
+			g.side[kept][0] = g.side[i][0];
+			g.side[kept++][1] = g.side[i][1];
+		}
+		g.side_count = kept;
 	}
 	size_t halves = (size_t)g.side_count * 2 + 1;
 	g.first = arena_alloc(arena, ((size_t)g.point_count + 2) * sizeof(int));
@@ -171,9 +174,10 @@ static void find_chains(Arena *arena, const Graph *g, Topology *topology) {
 				walk_line(arena, g, visited, walk, g->side[side][0], side);
 }
 
-Topology topology_find(Arena *arena, Polys cells) {
-	Graph g = graph_of(arena, cells);
-	Topology topology = {find_cells(arena, &g), NULL, 0};
+Topology topology_find(Arena *arena, Polys cells, int how) {
+	Topology topology = {0};
+	Graph g = graph_of(arena, cells, how, &topology);
+	if (how & T_OLD) topology.cells = find_cells(arena, &g);
 	find_chains(arena, &g, &topology);
 	return topology;
 }
