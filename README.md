@@ -35,8 +35,9 @@ small program with nothing to install, uses no measurable CPU while it waits, an
 3. Choose your patterns and colours, and press Save.
 
 Skifte then lives in the notification area. Double-click its icon for another wallpaper, or
-right-click it for everything else. In the settings, double-click a pattern or colours to see them in
-the preview.
+right-click it for everything else. In the settings, click a pattern or colours to try them in the
+preview, and tick the ones you want. **Another** shows a new take on what's in the preview, and
+**Random** anything you've ticked.
 
 The program isn't code-signed, so Windows may warn that its publisher is unknown. The release lists
 the file's SHA-256 checksum.
@@ -56,7 +57,7 @@ Measured on GitHub's Windows runner by [`tests/win/smoke.ps1`](tests/win/smoke.p
 | Memory while waiting (private) | 1.7 MB |
 | CPU while waiting | 0 ms in 20 s |
 | Drawing and saving a 3840 x 2160 wallpaper | about 0.2 to 0.5 s |
-| Program size | 302 KB |
+| Program size | 319 KB |
 
 ## Building
 
