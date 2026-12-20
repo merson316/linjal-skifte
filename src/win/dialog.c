@@ -550,6 +550,8 @@ static void paint(void) {
 		draw_preview(&c);
 		canvas_text(&c, PAGES[dialog.page].name, (RECT){px(LEFT), px(16), px(LEFT + 260), px(54)},
 			dialog.title, p->text, ONE_LINE);
+		canvas_text(&c, APP_NAME L" " APP_VERSION, (RECT){px(12), px(HEIGHT - 32), px(RAIL - 12), px(HEIGHT - 12)},
+			dialog.small, p->faint, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 		if (dialog.page == P_ADVANCED) draw_slider_cards(&c);
 		if (dialog.page == P_COLORS) {
 			card(&c, px(LEFT), px(OWN_Y), px(ACROSS), px(CARD_H), p->card);
@@ -596,7 +598,7 @@ static void add_all(void) {
 	add(IDC_USE, T_BUTTON, P_ALWAYS, 174, 222, 150, 32, L"Use this", NULL);
 	for (int i = 0; i < PAGE_COUNT; i++)
 		add(IDC_PAGES + i, T_PAGE, P_ALWAYS, 12, 276 + i * 42, RAIL - 24, 38, PAGES[i].name, NULL);
-	add(IDC_LINJAL, T_LINK, P_ALWAYS, 12, HEIGHT - 48, RAIL - 24, 28,
+	add(IDC_LINJAL, T_LINK, P_ALWAYS, 12, HEIGHT - 60, RAIL - 24, 28,
 		L"Patterns from Linjal by Leon San Jos\x00e9 Larsson", NULL);
 
 	const int right = LEFT + ACROSS;

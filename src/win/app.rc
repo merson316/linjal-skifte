@@ -21,8 +21,8 @@ BEGIN
 END
 
 VS_VERSION_INFO VERSIONINFO
-FILEVERSION 1,1,0,0
-PRODUCTVERSION 1,1,0,0
+FILEVERSION APP_VERSION_PARTS
+PRODUCTVERSION APP_VERSION_PARTS
 FILETYPE VFT_APP
 BEGIN
 	BLOCK "StringFileInfo"
@@ -31,8 +31,8 @@ BEGIN
 		BEGIN
 			VALUE "FileDescription", "Linjal: Skifte"
 			VALUE "ProductName", "Linjal: Skifte"
-			VALUE "FileVersion", "1.1.0"
-			VALUE "ProductVersion", "1.1.0"
+			VALUE "FileVersion", APP_VERSION
+			VALUE "ProductVersion", APP_VERSION
 			VALUE "OriginalFilename", "Skifte.exe"
 		END
 	END
