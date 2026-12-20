@@ -84,6 +84,10 @@ Pattern settings_pick_unlike(const Settings *settings, uint64_t seed, const uint
  * be found it's of the kind at least. */
 Pattern settings_pick_like(const Settings *settings, int kind, int set, uint64_t seed, uint64_t *used);
 
+/* A pattern of the kind and colours given, whether they're chosen or not, to try them. `used` is
+ * exact. Colours that seeds can't give, or -1, are any of those chosen. */
+Pattern settings_try(const Settings *settings, int kind, int set, uint64_t seed, uint64_t *used);
+
 /* A seed as it's written in files, and back. There it says how many changes there had been when it
  * was thrown, so that the first ones, which say nothing, are read as such and no later change
  * makes another of it. */

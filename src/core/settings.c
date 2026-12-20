@@ -187,6 +187,20 @@ Pattern settings_pick_like(const Settings *settings, int kind, int set, uint64_t
 	return settings_pick(settings, seed, used);
 }
 
+Pattern settings_try(const Settings *settings, int kind, int set, uint64_t seed, uint64_t *used) {
+	Settings s = *settings;
+	s.kinds = 1u << kind;
+	if (set >= 0 && set <= SET_ACCENT) {
+		s.sets = set < SET_COUNT ? 1u << set : 0;
+		s.made_up = set == SET_MADE_UP;
+		s.own = set == SET_OWN;
+		s.accent = set == SET_ACCENT;
+	} else set = -1;
+	Pattern p = settings_pick_like(&s, kind, set, seed, used);
+	*used = seed_exact(*used, p.set);
+	return p;
+}
+
 #define SEED_BITS (((uint64_t)1 << 48) - 1) /* below the set, if one is kept */
 
 uint64_t seed_exact(uint64_t seed, int set) {

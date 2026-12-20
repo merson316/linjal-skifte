@@ -286,6 +286,28 @@ static void picks_what_is_asked(void) {
 	CHECK(p.kind == K_RINGS && p.set == 0);
 }
 
+static void tries_what_is_not_chosen(void) {
+	Settings s = settings_default();
+	s.kinds = 1u << K_TRIANGLES;
+	s.sets = 1u << 0;
+	s.made_up = s.own = s.accent = false;
+	for (int i = 0; i < KIND_COUNT; i++) {
+		int set = i % (SET_COUNT + 3);
+		uint64_t used, again;
+		Pattern p = settings_try(&s, i, set, (uint32_t)(i * 131 + 7), &used);
+		CHECK((int)p.kind == i && p.set == set && seed_set_of(used) == set);
+		CHECK(same(p, settings_pick(&s, used, &again)) && again == used);
+	}
+	/* New ones each time. */
+	uint64_t one, two;
+	settings_try(&s, K_PENROSE, 2, 1, &one);
+	settings_try(&s, K_PENROSE, 2, 2, &two);
+	CHECK(one != two);
+	/* Colours that seeds can't give: the kind with what's chosen. */
+	Pattern p = settings_try(&s, K_FLOW, SET_LINK, 3, &one);
+	CHECK(p.kind == K_FLOW && p.set == 0 && seed_set_of(one) == 0);
+}
+
 static void keeps_exact_seeds(void) {
 	Settings s = settings_default();
 	s.made_up = s.own = true;
@@ -413,6 +435,7 @@ int main(void) {
 	shares_own_colours();
 	picks_unlike_the_last();
 	picks_what_is_asked();
+	tries_what_is_not_chosen();
 	keeps_exact_seeds();
 	fixes_the_new_choices();
 	dims_at_night();
