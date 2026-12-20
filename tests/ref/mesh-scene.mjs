@@ -12,11 +12,16 @@ const areaOf = (cell) => Math.abs(cell.reduce((sum, a, i) => {
 	return sum + a[0] * b[1] - b[0] * a[1];
 }, 0)) / 2;
 const looks = [["gradient", "linear"], ["gradient", "radial"], ["gradient", "conic"],
-	["gradient", "spiral"], ["palette", "linear"], ["tiled", "linear"], ["facets", "linear"]];
+	["gradient", "spiral"], ["palette", "linear"], ["tiled", "linear"], ["facets", "linear"],
+	// With uneven shares, which a seed seldom gives.
+	["gradient", "linear", true], ["gradient", "conic", true], ["palette", "linear", true], ["tiled", "linear", true]];
+const sharing = ["triangles", "chevrons", "stripes", "rays"];
 for (const kind of Object.keys(MESHES)) {
-	for (const [coloring, gradientShape] of looks) {
+	for (const [coloring, gradientShape, shares] of looks) {
+		if (shares && !sharing.includes(kind)) continue;
 		for (const seed of [3, 4, 5, 7]) {
 			const p = { ...randomPattern(seed, kind), coloring, gradientShape, hasLines: true };
+			if (shares) p.colorShares = p.colors.map((_, i) => [5, 1, 3, 1, 1][i]);
 			const shape = makePattern({ ...p, box }).shapes[0];
 			const topology = freshTopologyOf(shape);
 			const index = indexShape(shape, topology);

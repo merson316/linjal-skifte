@@ -148,8 +148,8 @@ static void keeps_old_seeds(void) {
 	uint64_t used;
 	int retired = 0;
 	for (uint32_t seed = 0; seed < 500; seed++) {
-		Pattern p = settings_pick(&s, SEED_OLD | seed, &used);
-		CHECK(p.old && same(p, pattern_of(SEED_OLD | seed)) && used == (SEED_OLD | seed));
+		Pattern p = settings_pick(&s, SEED_FIRST | seed, &used);
+		CHECK(p.old && same(p, pattern_of(SEED_FIRST | seed)) && used == (SEED_FIRST | seed));
 		retired += p.set == SET_RETIRED;
 	}
 	CHECK(retired > 10);
@@ -158,8 +158,8 @@ static void keeps_old_seeds(void) {
 	s.kinds = 1u << K_RINGS | 1u << K_PENROSE;
 	int kept = 0;
 	for (uint32_t seed = 0; seed < 500; seed++) {
-		Pattern p = settings_pick(&s, SEED_OLD | seed, &used);
-		CHECK(p.set == 3 && (p.kind == K_RINGS || p.kind == K_PENROSE) && p.old == (used >> 32 == 1));
+		Pattern p = settings_pick(&s, SEED_FIRST | seed, &used);
+		CHECK(p.set == 3 && (p.kind == K_RINGS || p.kind == K_PENROSE) && p.old == (used >> 32 == 2));
 		kept += p.old;
 	}
 	CHECK(kept > 0 && kept < 20);
@@ -168,10 +168,47 @@ static void keeps_old_seeds(void) {
 	s.made_up = s.own = true;
 	int counts[3] = {0};
 	for (uint32_t seed = 0; seed < 4000; seed++) {
-		Pattern p = settings_pick(&s, SEED_OLD | seed, &used);
+		Pattern p = settings_pick(&s, SEED_FIRST | seed, &used);
 		if (p.old) counts[p.set == SET_OWN ? 0 : p.set == SET_MADE_UP ? 1 : 2]++;
 	}
 	CHECK(counts[0] > 10 && counts[1] > 10 && counts[2] > 10 * counts[0] / 2);
+}
+
+/* And one from 1.0: its Chevrons are Classic, and all its colours take as much. */
+static void keeps_v1_seeds(void) {
+	Settings s = settings_default();
+	uint64_t used;
+	int chevrons = 0, changed = 0;
+	for (uint32_t seed = 0; seed < 2000; seed++) {
+		Pattern p = settings_pick(&s, SEED_V1 | seed, &used), now = pattern_of(seed);
+		CHECK(same(p, pattern_random_v1(seed, NULL)) && used == (SEED_V1 | seed));
+		CHECK(!p.old && !p.share_count && (p.kind != K_CHEVRONS || p.variant == V_CLASSIC));
+		CHECK(now.kind != K_CHEVRONS || now.variant != V_CLASSIC);
+		chevrons += p.kind == K_CHEVRONS;
+		changed += now.share_count > 0;
+	}
+	CHECK(chevrons > 10 && changed > 400 && changed < 600);
+}
+
+/* Colours from elsewhere take the shares that were thrown: one for each of the four. */
+static void shares_own_colours(void) {
+	Settings s = settings_default();
+	s.sets = 0;
+	s.own = true;
+	uint64_t used;
+	int shared = 0;
+	for (uint32_t seed = 0; seed < 300; seed++) {
+		Pattern p = settings_pick(&s, seed, &used);
+		CHECK(p.color_count == 4 && (p.share_count == 0 || p.share_count == 4));
+		double whole = 0;
+		for (int i = 0; i < 4; i++) {
+			CHECK(pattern_share(&p, i) > 0);
+			whole += pattern_share(&p, i);
+		}
+		CHECK(whole > 0.999999 && whole < 1.000001);
+		shared += p.share_count > 0;
+	}
+	CHECK(shared > 40 && shared < 110);
 }
 
 static void takes_over_old_choices(void) {
@@ -189,8 +226,12 @@ static void takes_over_old_choices(void) {
 
 static void reads_seeds_as_kept(void) {
 	/* A bare number in a file is from before. */
-	CHECK(seed_kept(77) == (SEED_OLD | 77) && seed_kept(SEED_OLD | 77) == 77);
+	const uint64_t marked_by_v1 = (uint64_t)1 << 32;
+	CHECK(seed_kept(77) == (SEED_FIRST | 77) && seed_kept(SEED_FIRST | 77) == 77);
+	CHECK(seed_kept(marked_by_v1 | 77) == (SEED_V1 | 77) && seed_kept(SEED_V1 | 77) == (marked_by_v1 | 77));
 	CHECK(seed_kept(seed_kept(4294967295u)) == 4294967295u);
+	/* And one from a later version, should this one be put back, is at least a seed. */
+	CHECK(seed_kept((uint64_t)9 << 32 | 77) == 77);
 }
 
 static void changes_colours(void) {
@@ -224,6 +265,8 @@ int main(void) {
 	uses_own_colours();
 	uses_the_accent_colours();
 	keeps_old_seeds();
+	keeps_v1_seeds();
+	shares_own_colours();
 	takes_over_old_choices();
 	reads_seeds_as_kept();
 	changes_colours();

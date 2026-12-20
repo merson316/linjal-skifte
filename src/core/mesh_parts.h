@@ -54,6 +54,12 @@ Tiling tiling_quilt(Mesh *m);
 Tiling tiling_penrose(Mesh *m);
 Tiling tiling_twisted_rays(Mesh *m);
 
+/* Where the band or ray of a number starts, for those that take the colours in turn, each as wide
+ * as its colour's share: `width` on average, number 0 starting at 0. */
+double band_start(const Pattern *pattern, int number, double width);
+/* The angles that rays start at, all round once, and at the end the first again. */
+void ray_turns(const Mesh *m, int count, double *turns);
+
 static inline Vec center_of(const Mesh *m) {
 	return (Vec){m->w * m->p->center_x, m->h * m->p->center_y};
 }

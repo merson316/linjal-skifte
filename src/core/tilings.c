@@ -222,7 +222,8 @@ Tiling tiling_herringbone(Mesh *m) {
 }
 
 /* Zigzag bands, one under the next, each cut into the slanted pieces of its zigzag. */
-Tiling tiling_chevrons(Mesh *m) {
+/* As Skifte 1.0 had them: they turn as often as their size says. */
+static Tiling classic_chevrons(Mesh *m) {
 	double band = size_for(m, m->p->size, 1), run = band * 1.25, rise = run * m->p->height * 2;
 	int turns = parts(m->w, run), lowest = -(int)ceil(rise / band) - 1;
 	double step = m->w / turns;
@@ -233,6 +234,26 @@ Tiling tiling_chevrons(Mesh *m) {
 			Vec piece[4] = {{i * step, k * band - left}, {(i + 1) * step, k * band - right},
 				{(i + 1) * step, (k + 1) * band - right}, {i * step, (k + 1) * band - left}};
 			tiling_cut(m, &t, piece, 4, k - lowest);
+		}
+	}
+	return t;
+}
+
+Tiling tiling_chevrons(Mesh *m) {
+	if (m->p->variant == V_CLASSIC) return classic_chevrons(m);
+	double band = size_for(m, m->p->size, 1);
+	/* So many across, each a rise and a fall, and band 0 at the top: every line comes up to where
+	 * it starts, so nothing shows above that one. */
+	int turns = (m->p->count < 1 ? 1 : m->p->count) * 2, raised = m->p->variant != V_DOWN;
+	double step = m->w / turns, rise = step * m->p->height * 2;
+	Tiling t = {0};
+	for (int k = 0; band_start(m->p, k, band) - rise < m->h && k < MOST_CELLS; k++) {
+		double top = band_start(m->p, k, band), low = band_start(m->p, k + 1, band);
+		for (int i = 0; i < turns; i++) {
+			double left = i % 2 == raised ? rise : 0, right = i % 2 == raised ? 0 : rise;
+			Vec piece[4] = {{i * step, top - left}, {(i + 1) * step, top - right},
+				{(i + 1) * step, low - right}, {i * step, low - left}};
+			tiling_cut(m, &t, piece, 4, k);
 		}
 	}
 	return t;

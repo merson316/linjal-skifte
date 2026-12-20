@@ -23,8 +23,12 @@ Wait until a round of changes in Linjal is finished, and take them together.
 
 1. Put the new commit in `tests/ref/PIN` and run `tests/ref/setup.sh`.
 2. Mend the scripts in `tests/ref` if they don't run, and have them print any new settings.
-3. Run `make fixtures`, and keep what's needed of the old output for seeds already in use.
+3. If a seed gives something else now, first copy what's needed of the old output to files named after
+   the last release, as `tests/fixtures/v1-*.txt` are. Then run `make fixtures`.
 4. `make -j4 test` now fails where Skifte is behind. Change `src/core` until it passes.
-5. Add new patterns and colours to the settings window, and compare by eye with `tests/look`.
-6. Wait for the checks on Windows, then release. Name the Linjal commit in the release notes, and
+5. If a seed gives something else now, raise `SEED_CHANGES` in `src/core/pattern.h`, move the marks
+   above it one up, add one for the last release, and have `pattern_of` give its seeds what they gave.
+   Wallpapers in use and Previous then stay as they are. Links name Linjal's version (`"v"`) as well.
+6. Add new patterns and colours to the settings window, and compare by eye with `tests/look`.
+7. Wait for the checks on Windows, then release. Name the Linjal commit in the release notes, and
    close the issue.

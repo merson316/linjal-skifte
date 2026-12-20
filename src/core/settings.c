@@ -64,7 +64,7 @@ static bool wants_set(const Settings *s, int set) {
  * SET_OWN or SET_ACCENT. An old one has the sets there were, and no accent colour. */
 static int colors_of(const Settings *s, uint64_t seed) {
 	static const int OLD_SETS[OLD_SET_COUNT] = {0, SET_RETIRED, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
-	bool old = seed & SEED_OLD;
+	bool old = seed >= SEED_FIRST;
 	Rng rng = rng_make((double)(uint32_t)seed * 7001 + 3);
 	int wanted = 0, choices[SET_COUNT + 3];
 	for (int i = 0; i < (old ? OLD_SET_COUNT : SET_COUNT); i++) {
@@ -94,6 +94,10 @@ static bool fits(const Settings *s, uint64_t seed, Pattern *p) {
 	if (from_set) return true;
 	p->set = choice;
 	p->color_count = 4;
+	if (p->share_count) {
+		for (int i = p->share_count; i < 4; i++) p->shares[i] = 1;
+		p->share_count = 4;
+	}
 	memset(p->colors, 0, sizeof p->colors);
 	if (choice == SET_MADE_UP) pattern_made_up_colors((uint32_t)seed, p->colors);
 	else

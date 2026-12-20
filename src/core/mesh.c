@@ -113,6 +113,33 @@ static Poly whole_box(Mesh *m) {
 	return (Poly){p, 4};
 }
 
+static int color_at(const Pattern *p, int number) {
+	return p->share_count ? mod(number, p->share_count) : 0;
+}
+
+/* How wide a band is beside the average one. */
+static double band_width(const Pattern *p, int number) {
+	return p->share_count ? pattern_share(p, color_at(p, number)) * p->share_count : 1;
+}
+
+double band_start(const Pattern *p, int number, double width) {
+	double at = number - color_at(p, number);
+	for (int i = 0; i < color_at(p, number); i++) at += band_width(p, i);
+	return at * width;
+}
+
+void ray_turns(const Mesh *m, int count, double *turns) {
+	Rng rng = rng_make(m->p->seed);
+	double whole = band_start(m->p, count, 1);
+	for (int i = 0; i < count; i++) {
+		/* A line strays by no more than the narrower of the two beside it allows. */
+		double room = fmin(band_width(m->p, i), band_width(m->p, (i + count - 1) % count)) / whole;
+		turns[i] = band_start(m->p, i, 1) / whole * TAU +
+			(rng_next(&rng) - 0.5) * room * TAU * 0.8 * m->p->stray;
+	}
+	turns[count] = turns[0] + TAU;
+}
+
 static Tiling stripes(Mesh *m) {
 	Rng rng = rng_make(m->p->seed);
 	double turn = m->p->angle * TAU / 360;
@@ -127,24 +154,23 @@ static Tiling stripes(Mesh *m) {
 	}
 	double width = fmax(fmax(m->p->size, (high - low) / 600), 2);
 	Tiling t = {0};
-	for (double from = low; from < high - 1e-6;) {
-		double to = fmin(from + width * (1 + (rng_next(&rng) - 0.5) * 1.6 * m->p->stray), high);
+	double from = low;
+	for (int band = 0; from < high - 1e-6; band++) {
+		double own = width * band_width(m->p, band);
+		double to = fmin(from + own * (1 + (rng_next(&rng) - 0.5) * 1.6 * m->p->stray), high);
 		Poly strip = poly_clip(m->arena, box, (Vec){across.x * to, across.y * to}, across);
 		put_if_large(m, &t,
-			poly_clip(m->arena, strip, (Vec){across.x * from, across.y * from}, back), t.cells.n);
+			poly_clip(m->arena, strip, (Vec){across.x * from, across.y * from}, back), band);
 		from = to;
 	}
 	return t;
 }
 
 static Tiling rays(Mesh *m) {
-	Rng rng = rng_make(m->p->seed);
 	int count = m->p->count < 3 ? 3 : m->p->count > 360 ? 360 : m->p->count;
 	Vec middle = center_of(m);
-	double step = TAU / count, turns[361];
-	for (int i = 0; i < count; i++)
-		turns[i] = i * step + (rng_next(&rng) - 0.5) * step * 0.8 * m->p->stray;
-	turns[count] = turns[0] + TAU;
+	double turns[361];
+	ray_turns(m, count, turns);
 	Tiling t = {0};
 	for (int i = 0; i < count; i++) {
 		/* Between two lines through the middle: the box cut by each. */

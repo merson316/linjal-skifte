@@ -27,6 +27,7 @@ enum { V_CORNERS, V_RAINBOWS, V_ROUND };
 enum { V_CONTOUR_LINES, V_CONTOUR_BANDS, V_CONTOUR_MAP };
 enum { V_ARCS, V_DIAGONALS, V_HALVES };
 enum { V_EVEN, V_TAPERED };
+enum { V_UP, V_DOWN, V_CLASSIC }; /* the last as Skifte 1.0 had them: only its seeds give it */
 
 #define SET_COUNT 17
 #define OLD_SET_COUNT 12
@@ -52,6 +53,8 @@ typedef struct {
 	bool old; /* dealt its colours as the first version did */
 	Rgba colors[MOST_COLORS];
 	int color_count;
+	uint8_t shares[MOST_COLORS]; /* how much of a mesh each colour takes, beside the others */
+	int share_count;             /* as many as there are colours, or 0 if they're all alike */
 	int set; /* which colour set the colours are from */
 	uint32_t seed;
 } Pattern;
@@ -90,9 +93,18 @@ Pattern pattern_random_of(uint32_t seed, enum Kind kind);
 /* What a seed gave before Linjal had more kinds. */
 Pattern pattern_random_old(uint32_t seed);
 
-/* A seed as it's kept: with this bit it's one from before. */
-#define SEED_OLD ((uint64_t)1 << 32)
+/* What a seed gave in Skifte 1.0. For a kind, if there is one. */
+Pattern pattern_random_v1(uint32_t seed, const enum Kind *kind);
+
+/* A seed says above its 32 bits how many times what seeds give has changed since it was thrown, so
+ * that a picture in use stays as it is. */
+#define SEED_V1 ((uint64_t)1 << 32)    /* from Skifte 1.0 */
+#define SEED_FIRST ((uint64_t)2 << 32) /* from before Linjal had more kinds */
+#define SEED_CHANGES 2                 /* one more each time, and one more for each of those above */
 Pattern pattern_of(uint64_t seed);
+
+/* A colour's part of the whole, from 0 to 1. */
+double pattern_share(const Pattern *pattern, int color);
 
 /* Whether it's drawn in lines, rather than filled. */
 bool pattern_is_lines(const Pattern *pattern);

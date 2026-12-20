@@ -396,6 +396,9 @@ static Pattern with_count_for(Pattern p, int percent) {
 	double more = 100.0 / percent;
 	switch (p.kind) {
 	case K_RAYS: case K_RINGS: case K_WAVES: case K_PEAKS: case K_STEPS: break;
+	case K_CHEVRONS:
+		if (p.variant == V_CLASSIC) return p;
+		break;
 	case K_BUBBLES: case K_BLOBS: case K_WASH: case K_CONFETTI: more *= more; break;
 	default: return p;
 	}

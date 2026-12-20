@@ -58,7 +58,7 @@ Check ((Run '--self-test', 'settings') -eq 0) 'mends a damaged settings file, an
 Remove-Item $data -Recurse -Force
 $null = New-Item -ItemType Directory $data -Force
 Set-Content (Join-Path $data 'settings.ini') "[settings]`r`npatterns=32767`r`ncolours=7"
-Set-Content (Join-Path $data 'state.ini') "[state]`r`nwanted=77`r`n[monitors]`r`n0123456789abcdef=5 6"
+Set-Content (Join-Path $data 'state.ini') "[state]`r`nwanted=77`r`n[monitors]`r`n0123456789abcdef=5 6 4294967302"
 Check ((Run '--self-test', 'old-files') -eq 0) 'takes over the choices and patterns of the first version'
 Check ((Get-Content (Join-Path $data 'settings.ini')) -contains 'patterns=32767') 'leaves its choices for its screensaver'
 Remove-Item $data -Recurse -Force
@@ -160,7 +160,7 @@ else {
         ($json | ConvertFrom-Json).pattern | ConvertTo-Json -Compress
     }
     $link = "$(Get-Clipboard)"
-    $wanted = ((Get-Content (Join-Path $PSScriptRoot '..\fixtures\link.txt')) -match '^42 ')[0] -split ' ' | Select-Object -Last 1 # the second is the old pattern
+    $wanted = ((Get-Content (Join-Path $PSScriptRoot '..\fixtures\link.txt')) -match '^42 ')[0] -split ' ' | Select-Object -Last 1 # the others are older seeds'
     Check ($code -eq 0 -and $link -like 'https://linjal.app/patterns#*' -and (Pattern $link) -eq (Pattern $wanted)) 'copies a link to it'
     $null = Run '--render', 'previous'
     $saved = Join-Path ([Environment]::GetFolderPath('MyPictures')) 'Skifte'

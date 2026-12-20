@@ -64,14 +64,11 @@ static void finish_ray(Joiner *j, Tiling *t, int ray) {
 }
 
 Tiling tiling_twisted_rays(Mesh *m) {
-	Rng rng = rng_make(m->p->seed);
 	int count = m->p->count < 3 ? 3 : m->p->count > 360 ? 360 : m->p->count;
 	Vec middle = center_of(m);
-	double far = farthest(m->w, m->h, middle) * 1.01, step = TAU / count, turns[361];
+	double far = farthest(m->w, m->h, middle) * 1.01, turns[361];
 	int most = 0, widest = 0;
-	for (int i = 0; i < count; i++)
-		turns[i] = i * step + (rng_next(&rng) - 0.5) * step * 0.8 * m->p->stray;
-	turns[count] = turns[0] + TAU;
+	ray_turns(m, count, turns);
 	for (int i = 0; i < count; i++) {
 		int across = (int)fmax(ceil((turns[i + 1] - turns[i]) * 12), 1);
 		most += across;

@@ -33,32 +33,47 @@ static void dump_num(void) {
 	for (int i = 0; i < 3; i++) printf("hash %.17f\n", hash_unit(texts[i]));
 }
 
-static void print_options(uint32_t seed, const Pattern *p) {
+/* The oldest seeds' have less to print, and those of 1.0 no shares. */
+static void print_options(uint32_t seed, const Pattern *p, bool v1) {
 	printf("%u %s %.17g %.17g %d %.17g %.17g %s %s %d %.17g %s", seed, KINDS[p->kind].id, p->size,
 		p->stray, p->count, p->height, p->angle, COLORINGS[p->coloring], SHAPES[p->shape], p->has_lines,
 		p->line_width, LINES[p->line]);
 	if (!p->old)
 		printf(" %s %s %.17g %.17g %.17g %.17g",
-			KINDS[p->kind].variant_count ? KINDS[p->kind].variants[p->variant] : "-", MARKS[p->mark],
+			KINDS[p->kind].variant_count && !(v1 && p->kind == K_CHEVRONS) ?
+				KINDS[p->kind].variants[p->variant] : "-", MARKS[p->mark],
 			p->center_x, p->center_y, p->twist, p->gap);
+	if (!p->old && !v1) {
+		printf(p->share_count ? " " : " -");
+		for (int i = 0; i < p->share_count; i++) printf(i ? ",%d" : "%d", p->shares[i]);
+	}
 	printf(" %u", p->seed);
 	for (int i = 0; i < p->color_count; i++) print_color(p->colors[i]);
 	printf("\n");
 }
 
-static void dump_options(void) {
-	Pattern p;
-	for (uint32_t s = 0; s < 2000; s++) p = pattern_random(s), print_options(s, &p);
-	for (uint64_t s = 4294000000u; s <= 4294967295u; s += 9973)
-		p = pattern_random((uint32_t)s), print_options((uint32_t)s, &p);
-	for (int i = 0; i < KIND_COUNT; i++)
-		for (uint32_t s = 0; s < 40; s++) p = pattern_random_of(s, KIND_ORDER[i]), print_options(s, &p);
+/* Of a seed, and of one for a kind if there is one. */
+static Pattern thrown(uint32_t seed, const enum Kind *kind, bool v1) {
+	if (v1) return pattern_random_v1(seed, kind);
+	return kind ? pattern_random_of(seed, *kind) : pattern_random(seed);
 }
+
+static void print_all_options(bool v1) {
+	Pattern p;
+	for (uint32_t s = 0; s < 2000; s++) p = thrown(s, NULL, v1), print_options(s, &p, v1);
+	for (uint64_t s = 4294000000u; s <= 4294967295u; s += 9973)
+		p = thrown((uint32_t)s, NULL, v1), print_options((uint32_t)s, &p, v1);
+	for (int i = 0; i < KIND_COUNT; i++)
+		for (uint32_t s = 0; s < 40; s++) p = thrown(s, &KIND_ORDER[i], v1), print_options(s, &p, v1);
+}
+
+static void dump_options(void) { print_all_options(false); }
+static void dump_v1_options(void) { print_all_options(true); }
 
 static void dump_old_options(void) {
 	Pattern p;
-	for (uint32_t s = 0; s < 2000; s++) p = pattern_random_old(s), print_options(s, &p);
-	for (uint32_t s = 999990000; s <= 999999999; s += 997) p = pattern_random_old(s), print_options(s, &p);
+	for (uint32_t s = 0; s < 2000; s++) p = pattern_random_old(s), print_options(s, &p, false);
+	for (uint32_t s = 999990000; s <= 999999999; s += 997) p = pattern_random_old(s), print_options(s, &p, false);
 }
 
 static Rgba next_color(Rng *rng) {
@@ -102,9 +117,9 @@ static const enum Kind MESHES[] = {K_TRIANGLES, K_SHARDS, K_SPLINTERS, K_CELLS, 
 	K_CUBES, K_BRICKS, K_HERRINGBONE, K_CHEVRONS, K_QUILT, K_PENROSE, K_STRIPES, K_RAYS};
 #define MESH_COUNT 14
 
-static void print_cells(enum Kind kind, double w, double h, uint32_t seed) {
+static void print_cells(enum Kind kind, double w, double h, uint32_t seed, bool v1) {
 	Arena *arena = arena_new();
-	Pattern p = pattern_random_of(seed, kind);
+	Pattern p = v1 ? pattern_random_v1(seed, &kind) : pattern_random_of(seed, kind);
 	Tiling tiling = mesh_tiling(arena, &p, w, h);
 	Polys cells = tiling.cells;
 	double x = 0, y = 0, area = 0, shades = 0;
@@ -140,7 +155,13 @@ static void dump_cells(void) {
 	for (int i = 0; i < MESH_COUNT; i++)
 		for (int tall = 0; tall < 2; tall++)
 			for (uint32_t seed = 1; seed <= 10; seed++)
-				print_cells(MESHES[i], tall ? 1080 : 1920, tall ? 1920 : 1080, seed);
+				print_cells(MESHES[i], tall ? 1080 : 1920, tall ? 1920 : 1080, seed, false);
+}
+
+static void dump_v1_cells(void) {
+	for (int tall = 0; tall < 2; tall++)
+		for (uint32_t seed = 1; seed <= 10; seed++)
+			print_cells(K_CHEVRONS, tall ? 1080 : 1920, tall ? 1920 : 1080, seed, true);
 }
 
 static double side_length(const Chain *c, int side) {
@@ -148,10 +169,15 @@ static double side_length(const Chain *c, int side) {
 	return hypot(b.x - a.x, b.y - a.y);
 }
 
+enum Age { FIRST, V1, NOW };
+
 static void print_mesh_scene(enum Kind kind, enum Coloring coloring, enum Shape shape, uint32_t seed,
-	bool old) {
+	enum Age age, bool shares) {
 	Arena *arena = arena_new();
-	Pattern p = old ? pattern_random_old(seed) : pattern_random_of(seed, kind);
+	bool old = age == FIRST;
+	Pattern p = old ? pattern_random_old(seed) : age == V1 ? pattern_random_v1(seed, &kind) :
+		pattern_random_of(seed, kind);
+	if (shares) memcpy(p.shares, (const uint8_t[]){5, 1, 3, 1, 1}, p.share_count = p.color_count);
 	p.kind = kind;
 	p.coloring = coloring;
 	p.shape = shape;
@@ -201,22 +227,35 @@ static void print_mesh_scene(enum Kind kind, enum Coloring coloring, enum Shape 
 static const struct {
 	enum Coloring coloring;
 	enum Shape shape;
-} LOOKS[] = {{C_GRADIENT, G_LINEAR}, {C_GRADIENT, G_RADIAL}, {C_GRADIENT, G_CONIC},
-	{C_GRADIENT, G_SPIRAL}, {C_PALETTE, G_LINEAR}, {C_TILED, G_LINEAR}, {C_FACETS, G_LINEAR}};
+	bool shares;
+} LOOKS[] = {{C_GRADIENT, G_LINEAR, false}, {C_GRADIENT, G_RADIAL, false},
+	{C_GRADIENT, G_CONIC, false}, {C_GRADIENT, G_SPIRAL, false}, {C_PALETTE, G_LINEAR, false},
+	{C_TILED, G_LINEAR, false}, {C_FACETS, G_LINEAR, false}, {C_GRADIENT, G_LINEAR, true},
+	{C_GRADIENT, G_CONIC, true}, {C_PALETTE, G_LINEAR, true}, {C_TILED, G_LINEAR, true}};
+#define EVEN_LOOKS 7
+
+static void print_looks(enum Kind kind, int count, enum Age age) {
+	const uint32_t seeds[] = {3, 4, 5, 7};
+	for (int i = 0; i < count; i++)
+		for (int s = 0; s < 4; s++)
+			print_mesh_scene(kind, LOOKS[i].coloring, LOOKS[i].shape, seeds[s], age, LOOKS[i].shares);
+}
 
 static void dump_mesh_scene(void) {
-	const uint32_t seeds[] = {3, 4, 5, 7};
-	for (int kind = 0; kind < MESH_COUNT; kind++)
-		for (int i = 0; i < 7; i++)
-			for (int s = 0; s < 4; s++)
-				print_mesh_scene(MESHES[kind], LOOKS[i].coloring, LOOKS[i].shape, seeds[s], false);
+	for (int i = 0; i < MESH_COUNT; i++) {
+		enum Kind kind = MESHES[i];
+		bool shares = kind == K_TRIANGLES || kind == K_CHEVRONS || kind == K_STRIPES || kind == K_RAYS;
+		print_looks(kind, shares ? (int)(sizeof LOOKS / sizeof *LOOKS) : EVEN_LOOKS, NOW);
+	}
 }
+
+static void dump_v1_mesh_scene(void) { print_looks(K_CHEVRONS, EVEN_LOOKS, V1); }
 
 static void dump_old_mesh(void) {
 	for (int kind = K_TRIANGLES; kind <= K_RAYS; kind++)
-		for (int i = 0; i < 7; i++)
+		for (int i = 0; i < EVEN_LOOKS; i++)
 			for (uint32_t seed = 3; seed <= 5 && LOOKS[i].coloring != C_TILED; seed++)
-				print_mesh_scene((enum Kind)kind, LOOKS[i].coloring, LOOKS[i].shape, seed, true);
+				print_mesh_scene((enum Kind)kind, LOOKS[i].coloring, LOOKS[i].shape, seed, FIRST, false);
 }
 
 /* Sums over sides, which don't depend on their order or on which way they run. */
@@ -329,10 +368,10 @@ static void dump_link(void) {
 	const int screens[][3] = {{1920, 1080, 100}, {3840, 2160, 100}, {2256, 1504, 100}, {1080, 1920, 100},
 		{1366, 768, 100}, {1920, 1080, 50}, {5120, 1440, 50}};
 	const char page[] = "https://linjal.app/patterns#";
-	for (uint32_t i = 0; i < 600; i++) {
-		uint32_t seed = i < 400 ? i : i - 400;
+	for (uint32_t i = 0; i < 800; i++) {
+		uint32_t seed = i < 400 ? i : i % 200;
 		const int *at = screens[seed % 7];
-		Pattern p = pattern_of(i < 400 ? seed : SEED_OLD | seed);
+		Pattern p = pattern_of(seed | (i < 400 ? 0 : i < 600 ? SEED_V1 : SEED_FIRST));
 		char link[LINK_ROOM];
 		bool made = link_make(&p, at[2], at[0], at[1], link) && strncmp(link, page, strlen(page)) == 0;
 		printf("%u %d %d %d %s\n", seed, at[0], at[1], at[2], made ? link + strlen(page) : "none");
@@ -344,7 +383,8 @@ int main(int argc, char **argv) {
 		const char *name;
 		void (*dump)(void);
 	} all[] = {{"num", dump_num}, {"options", dump_options}, {"old-options", dump_old_options}, {"colors", dump_colors}, {"cells", dump_cells}, {"sort", dump_sort},
-		{"mesh-scene", dump_mesh_scene}, {"old-mesh", dump_old_mesh}, {"shapes", dump_shapes}, {"link", dump_link}};
+		{"mesh-scene", dump_mesh_scene}, {"old-mesh", dump_old_mesh}, {"shapes", dump_shapes}, {"v1-options", dump_v1_options},
+		{"v1-cells", dump_v1_cells}, {"v1-mesh-scene", dump_v1_mesh_scene}, {"link", dump_link}};
 	for (size_t i = 0; argc == 2 && i < sizeof all / sizeof *all; i++) {
 		if (strcmp(argv[1], all[i].name) == 0) {
 			all[i].dump();

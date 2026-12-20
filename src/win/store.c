@@ -150,7 +150,7 @@ static int seeds_of(const wchar_t *text, uint64_t seeds[SEEDS_MOST]) {
 	for (wchar_t *end; count < SEEDS_MOST; text = end) {
 		uint64_t seed = _wcstoui64(text, &end, 10);
 		if (end == text) break;
-		seeds[count++] = seed_kept(seed) & (SEED_OLD * 2 - 1);
+		seeds[count++] = seed_kept(seed);
 	}
 	return count;
 }
@@ -256,7 +256,7 @@ void store_set_wanted(uint64_t seed) { put_number(STATE, L"state", L"wanted", (i
 bool store_take_wanted(uint64_t *seed) {
 	int64_t wanted = get_number(STATE, L"state", L"wanted", -1);
 	if (wanted < 0) return false;
-	*seed = seed_kept((uint64_t)wanted) & (SEED_OLD * 2 - 1);
+	*seed = seed_kept((uint64_t)wanted);
 	put(STATE, L"state", L"wanted", NULL);
 	return true;
 }

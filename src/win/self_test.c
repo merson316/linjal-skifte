@@ -60,10 +60,12 @@ static int settings(void) {
 	}
 	EXPECT(!store_seed_before(monitor, &seed) && !store_any_before());
 	EXPECT(!store_take_wanted(&seed));
-	store_set_seed(monitor, SEED_OLD | 5);
-	EXPECT(store_seed(monitor, &seed) && seed == (SEED_OLD | 5));
-	store_set_wanted(SEED_OLD | 4294967295u);
-	EXPECT(store_take_wanted(&seed) && seed == (SEED_OLD | 4294967295u));
+	store_set_seed(monitor, SEED_FIRST | 5);
+	EXPECT(store_seed(monitor, &seed) && seed == (SEED_FIRST | 5));
+	store_set_wanted(SEED_FIRST | 4294967295u);
+	EXPECT(store_take_wanted(&seed) && seed == (SEED_FIRST | 4294967295u));
+	store_set_seed(monitor, SEED_V1 | 6);
+	EXPECT(store_seed(monitor, &seed) && seed == (SEED_V1 | 6));
 	store_set_wanted(77);
 	EXPECT(store_take_wanted(&seed) && seed == 77 && !store_take_wanted(&seed));
 	EXPECT(store_new_seed() != store_new_seed());
@@ -89,8 +91,8 @@ static int old_files(void) {
 	EXPECT(s.kinds == (1u << KIND_COUNT) - 1);
 	EXPECT(s.sets == (1 | 1u << 1)); /* there was one between them that's gone */
 	uint64_t seed;
-	EXPECT(store_any_seed(&seed) && seed == (SEED_OLD | 5));
-	EXPECT(store_take_wanted(&seed) && seed == (SEED_OLD | 77));
+	EXPECT(store_any_seed(&seed) && seed == (SEED_FIRST | 5));
+	EXPECT(store_take_wanted(&seed) && seed == (SEED_FIRST | 77));
 	s.kinds = 1u << K_CELLS;
 	EXPECT(store_save(&s));
 	Settings again = store_load();

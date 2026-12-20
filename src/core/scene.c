@@ -50,6 +50,28 @@ static double share_at(const Maker *m, Vec at) {
 }
 
 /* Between the colours at even stops, as a canvas gradient mixes them. */
+/* With uneven shares each colour is in the middle of its own: how far along that is if all the
+ * colours were as far apart. */
+static double evened(const Pattern *p, double share) {
+	double first = pattern_share(p, 0) / 2, whole = 1 - first - pattern_share(p, p->color_count - 1) / 2;
+	double at = 0;
+	share = fmin(fmax(share, 0), 1);
+	for (int i = 0; i < p->color_count - 1; i++) {
+		double wide = (pattern_share(p, i) + pattern_share(p, i + 1)) / 2 / whole;
+		if (share <= at + wide) return (i + (share - at) / wide) / (p->color_count - 1);
+		at += wide;
+	}
+	return 1;
+}
+
+/* A colour dealt to a cell, each as often as its share says. */
+static Rgba dealt(const Pattern *p, double left) {
+	if (!p->share_count) return p->colors[(int)(left * p->color_count)];
+	int i = 0;
+	while (i < p->color_count - 1 && (left -= pattern_share(p, i)) >= 0) i++;
+	return p->colors[i];
+}
+
 static Rgba gradient_at(const Pattern *p, double share) {
 	Rgba stops[2 * MOST_COLORS - 1];
 	int n = p->color_count;
@@ -61,6 +83,7 @@ static Rgba gradient_at(const Pattern *p, double share) {
 		share = wrap(share);
 	}
 	if (n == 1) return stops[0];
+	if (p->share_count && p->shape != G_SPIRAL) share = evened(p, share);
 	double at = fmin(fmax(share, 0), 1) * (n - 1);
 	int from = (int)fmin(floor(at), n - 2);
 	double t = at - from;
@@ -145,7 +168,7 @@ static void add_mesh(Maker *m) {
 		Vec at = middle_of(topology.cells.v[i]);
 		Rgba color;
 		switch (p->coloring) {
-		case C_PALETTE: color = p->colors[(int)(rng_next(&deal) * p->color_count)]; break;
+		case C_PALETTE: color = dealt(p, rng_next(&deal)); break;
 		case C_TILED: color = p->colors[tile[i]]; break;
 		case C_FACETS: color = facet_at(m, at, stray); break;
 		default: color = gradient_at(p, share_at(m, at) + (shade != 0 ? 0 : stray * cell_variation));

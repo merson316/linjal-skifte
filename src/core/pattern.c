@@ -35,7 +35,8 @@ const KindInfo KINDS[KIND_COUNT] = {
 	[K_BRICKS] = {"Bricks", "bricks", F_MESH, {16, 60}, USUAL_COUNTS,
 		3, {"running", "stacked", "basket"}, NO_MARKS},
 	[K_HERRINGBONE] = {"Herringbone", "herringbone", F_MESH, {14, 50}, USUAL_COUNTS, NO_VARIANTS, NO_MARKS},
-	[K_CHEVRONS] = {"Chevrons", "chevrons", F_MESH, {20, 80}, USUAL_COUNTS, NO_VARIANTS, NO_MARKS},
+	[K_CHEVRONS] = {"Chevrons", "chevrons", F_MESH, {20, 80}, {4, 16},
+		3, {"up", "down", "classic"}, NO_MARKS},
 	[K_QUILT] = {"Quilt", "quilt", F_MESH, {30, 100}, USUAL_COUNTS, NO_VARIANTS, NO_MARKS},
 	[K_PENROSE] = {"Penrose", "penrose", F_MESH, {24, 80}, USUAL_COUNTS, NO_VARIANTS, NO_MARKS},
 	[K_PLAID] = {"Plaid", "plaid", F_LAYERS, {16, 70}, USUAL_COUNTS, 2, {"gingham", "tartan"}, NO_MARKS},
@@ -122,7 +123,7 @@ static enum Kind pick_kind(Rng *rng) {
 	return KIND_ORDER[first + pick(rng, count)];
 }
 
-static Pattern throw_all(uint32_t seed, const enum Kind *wanted) {
+static Pattern throw_all(uint32_t seed, const enum Kind *wanted, bool v1) {
 	/* The draws are in Linjal's order: each one moves the next along. */
 	Rng rng = rng_make((double)seed * 2654435761.0 + 17);
 	Pattern p = {0};
@@ -133,10 +134,14 @@ static Pattern throw_all(uint32_t seed, const enum Kind *wanted) {
 	bool reversed = rng_next(&rng) < 0.25;
 	bool fewer = rng_next(&rng) < 0.25 && SETS[p.set].count > 3;
 	take_colors(&p, &SETS[p.set], reversed, fewer);
-	if (kind->variant_count) p.variant = pick(&rng, kind->variant_count);
+	bool classic = v1 && p.kind == K_CHEVRONS;
+	if (classic) p.variant = V_CLASSIC;
+	else if (p.kind == K_CHEVRONS) p.variant = pick(&rng, V_CLASSIC);
+	else if (kind->variant_count) p.variant = pick(&rng, kind->variant_count);
 	bool lines = pattern_is_lines(&p);
 	/* Bands drawn as lines alone want many more of them. */
-	Span counts = lines && kind->family == F_LAYERS ? (Span){12, 30} : kind->counts;
+	Span counts = lines && kind->family == F_LAYERS ? (Span){12, 30} :
+		classic ? (Span)USUAL_COUNTS : kind->counts;
 	p.size = between(&rng, kind->sizes.low, kind->sizes.high);
 	if (kind->family == F_MESH) p.has_lines = rng_next(&rng) < 0.35;
 	else p.has_lines = pattern_takes_outlines(&p) && rng_next(&rng) < 0.12;
@@ -165,12 +170,26 @@ static Pattern throw_all(uint32_t seed, const enum Kind *wanted) {
 	if ((p.kind == K_ARCHES || p.kind == K_CONTOURS) && rng_next(&rng) < 0.3)
 		p.gap = share(&rng, 0.04, 0.25);
 	p.seed = (uint32_t)between(&rng, 1, 9999);
+	/* Now and then some of the colours take more than the rest. */
+	if (v1 || rng_next(&rng) >= 0.25) return p;
+	p.share_count = p.color_count;
+	for (int i = 0; i < p.share_count; i++)
+		p.shares[i] = (const uint8_t[]){1, 1, 1, 3, 5}[pick(&rng, 5)];
 	return p;
 }
 
-Pattern pattern_random(uint32_t seed) { return throw_all(seed, NULL); }
+Pattern pattern_random(uint32_t seed) { return throw_all(seed, NULL, false); }
 
-Pattern pattern_random_of(uint32_t seed, enum Kind kind) { return throw_all(seed, &kind); }
+Pattern pattern_random_of(uint32_t seed, enum Kind kind) { return throw_all(seed, &kind, false); }
+
+Pattern pattern_random_v1(uint32_t seed, const enum Kind *kind) { return throw_all(seed, kind, true); }
+
+double pattern_share(const Pattern *p, int color) {
+	if (!p->share_count) return 1.0 / p->color_count;
+	int whole = 0;
+	for (int i = 0; i < p->share_count; i++) whole += p->shares[i];
+	return (double)p->shares[color] / whole;
+}
 
 /* The sets there were, in the order they were in. */
 static int old_set(int number) { return number == 0 ? 0 : number == 1 ? SET_RETIRED : number - 1; }
@@ -201,7 +220,8 @@ Pattern pattern_random_old(uint32_t seed) {
 }
 
 Pattern pattern_of(uint64_t seed) {
-	if (!(seed & SEED_OLD)) return pattern_random((uint32_t)seed);
+	if (seed < SEED_V1) return pattern_random((uint32_t)seed);
+	if (seed < SEED_FIRST) return pattern_random_v1((uint32_t)seed, NULL);
 	Pattern p = pattern_random_old((uint32_t)seed);
 	/* Dots took no notice of it, and grew as they now do by half. */
 	if (p.kind == K_DOTS) p.height = 0.5;

@@ -60,9 +60,13 @@ void settings_from_old(uint32_t *kinds, uint32_t *sets);
  * gives the same one again (with the same settings). */
 Pattern settings_pick(const Settings *settings, uint64_t seed, uint64_t *used);
 
-/* A seed as it's written in files, and back. There it's the new ones that are marked, so that
- * those written before there were any are read as old. */
-static inline uint64_t seed_kept(uint64_t seed) { return seed ^ SEED_OLD; }
+/* A seed as it's written in files, and back. There it says how many changes there had been when it
+ * was thrown, so that the first ones, which say nothing, are read as such and no later change
+ * makes another of it. */
+static inline uint64_t seed_kept(uint64_t seed) {
+	uint64_t changes = seed >> 32;
+	return (uint32_t)seed | (changes < SEED_CHANGES ? SEED_CHANGES - changes : 0) << 32;
+}
 
 /* Whether what's on the screen would be drawn the same with both. */
 bool settings_look_alike(const Settings *a, const Settings *b);
