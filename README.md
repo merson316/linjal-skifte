@@ -67,6 +67,7 @@ Skifte is written in C against the Win32 API and cross-compiled with mingw-w64. 
 | `tools` | Helpers for timing and previewing patterns |
 
 The reference output is made with `tests/ref/setup.sh` and `make fixtures`, which need Node.js.
+[`docs/following-linjal.md`](docs/following-linjal.md) describes how Skifte keeps up with Linjal.
 [`docs/windows-checklist.md`](docs/windows-checklist.md) lists what to check by hand on a real PC.
 
 ## Credits

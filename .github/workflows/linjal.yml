@@ -1,0 +1,57 @@
+name: linjal
+# Once a week: does Linjal still draw what Skifte follows? If not, one issue says what changed.
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+permissions: {}
+jobs:
+  # Linjal's code runs here, with nothing but leave to read this repo.
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.drift.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - id: drift
+        run: |
+          code=0
+          tests/ref/drift.sh || code=$?
+          [ "$code" -le 1 ] || exit "$code"
+          echo "changed=$code" >> "$GITHUB_OUTPUT"
+      - if: steps.drift.outputs.changed == '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: drift
+          path: build/drift.md
+  report:
+    needs: compare
+    if: needs.compare.outputs.changed == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: drift
+      # An open issue is brought up to date, which sends no email.
+      - run: |
+          gh label create linjal --description "Linjal has changed" --color 5319e7 --force
+          open=$(gh issue list --label linjal --state open --limit 1 --json number --jq '.[0].number // empty')
+          if [ -n "$open" ]; then
+            gh issue edit "$open" --body-file drift.md
+          else
+            gh issue create --title "Linjal's patterns have changed" --label linjal --body-file drift.md
+          fi

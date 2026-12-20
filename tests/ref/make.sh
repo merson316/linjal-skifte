@@ -4,8 +4,10 @@
 set -e
 cd "$(dirname "$0")"
 root=$(cd ../.. && pwd)
-ref=$root/reference/linjal
-mkdir -p "$ref/skifte" "$root/tests/fixtures"
+# drift.sh gives a newer Linjal, in a folder beside the usual one, and another place to write to.
+ref=${LINJAL:-$root/reference/linjal}
+out=${OUT:-$root/tests/fixtures}
+mkdir -p "$ref/skifte" "$out"
 # Linjal keeps some of its functions to itself, and joins outlines that touch. In this copy they're
 # let out, and what was joined is kept as it was before, by the first of its edges.
 git -C "$ref" checkout -q -f -- src
@@ -47,6 +49,6 @@ for file in ${*:-*.mjs}; do
 	cp "$file" "$ref/skifte/$file"
 	(cd "$ref" && npx --yes esbuild@0.25 "skifte/$file" --bundle --platform=node --format=esm \
 		--log-level=warning --outfile="skifte/out/$name.mjs" && node "skifte/out/$name.mjs") \
-		> "$root/tests/fixtures/$name.txt"
+		> "$out/$name.txt"
 done
 git -C "$ref" checkout -q -f -- src
