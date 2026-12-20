@@ -77,9 +77,12 @@ The patterns are a C port of the generator in [Linjal](https://linjal.app)
 
 ## Licence
 
-Skifte has the same licence as Linjal, the [PolyForm Noncommercial License 1.0.0](LICENSE.md). You may
+**What you make is yours.** The wallpapers and pictures you make with Skifte belong to you. Use them
+for anything, commercial work included, with no credit needed.
+
+**The code** has the same licence as Linjal, the [PolyForm Noncommercial License 1.0.0](LICENSE.md). You may
 use, study, change and share it for any noncommercial purpose, as long as you pass on the licence and
 its `Required Notice` lines. Selling it, or a version of it, needs the permission of both authors.
 
-The name Linjal belongs to its author. One file is based on code from V8 and Python, which has
+**The name** Linjal belongs to its author. One file is based on code from V8 and Python, which has
 [its own licence](THIRD-PARTY-NOTICES.md).
