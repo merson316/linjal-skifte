@@ -28,6 +28,8 @@ The first design still holds: resource usage is key, and the tray process stays 
 - The preview has the shape and layout of the main monitor. "Use this" puts that one pattern on every monitor; after that each gets its own again, if that's chosen.
 - Nothing is changed before Save (or "Use this"). On the first run, what was previewed is the first wallpaper.
 
+- [owner, 2026-12-20] "a note about Linjal, with a link to the repo": at the bottom left on every page.
+
 ## The choices
 
 | Page | Choice | Usual |

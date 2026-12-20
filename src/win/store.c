@@ -215,12 +215,15 @@ void store_set_accent(const wchar_t *monitor, const uint32_t colors[4]) {
 }
 
 void store_accent(const wchar_t *monitor, uint32_t colors[4]) {
-	wchar_t key[32], text[PATH_ROOM];
-	unsigned long read[4];
+	wchar_t key[32], text[PATH_ROOM], *at = text, *end;
+	uint32_t read[4];
 	as_key(monitor, key);
 	get(STATE, L"accents", key, text);
-	if (swscanf(text, L"%lu %lu %lu %lu", &read[0], &read[1], &read[2], &read[3]) != 4) return;
-	for (int i = 0; i < 4; i++) colors[i] = (uint32_t)read[i] & 0xffffff;
+	for (int i = 0; i < 4; i++, at = end) {
+		read[i] = (uint32_t)wcstoul(at, &end, 10) & 0xffffff;
+		if (end == at) return;
+	}
+	memcpy(colors, read, sizeof read);
 }
 
 /* The most seeds that any monitor has, and the newest of its. */

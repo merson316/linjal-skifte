@@ -461,7 +461,8 @@ static void draw_control(HDC dc, const Control *control, State state) {
 	case T_BUTTON:
 	case T_MAIN: draw_button(&canvas, control, state); break;
 	case T_LINK:
-		canvas_text(&canvas, control->text, area, dialog.body, state.hot ? p->accent_hot : p->accent,
+		canvas_text(&canvas, control->text, area, control->id == IDC_LINJAL ? dialog.small : dialog.body,
+			state.hot ? p->accent_hot : p->accent,
 			DT_CENTER | ONE_LINE);
 		break;
 	case T_KIND: draw_kind(&canvas, control, state); break;
@@ -595,6 +596,8 @@ static void add_all(void) {
 	add(IDC_USE, T_BUTTON, P_ALWAYS, 174, 222, 150, 32, L"Use this", NULL);
 	for (int i = 0; i < PAGE_COUNT; i++)
 		add(IDC_PAGES + i, T_PAGE, P_ALWAYS, 12, 276 + i * 42, RAIL - 24, 38, PAGES[i].name, NULL);
+	add(IDC_LINJAL, T_LINK, P_ALWAYS, 12, HEIGHT - 48, RAIL - 24, 28,
+		L"Patterns from Linjal by Leon San Jos\x00e9 Larsson", NULL);
 
 	const int right = LEFT + ACROSS;
 	add(IDC_ALL_KINDS, T_LINK, P_PATTERNS, right - 154, 22, 84, 28, L"Select all", NULL);
@@ -948,6 +951,9 @@ static void command(int id) {
 		if (take_away(dialog.window)) EndDialog(dialog.window, IDCANCEL);
 		return;
 	case IDC_WAIT_TIME: open_wait_time(dialog.window); return;
+	case IDC_LINJAL:
+		ShellExecuteW(dialog.window, L"open", L"https://github.com/leonlarsson/linjal", NULL, NULL, SW_SHOWNORMAL);
+		return;
 	case IDC_MINUTES:
 	case IDC_SECONDS:
 	case IDC_SHAPE:

@@ -40,6 +40,7 @@ signed: choose "More info", then "Run anyway".
 
 - [ ] After updating from an earlier version, the wallpaper stays as it was, and Previous still goes back.
 - [ ] The preview changes with each choice, and "Use this" puts that very pattern on the desktop.
+- [ ] The line about Linjal at the bottom left opens its page on GitHub.
 - [ ] Change Windows between light and dark while it's open. It follows.
 - [ ] With Tab, the arrows and Space everything can be reached and chosen, and you see where you are.
 - [ ] Drag it to a monitor with another scaling, if you have one. It changes size once, smoothly.
