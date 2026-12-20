@@ -1,61 +1,81 @@
 # Skifte
 
-Ultra-light abstract wallpapers for Windows. A small tray app draws a new random
-pattern on a schedule, and the same program is a screensaver. It makes no network
-connections and needs nothing but Windows 10 or 11 (x64).
+Ultra-light abstract wallpapers and a matching screensaver for Windows 10 and 11.
 
-The patterns are a C port of the generator in [Linjal](https://linjal.app/patterns)
-([source](https://github.com/leonlarsson/linjal)) by Leon San José Larsson, used with
-the author's permission.
+Skifte draws a new random pattern on a schedule, at the exact resolution of each monitor. It is one
+small program with nothing to install, uses no measurable CPU while it waits, and makes no network connections.
 
-**This repo must stay private, without public releases, until Linjal has a licence that
-allows sharing.**
+![Nine of Skifte's patterns](docs/images/patterns.png)
 
-## Using it
+## Features
 
-Put `Skifte.exe` in a folder where it can stay (not inside the zip) and start it. Double-click its
-icon for another wallpaper. Right-click it to go back to the previous one, save the picture, copy a
-link to it, change how often it changes, pause, or open the settings.
+- **29 patterns**, from mosaics and waves to contour maps, each with endless variations.
+- **Colours your way:** 17 colour sets, made-up colours, four of your own, or shades of your Windows
+  accent colour. Pattern size, brightness and colour strength can be adjusted.
+- **In step with the clock:** a change every minute to once a day. Changes wait while the PC is
+  locked, while something is full screen and, if you choose, while on battery.
+- **Several monitors:** a pattern for each, or the same on all.
+- **Screensaver and lock screen:** both optional, with patterns of their own.
+- **Save and share:** save a wallpaper in 8K, or copy a link that opens it on
+  [Linjal](https://linjal.app/patterns), where it can be edited.
+- **Easy to undo:** Remove restores your earlier wallpaper, lock screen picture and screensaver.
 
-Saved pictures are drawn again in 8K (7680 pixels on the longer side, in the monitor's shape) and go
-to `Pictures\Skifte`. A link opens the pattern on [Linjal's own page](https://linjal.app/patterns),
-where it can be changed and downloaded. The pattern is in the link itself: Skifte sends nothing, and
-the link doesn't expire. With different patterns on several monitors you get one of each.
+![The settings window](docs/images/settings.png)
 
-The settings show a preview of what you choose: which of the 29 patterns, which colours (also made
-up, four of your own, or shades of Windows' accent colour), when it changes, the screensaver, and under Advanced the size, brightness and colour
-strength. The window is light or dark as Windows is.
+## Getting started
 
-Windows asks for an administrator's approval when the screensaver is turned on or off, as its file
-goes with Windows' own in `System32`; nothing else needs that. Remove, under Advanced, puts
-everything back; then delete the file.
+1. Download `Skifte.exe` from the [latest release](https://github.com/merson316/skifte/releases/latest).
+2. Put it in a folder where it can stay, and start it.
+3. Choose your patterns and colours, and press Save.
 
-## Building (Debian)
+Skifte then lives in the notification area. Double-click its icon for another wallpaper, or
+right-click it for everything else.
+
+The program isn't code-signed, so Windows may warn that its publisher is unknown. The release lists
+the file's SHA-256 checksum.
+
+**Permissions.** Windows asks for an administrator's approval when the screensaver is turned on or
+off, because its file is placed in `System32`. Nothing else needs it.
+
+**Removing it.** Choose Remove under Advanced in the settings, then delete the program. If you used
+Windows Spotlight, you need to turn it back on yourself, as Windows doesn't let apps do that.
+
+## Footprint
+
+Measured on GitHub's Windows runner by [`tests/win/smoke.ps1`](tests/win/smoke.ps1):
+
+| | |
+|---|---|
+| Memory while waiting (private) | 1.7 MB |
+| CPU while waiting | 0 ms in 20 s |
+| Drawing and saving a 3840 x 2160 wallpaper | about 0.2 to 0.5 s |
+| Program size | 242 KB |
+
+## Building
+
+Skifte is written in C against the Win32 API and cross-compiled with mingw-w64. On Debian or Ubuntu:
 
     sudo apt install gcc gcc-mingw-w64-x86-64 make python3
-    make -j4 test    # the pattern engine, checked against Linjal's own output
-    make win         # build/Skifte.exe
+    make -j4 test    # checks the pattern engine against Linjal's own output
+    make win         # makes build/Skifte.exe
 
-`tests/ref/setup.sh` and `make fixtures` make the reference output again (needs Node).
+| Folder | Contents |
+|---|---|
+| `src/core` | The portable pattern engine and renderer |
+| `src/win` | The Windows app: tray, settings, screensaver, lock screen |
+| `tests` | Unit tests, reference output from Linjal, and checks that run on Windows |
+| `tools` | Helpers for timing and previewing patterns |
 
-`tests/look/compare.py` draws the same seeds with Linjal's own canvas code and puts them
-beside ours. They match, but for two things that are random in Linjal itself: how much each
-mesh cell strays from its neighbours, and how splinters are put together, which depends on
-the browser's version.
+The reference output is made with `tests/ref/setup.sh` and `make fixtures`, which need Node.js.
+[`docs/windows-checklist.md`](docs/windows-checklist.md) lists what to check by hand on a real PC.
 
-## Measured
+## Credits
 
-On GitHub's Windows runner (`tests/win/smoke.ps1`) unless it says otherwise:
+The patterns are a C port of the generator in [Linjal](https://linjal.app)
+([source](https://github.com/leonlarsson/linjal)) by
+[Leon San José Larsson](https://github.com/leonlarsson), used with the author's permission.
 
-| | Target | Measured |
-|---|---|---|
-| Tray, private memory | under 3 MB | 1.7 MB |
-| Tray, CPU while waiting | none | 0 ms in 20 s |
-| Drawing and saving one 3840 x 2160 wallpaper | under 1 s | 0.14 to 0.52 s, by kind |
-| Drawing alone, on a Raspberry Pi 5 (`build/bench`) | | 0.04 to 0.27 s |
-| Screensaver between fades | | 0 ms CPU in 5 s |
-| Program size | under 500 KB | 187 KB |
+## Licence
 
-Windows also counts about 10 MB of its own shared libraries in the tray's working set.
-
-`docs/windows-checklist.md` lists what has to be looked at on a real PC.
+No open-source licence has been chosen yet, for Skifte or for Linjal. Until then, all rights are
+reserved by their authors.
