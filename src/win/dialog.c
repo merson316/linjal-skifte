@@ -119,9 +119,9 @@ static bool next_picture(int *number, Pattern *pattern, int *percent, SIZE *size
 
 static DWORD WINAPI draw_pictures(void *window) {
 	for (;;) {
-		int number, percent;
-		Pattern pattern;
-		SIZE size;
+		int number = 0, percent = 100;
+		Pattern pattern = {0};
+		SIZE size = {0};
 		EnterCriticalSection(&artist.lock);
 		bool quit = artist.quit, any = !quit && next_picture(&number, &pattern, &percent, &size);
 		LeaveCriticalSection(&artist.lock);
@@ -326,7 +326,7 @@ static void draw_kind(Canvas *c, const Control *control, State state) {
 
 /* The colours that a tile stands for. */
 static void colors_of_tile(int number, COLORREF out[4]) {
-	Rgba made_up[4];
+	Rgba made_up[4] = {0};
 	if (number == SET_MADE_UP) pattern_made_up_colors(dialog.seed, made_up);
 	for (int i = 0; i < 4; i++)
 		out[i] = number == SET_OWN ? of_number(dialog.settings.own_colors[i]) :
