@@ -28,8 +28,11 @@ enum Render {
  * seed, which only goes with RENDER_NEXT, that pattern is drawn on every monitor. */
 bool desktop_render(enum Render what, const uint32_t *wanted);
 
-/* Copies the pictures on the desktop to the user's own and shows them there. */
+/* Draws what's on the desktop again, in 8K, into the user's own pictures and shows them there. */
 bool desktop_save_pictures(void);
+
+/* Copies a link to each pattern on the desktop, on a line of its own. How many; 0 if it failed. */
+int desktop_copy_links(void);
 
 /* Whether any monitor shows a picture drawn here. */
 bool desktop_shows_ours(void);

@@ -319,13 +319,21 @@ static Pattern with_count_for(Pattern p, int percent) {
 	return p;
 }
 
+Pattern layout_of(const Pattern *pattern, int percent, int screen_w, int screen_h, double *w,
+	double *h) {
+	double scale = (screen_w < screen_h ? screen_w : screen_h) / 1080.0 * percent / 100;
+	*w = screen_w / scale;
+	*h = screen_h / scale;
+	return percent == 100 ? *pattern : with_count_for(*pattern, percent);
+}
+
 bool draw_preview_of(const Pattern *pattern, int percent, int screen_w, int screen_h, int width,
 	int height, uint8_t *pixels) {
 	if (screen_w < 1 || screen_h < 1 || percent < 1) return false;
-	double scale = (screen_w < screen_h ? screen_w : screen_h) / 1080.0 * percent / 100;
-	Pattern sized = percent == 100 ? *pattern : with_count_for(*pattern, percent);
+	double w, h;
+	Pattern sized = layout_of(pattern, percent, screen_w, screen_h, &w, &h);
 	Arena *arena = arena_new();
-	Scene scene = scene_make(arena, &sized, screen_w / scale, screen_h / scale);
+	Scene scene = scene_make(arena, &sized, w, h);
 	bool drawn = raster_draw(&scene, width, height, pixels);
 	arena_free(arena);
 	return drawn;

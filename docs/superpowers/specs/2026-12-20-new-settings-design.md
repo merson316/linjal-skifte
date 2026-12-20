@@ -47,6 +47,7 @@ Left out, as few would miss them: hotkeys, different choices for each monitor, t
     Next wallpaper
     Previous wallpaper
     Save this picture
+    Copy a link to it
     -------------------------
     Change every            >
     Pause
@@ -55,7 +56,8 @@ Left out, as few would miss them: hotkeys, different choices for each monitor, t
     Quit
 
 - Windows' own menu, dark when Windows is, with icons.
-- Previous goes back up to nine. Earlier patterns are drawn with the choices as they are now, so one that's no longer wanted comes back as another. Save copies the picture to `Pictures\Skifte` and shows it there.
+- Previous goes back up to nine. Earlier patterns are drawn with the choices as they are now, so one that's no longer wanted comes back as another. Save draws the picture again in 8K into `Pictures\Skifte` and shows it there.
+- [owner, 2026-12-20] "save the current wallpaper, both in a high quality image and another as a share link through linjal". The link is the kind that Linjal's Patterns page makes, with the pattern in the link itself. [call] Not the uploaded kind that Linjal added the same night: those expire after 30 days at most, hold a whole drawing, and would need Skifte to go online.
 
 ## Limits
 

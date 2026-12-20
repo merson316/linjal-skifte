@@ -139,9 +139,23 @@ else {
     $null = Run '--render-file', '42', $size.Width, $size.Height, "`"$(Join-Path $folder '42.png')`""
     $size.Dispose()
     Check ((Get-FileHash (Drawn)[0].FullName).Hash -eq (Get-FileHash (Join-Path $folder '42.png')).Hash) 'draws the one it is given'
+    Set-Clipboard 'nothing'
+    $code = Run '--link'
+    function Pattern([string]$link) {
+        $text = ($link -replace '^.*#', '').Replace('-', '+').Replace('_', '/')
+        $json = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($text + '=' * ((4 - $text.Length % 4) % 4)))
+        ($json | ConvertFrom-Json).pattern | ConvertTo-Json -Compress
+    }
+    $link = "$(Get-Clipboard)"
+    $wanted = ((Get-Content (Join-Path $PSScriptRoot '..\fixtures\link.txt')) -match '^42 ') -split ' ' | Select-Object -Last 1
+    Check ($code -eq 0 -and $link -like 'https://linjal.app/patterns#*' -and (Pattern $link) -eq (Pattern $wanted)) 'copies a link to it'
     $null = Run '--render', 'previous'
     $saved = Join-Path ([Environment]::GetFolderPath('MyPictures')) 'Skifte'
-    Check ((Run '--save') -eq 0 -and (Get-FileHash (Get-ChildItem $saved)[0].FullName).Hash -eq $last) 'saves the picture'
+    $took = (Measure-Command { $script:code = Run '--save' }).TotalSeconds
+    $picture = [Drawing.Image]::FromFile((Get-ChildItem $saved)[0].FullName)
+    $size = "$($picture.Width) x $($picture.Height)"
+    Check ($code -eq 0 -and [math]::Max($picture.Width, $picture.Height) -eq 7680) ("saves the picture ({0}, {1:n1} s, {2:n1} MB)" -f $size, $took, ((Get-ChildItem $saved)[0].Length / 1MB))
+    $picture.Dispose()
     $null = Run '--save'
     Check (@(Get-ChildItem $saved).Count -eq 2 * (Drawn).Count) 'saving again keeps the one there was'
     Remove-Item $saved -Recurse -Force

@@ -14,8 +14,13 @@ allows sharing.**
 ## Using it
 
 Put `Skifte.exe` in a folder where it can stay (not inside the zip) and start it. Double-click its
-icon for another wallpaper. Right-click it to go back to the previous one, save the picture, change
-how often it changes, pause, or open the settings.
+icon for another wallpaper. Right-click it to go back to the previous one, save the picture, copy a
+link to it, change how often it changes, pause, or open the settings.
+
+Saved pictures are drawn again in 8K (7680 pixels on the longer side, in the monitor's shape) and go
+to `Pictures\Skifte`. A link opens the pattern on [Linjal's own page](https://linjal.app/patterns),
+where it can be changed and downloaded. The pattern is in the link itself: Skifte sends nothing, and
+the link doesn't expire. With different patterns on several monitors you get one of each.
 
 The settings show a preview of what you choose: which of the 15 patterns, which colours (or four of
 your own), when it changes, the screensaver, and under Advanced the size, brightness and colour

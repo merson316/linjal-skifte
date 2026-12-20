@@ -19,7 +19,7 @@
 
 enum { TIMER_CHANGE = 1, TIMER_SETTLE };
 enum {
-	MENU_NEXT = 1, MENU_PREVIOUS, MENU_SAVE, MENU_PAUSE, MENU_SETTINGS, MENU_QUIT,
+	MENU_NEXT = 1, MENU_PREVIOUS, MENU_SAVE, MENU_LINK, MENU_PAUSE, MENU_SETTINGS, MENU_QUIT,
 	MENU_MINUTES = 100, /* and on, one for each of MINUTES */
 };
 
@@ -59,6 +59,16 @@ static void show_icon(DWORD action) {
 	lstrcpynW(data.szTip, tray.settings.paused ? APP_NAME L" (paused)" : APP_NAME,
 		ARRAYSIZE(data.szTip));
 	Shell_NotifyIconW(action, &data);
+}
+
+/* Copying shows nothing by itself. */
+static void tell_copied(int count) {
+	NOTIFYICONDATAW data = {.cbSize = sizeof data, .hWnd = tray.window, .uID = 1, .uFlags = NIF_INFO,
+		.dwInfoFlags = NIIF_NOSOUND | NIIF_RESPECT_QUIET_TIME};
+	wcscpy(data.szInfoTitle, count > 1 ? L"Links copied" : L"Link copied");
+	wcscpy(data.szInfo, count > 1 ? L"One for each of your monitors' patterns. They open on linjal.app." :
+		L"It opens this pattern on linjal.app.");
+	Shell_NotifyIconW(NIM_MODIFY, &data);
 }
 
 static bool on_battery(void) {
@@ -176,6 +186,7 @@ static void show_menu(void) {
 	add_item(menu, MENU_NEXT, L"&Next wallpaper", 0xe72a, icons, dark, false);
 	add_item(menu, MENU_PREVIOUS, L"Pre&vious wallpaper", 0xe72b, icons, dark, !store_any_before());
 	add_item(menu, MENU_SAVE, L"Save this pi&cture", 0xe74e, icons, dark, store_last_change() == 0);
+	add_item(menu, MENU_LINK, L"Copy a &link to it", 0xe71b, icons, dark, store_last_change() == 0);
 	AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
 	for (int i = 0; i < MINUTES_COUNT; i++) {
 		AppendMenuW(every, MF_STRING, (UINT_PTR)(MENU_MINUTES + i), MINUTES_TEXT[i]);
@@ -222,6 +233,7 @@ static void choose(int item) {
 	case MENU_NEXT: ask(RENDER_NEXT, NULL); break;
 	case MENU_PREVIOUS: ask(RENDER_PREVIOUS, NULL); break;
 	case MENU_SAVE: start_and_forget(L"--save"); break;
+	case MENU_LINK: start_and_forget(L"--link"); break;
 	case MENU_SETTINGS: start_and_forget(L"--settings"); break;
 	case MENU_QUIT: quit(); return;
 	case MENU_PAUSE: set_from_menu(item); break;
@@ -263,6 +275,7 @@ static LRESULT CALLBACK on_message(HWND window, UINT message, WPARAM w, LPARAM l
 		ask(RENDER_NEXT, w ? &(uint32_t){(uint32_t)l} : NULL);
 		plan();
 		return 0;
+	case TRAY_COPIED: tell_copied((int)w); return 0;
 	case TRAY_QUIT: quit(); return 0;
 	case WM_WTSSESSION_CHANGE:
 		if (w == WTS_SESSION_LOCK) tray.locked = true;

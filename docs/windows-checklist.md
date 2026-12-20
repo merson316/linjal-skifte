@@ -12,7 +12,9 @@ signed: choose "More info", then "Run anyway".
       the icon is by the clock (perhaps behind the small arrow).
 - [ ] Double-click the icon. The wallpaper changes, to a different one on each monitor.
 - [ ] Right-click the icon. The menu is dark if Windows is. Previous brings the last one back; Save
-      this picture opens `Pictures\Skifte` with it.
+      this picture opens `Pictures\Skifte` with an 8K copy.
+- [ ] Choose "Copy a link to it". A note says it's copied; pasted in a browser, it opens the same
+      pattern on linjal.app.
 - [ ] Set "1 minute" and wait. It changes each minute. Set it back afterwards.
 - [ ] Choose Pause. It stops changing, and the icon's tip says "paused". Next still works.
 - [ ] Unplug a monitor and plug it in again. Each monitor keeps its pattern, drawn to fit.

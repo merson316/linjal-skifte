@@ -18,8 +18,12 @@ bool draw_pattern(const Pattern *pattern, int width, int height, uint8_t *pixels
 /* The same with everything in it larger or smaller, in percent. */
 bool draw_pattern_sized(const Pattern *pattern, int percent, int width, int height, uint8_t *pixels);
 
-/* The same, small: what a screen of the first size would show, drawn in the second. */
+/* The same in another size: what a screen of the first size would show, drawn in the second. */
 bool draw_preview_of(const Pattern *pattern, int percent, int screen_w, int screen_h, int width,
 	int height, uint8_t *pixels);
+
+/* How a pattern is laid out for a screen: the size of its box, and the pattern that goes in it. */
+Pattern layout_of(const Pattern *pattern, int percent, int screen_w, int screen_h, double *w,
+	double *h);
 
 #endif

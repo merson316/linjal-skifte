@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "core/link.h"
 #include "core/color.h"
 #include "core/mesh.h"
 #include "core/num.h"
@@ -261,12 +262,25 @@ static void dump_sort(void) {
 	}
 }
 
+static void dump_link(void) {
+	const int screens[][3] = {{1920, 1080, 100}, {3840, 2160, 100}, {2256, 1504, 100}, {1080, 1920, 100},
+		{1366, 768, 100}, {1920, 1080, 50}, {5120, 1440, 50}};
+	const char page[] = "https://linjal.app/patterns#";
+	for (uint32_t seed = 0; seed < 300; seed++) {
+		const int *at = screens[seed % 7];
+		Pattern p = pattern_random(seed);
+		char link[LINK_ROOM];
+		bool made = link_make(&p, at[2], at[0], at[1], link) && strncmp(link, page, strlen(page)) == 0;
+		printf("%u %d %d %d %s\n", seed, at[0], at[1], at[2], made ? link + strlen(page) : "none");
+	}
+}
+
 int main(int argc, char **argv) {
 	const struct {
 		const char *name;
 		void (*dump)(void);
 	} all[] = {{"num", dump_num}, {"options", dump_options}, {"colors", dump_colors}, {"cells", dump_cells}, {"sort", dump_sort},
-		{"mesh-scene", dump_mesh_scene}, {"shapes", dump_shapes}};
+		{"mesh-scene", dump_mesh_scene}, {"shapes", dump_shapes}, {"link", dump_link}};
 	for (size_t i = 0; argc == 2 && i < sizeof all / sizeof *all; i++) {
 		if (strcmp(argv[1], all[i].name) == 0) {
 			all[i].dump();

@@ -4,6 +4,8 @@
  *   --render next [seed]             draws and sets the wallpapers, then ends
  *   --render previous | same         draws and sets the wallpapers, then ends
  *   --render-file seed w h file      draws one PNG
+ *   --save                           saves what's on the desktop as large pictures
+ *   --link                           copies links to it
  *   --settings, /c, /c:window        settings
  *   --self-test part                 checks itself (tests/win/smoke.ps1)
  *   /s                               the screensaver
@@ -49,6 +51,16 @@ static int save_pictures(void) {
 	return EXIT_FAILED;
 }
 
+static int copy_links(void) {
+	int count = com_start() ? desktop_copy_links() : 0;
+	HWND tray = FindWindowW(TRAY_CLASS, NULL);
+	if (count && tray) PostMessageW(tray, TRAY_COPIED, (WPARAM)count, 0);
+	if (count) return EXIT_DONE;
+	MessageBoxW(NULL, L"The link couldn't be copied. There may be no pattern of Skifte's on the desktop, or "
+		L"another program may be using the clipboard.", APP_NAME, MB_OK | MB_ICONWARNING);
+	return EXIT_FAILED;
+}
+
 static bool is(const wchar_t *word, const wchar_t *name) { return lstrcmpiW(word, name) == 0; }
 
 /* A window given as "/p 123" or "/p:123"; NULL if it's none. */
@@ -80,6 +92,7 @@ static int run(HINSTANCE instance, int count, wchar_t **words) {
 	if (is(words[0], L"--self-test") && count == 2) return self_test(words[1]);
 	if (is(words[0], L"--settings") && count == 1) return dialog_run(instance, NULL);
 	if (is(words[0], L"--save") && count == 1) return save_pictures();
+	if (is(words[0], L"--link") && count == 1) return copy_links();
 	if (is(words[0], L"--saver-file") && count == 2 && (is(words[1], L"on") || is(words[1], L"off")))
 		return install_saver_file(is(words[1], L"on")) ? EXIT_DONE : EXIT_FAILED;
 	if (is_switch(words[0], L'c')) return dialog_run(instance, window_of(count, words));

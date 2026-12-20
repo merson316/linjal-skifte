@@ -12,6 +12,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include "core/link.h"
 #include "core/raster.h"
 #include "png.h"
 #include "store.h"
@@ -426,46 +427,119 @@ static void show_file(const wchar_t *path) {
 static const GUID PICTURES = {0x33e28130, 0x4e1e, 0x4676,
 	{0x83, 0x5a, 0x98, 0x39, 0x5c, 0x3b, 0xc3, 0xbb}};
 
+/* A pattern on the desktop, as seeds and settings have it, and the monitor it's on. */
+typedef struct {
+	uint32_t seed;
+	int w, h, percent;
+	Pattern pattern;
+} Shown;
+
+/* The patterns that the monitors show now, each once for a size. */
+static int shown_now(Shown shown[MOST_MONITORS]) {
+	IDesktopWallpaper *desktop = open_desktop();
+	if (!desktop) return 0;
+	Settings settings = store_load();
+	wchar_t *monitors[MOST_MONITORS];
+	int monitor_count = monitors_of(desktop, monitors), count = 0;
+	for (int i = 0; i < monitor_count; i++) {
+		RECT place;
+		Shown one = {.percent = settings.look.size};
+		if (IDesktopWallpaper_GetMonitorRECT(desktop, monitors[i], &place) == S_OK &&
+			shows_ours(desktop, monitors[i]) && store_seed(monitors[i], &one.seed)) {
+			one.w = place.right - place.left;
+			one.h = place.bottom - place.top;
+			one.pattern = look_colors(settings_pick(&settings, one.seed, &one.seed), &settings.look);
+			bool again = one.w < 1 || one.h < 1;
+			for (int k = 0; k < count; k++)
+				again |= shown[k].seed == one.seed && shown[k].w == one.w && shown[k].h == one.h;
+			if (!again) shown[count++] = one;
+		}
+		com_free(monitors[i]);
+	}
+	IDesktopWallpaper_Release(desktop);
+	return count;
+}
+
+#define SAVED_SIDE 7680 /* the longer side of a saved picture, unless the monitor's is longer */
+
+/* Draws one large into a new file in a folder. */
+static bool save_large(const Shown *shown, const wchar_t *folder, wchar_t path[PATH_ROOM]) {
+	int longer = shown->w > shown->h ? shown->w : shown->h;
+	int side = longer > SAVED_SIDE ? longer : SAVED_SIDE;
+	int w = MulDiv(shown->w, side, longer), h = MulDiv(shown->h, side, longer);
+	if (w < 1 || h < 1) return false;
+	/* One that's there stays: it may have been drawn with other choices. */
+	for (int copy = 1;; copy++) {
+		wchar_t again[16] = L"";
+		if (copy > 1) _snwprintf(again, ARRAYSIZE(again), L" %d", copy);
+		int length = _snwprintf(path, PATH_ROOM, L"%ls\\" APP_NAME L" %lu (%d x %d)%ls.png", folder,
+			(unsigned long)shown->seed, w, h, again);
+		if (length <= 0 || length >= PATH_ROOM) return false;
+		if (GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES) break;
+	}
+	uint8_t *pixels = malloc((size_t)w * h * 4);
+	bool done = pixels &&
+		draw_preview_of(&shown->pattern, shown->percent, shown->w, shown->h, w, h, pixels);
+	if (done && !png_write(path, pixels, w, h)) {
+		DeleteFileW(path);
+		done = false;
+	}
+	free(pixels);
+	return done;
+}
+
 bool desktop_save_pictures(void) {
-	wchar_t folder[PATH_ROOM], to[PATH_ROOM] = L"", *found = NULL;
+	wchar_t folder[PATH_ROOM], path[PATH_ROOM], *found = NULL;
 	if (FAILED(SHGetKnownFolderPath(&PICTURES, KF_FLAG_CREATE, NULL, &found))) return false;
 	int length = _snwprintf(folder, PATH_ROOM, L"%ls\\" APP_NAME, found);
 	com_free(found);
 	if (length < 0 || length >= PATH_ROOM) return false;
-	IDesktopWallpaper *desktop = open_desktop();
-	if (!desktop) return false;
-	CreateDirectoryW(folder, NULL);
-	wchar_t *monitors[MOST_MONITORS];
-	int count = monitors_of(desktop, monitors), saved = 0;
-	for (int i = 0; i < count; i++) {
-		RECT place;
-		wchar_t *path = NULL, name[PATH_ROOM];
-		uint32_t seed;
-		if (IDesktopWallpaper_GetMonitorRECT(desktop, monitors[i], &place) == S_OK &&
-			shows_ours(desktop, monitors[i]) && store_seed(monitors[i], &seed) &&
-			SUCCEEDED(IDesktopWallpaper_GetWallpaper(desktop, monitors[i], &path)) && path) {
-			/* The size is in the name, as monitors may show the same one in their own sizes. One
-			 * that's there stays: it may have been drawn with other choices. */
-			for (int copy = 1; copy < 100; copy++) {
-				wchar_t again[16] = L"";
-				if (copy > 1) _snwprintf(again, ARRAYSIZE(again), L" %d", copy);
-				length = _snwprintf(name, PATH_ROOM, L"%ls\\" APP_NAME L" %lu (%ld x %ld)%ls.png", folder,
-					(unsigned long)seed, place.right - place.left, place.bottom - place.top, again);
-				if (length <= 0 || length >= PATH_ROOM) break;
-				if (CopyFileW(path, name, TRUE)) {
-					saved++;
-					wcscpy(to, name);
-					break;
-				}
-				if (GetLastError() != ERROR_FILE_EXISTS) break;
-			}
-		}
-		com_free(path);
-		com_free(monitors[i]);
+	Shown shown[MOST_MONITORS];
+	int count = shown_now(shown);
+	if (count) CreateDirectoryW(folder, NULL);
+	bool all = count > 0;
+	for (int i = 0; i < count && all; i++) all = save_large(&shown[i], folder, path);
+	if (all) show_file(path);
+	return all;
+}
+
+static bool copy_text(const char *text) {
+	size_t length = strlen(text) + 1;
+	HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE, length * sizeof(wchar_t));
+	wchar_t *wide = memory ? GlobalLock(memory) : NULL;
+	if (!wide) return false;
+	for (size_t i = 0; i < length; i++) wide[i] = (wchar_t)text[i];
+	GlobalUnlock(memory);
+	/* The clipboard wants a window for its owner, and may be in use for a moment. */
+	HWND owner = CreateWindowExW(0, L"STATIC", NULL, 0, 0, 0, 0, 0, HWND_MESSAGE, NULL, NULL, NULL);
+	bool open = false, done = false;
+	for (int tries = 0; owner && !open && tries < 20; tries++) {
+		open = OpenClipboard(owner);
+		if (!open) Sleep(50);
 	}
-	IDesktopWallpaper_Release(desktop);
-	if (saved) show_file(to);
-	return saved > 0;
+	if (open) {
+		done = EmptyClipboard() && SetClipboardData(CF_UNICODETEXT, memory);
+		CloseClipboard();
+	}
+	if (!done) GlobalFree(memory); /* or else it's the clipboard's now */
+	if (owner) DestroyWindow(owner);
+	return done;
+}
+
+int desktop_copy_links(void) {
+	Shown shown[MOST_MONITORS];
+	int count = shown_now(shown);
+	char *text = calloc((size_t)count + 1, LINK_ROOM + 2);
+	bool done = text && count > 0;
+	for (int i = 0; i < count && done; i++) {
+		char link[LINK_ROOM];
+		done = link_make(&shown[i].pattern, shown[i].percent, shown[i].w, shown[i].h, link);
+		if (done && i) strcat(text, "\r\n");
+		if (done) strcat(text, link);
+	}
+	done = done && copy_text(text);
+	free(text);
+	return done ? count : 0;
 }
 
 bool desktop_is_busy(void) {
