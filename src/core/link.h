@@ -12,4 +12,7 @@
  * False if it can't be made. */
 bool link_make(const Pattern *pattern, int percent, int screen_w, int screen_h, char link[LINK_ROOM]);
 
+/* The pattern in such a link, from Skifte or Linjal's page, with words around it or not. */
+bool link_read(const char *link, Pattern *pattern);
+
 #endif

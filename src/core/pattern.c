@@ -220,6 +220,7 @@ Pattern pattern_random_old(uint32_t seed) {
 }
 
 Pattern pattern_of(uint64_t seed) {
+	seed &= ((uint64_t)1 << 48) - 1; /* what's above is for the settings */
 	if (seed < SEED_V1) return pattern_random((uint32_t)seed);
 	if (seed < SEED_FIRST) return pattern_random_v1((uint32_t)seed, NULL);
 	Pattern p = pattern_random_old((uint32_t)seed);

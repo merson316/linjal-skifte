@@ -1,6 +1,9 @@
 #include "link.h"
 
+#include <ctype.h>
+#include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "num.h"
@@ -31,6 +34,281 @@ static bool put_base64(const char *text, char *out, size_t room) {
 	}
 	out[at] = 0;
 	return true;
+}
+
+/* --- Reading one --- */
+
+#define JSON_MOST 6000 /* letters of a link's pattern, a grid of them included */
+#define DEPTH_MOST 16
+#define KEYS_MOST 48
+
+typedef struct {
+	const char *at;
+	int depth;
+} Reader;
+
+static void spaces(Reader *r) {
+	while (*r->at == ' ' || *r->at == '\t' || *r->at == '\n' || *r->at == '\r') r->at++;
+}
+
+static bool next_is(Reader *r, char c) {
+	spaces(r);
+	if (*r->at != c) return false;
+	r->at++;
+	return true;
+}
+
+/* A string, kept if there's room: what doesn't fit is cut short. */
+static bool read_string(Reader *r, char *out, size_t room) {
+	if (!next_is(r, '"')) return false;
+	size_t length = 0;
+	while (*r->at && *r->at != '"') {
+		char c = *r->at++;
+		if (c == '\\') {
+			c = *r->at++;
+			if (c == 'u') {
+				for (int i = 0; i < 4; i++)
+					if (!isxdigit((unsigned char)*r->at++)) return false;
+				c = '?';
+			} else if (!c) return false;
+		}
+		if (out && length + 1 < room) out[length++] = c;
+	}
+	if (out && room) out[length] = 0;
+	return *r->at++ == '"';
+}
+
+static bool read_number(Reader *r, double *value) {
+	spaces(r);
+	char *end;
+	*value = strtod(r->at, &end);
+	if (end == r->at || !isfinite(*value)) return false;
+	r->at = end;
+	return true;
+}
+
+static bool read_word(Reader *r, const char *word) {
+	spaces(r);
+	size_t length = strlen(word);
+	if (strncmp(r->at, word, length) != 0) return false;
+	r->at += length;
+	return true;
+}
+
+static bool skip_value(Reader *r) {
+	spaces(r);
+	char c = *r->at;
+	if (c == '"') return read_string(r, NULL, 0);
+	if (c == 't') return read_word(r, "true");
+	if (c == 'f') return read_word(r, "false");
+	if (c == 'n') return read_word(r, "null");
+	if (c != '{' && c != '[') {
+		double unused;
+		return read_number(r, &unused);
+	}
+	if (++r->depth > DEPTH_MOST) return false;
+	r->at++;
+	char close = c == '{' ? '}' : ']';
+	if (!next_is(r, close)) {
+		do {
+			if (c == '{' && !(read_string(r, NULL, 0) && next_is(r, ':'))) return false;
+			if (!skip_value(r)) return false;
+		} while (next_is(r, ','));
+		if (!next_is(r, close)) return false;
+	}
+	r->depth--;
+	return true;
+}
+
+/* An object's members: their names, and where their values start. */
+typedef struct {
+	char names[KEYS_MOST][24];
+	const char *values[KEYS_MOST];
+	int count;
+} Members;
+
+static bool read_object(Reader *r, Members *m) {
+	m->count = 0;
+	if (!next_is(r, '{')) return false;
+	if (next_is(r, '}')) return true;
+	do {
+		char name[24];
+		if (!read_string(r, name, sizeof name) || !next_is(r, ':')) return false;
+		spaces(r);
+		if (m->count < KEYS_MOST) {
+			strcpy(m->names[m->count], name);
+			m->values[m->count++] = r->at;
+		}
+		if (!skip_value(r)) return false;
+	} while (next_is(r, ','));
+	return next_is(r, '}');
+}
+
+/* Where a member's value starts, if it's there. */
+static bool member(const Members *m, const char *name, Reader *r) {
+	for (int i = 0; i < m->count; i++)
+		if (strcmp(m->names[i], name) == 0) {
+			*r = (Reader){m->values[i], 0};
+			return true;
+		}
+	return false;
+}
+
+/* A number from least to most, if it's there; false if it's something else. */
+static bool number_of(const Members *m, const char *name, double least, double most, double *value) {
+	Reader r;
+	if (!member(m, name, &r)) return true;
+	return read_number(&r, value) && *value >= least && *value <= most;
+}
+
+/* One of the names, by its place; false if it's another. */
+static bool name_of(const Members *m, const char *name, const char *const *names, int count, int *value) {
+	Reader r;
+	char text[24];
+	if (!member(m, name, &r)) return true;
+	if (!read_string(&r, text, sizeof text)) return false;
+	for (int i = 0; i < count; i++)
+		if (strcmp(text, names[i]) == 0) {
+			*value = i;
+			return true;
+		}
+	return false;
+}
+
+static bool color_of(const char *text, Rgba *color) {
+	size_t length = strlen(text);
+	if (text[0] != '#' || (length != 4 && length != 7 && length != 9)) return false;
+	for (size_t i = 1; i < length; i++)
+		if (!isxdigit((unsigned char)text[i])) return false;
+	unsigned long rgb = strtoul(text + 1, NULL, 16);
+	if (length == 4)
+		rgb = (rgb >> 8 & 15) * 0x110000 + (rgb >> 4 & 15) * 0x1100 + (rgb & 15) * 0x11;
+	if (length == 9) rgb >>= 8;
+	*color = (Rgba){(uint8_t)(rgb >> 16), (uint8_t)(rgb >> 8), (uint8_t)rgb, 255};
+	return true;
+}
+
+static bool colors_of(const Members *m, Pattern *p) {
+	Reader r;
+	if (!member(m, "colors", &r)) return true;
+	if (!next_is(&r, '[')) return false;
+	p->color_count = 0;
+	do {
+		char text[16];
+		Rgba color;
+		if (!read_string(&r, text, sizeof text) || !color_of(text, &color)) return false;
+		if (p->color_count < MOST_COLORS) p->colors[p->color_count++] = color;
+	} while (next_is(&r, ','));
+	return next_is(&r, ']');
+}
+
+/* Only how they compare counts: whole numbers stay as they are, others are made so. */
+static bool shares_of(const Members *m, Pattern *p, bool *any) {
+	Reader r;
+	*any = member(m, "colorShares", &r);
+	if (!*any) return true;
+	double shares[12], most = 0;
+	int count = 0;
+	bool whole = true;
+	if (!next_is(&r, '[')) return false;
+	if (!next_is(&r, ']')) {
+		do {
+			double share;
+			if (count == 12 || !read_number(&r, &share) || share < 0 || share > 100) return false;
+			whole &= share == (int)share;
+			if (share > most) most = share;
+			shares[count++] = share;
+		} while (next_is(&r, ','));
+		if (!next_is(&r, ']')) return false;
+	}
+	p->share_count = count ? p->color_count : 0;
+	for (int i = 0; i < p->share_count; i++) {
+		double share = i < count ? shares[i] : 1;
+		p->shares[i] = (uint8_t)(whole ? share : most > 0 ? share / most * 250 + 0.5 : 1);
+	}
+	return true;
+}
+
+static bool pattern_from(const Members *m, bool versioned, Pattern *p) {
+	/* What Linjal takes when it isn't said (DEFAULT_PATTERN in its patterns.ts). */
+	*p = (Pattern){.kind = K_TRIANGLES, .size = 40, .stray = 0.5, .count = 5, .height = 0.5, .angle = 45,
+		.line_width = 1, .center_x = 0.5, .center_y = 0.5, .seed = 1, .set = SET_LINK, .color_count = 4,
+		.colors = {{0x1d, 0x1b, 0x4b, 255}, {0x7a, 0x3c, 0xff, 255}, {0xff, 0x3d, 0x81, 255}, {0xff, 0xc5, 0x3d, 255}}};
+	int kind = 0, coloring = 0, shape = 0, line = 0, mark = 0;
+	const char *kinds[KIND_COUNT];
+	for (int i = 0; i < KIND_COUNT; i++) kinds[i] = KINDS[i].id;
+	double count = 5, seed = 1, center[2] = {0.5, 0.5};
+	bool shared;
+	if (!name_of(m, "kind", kinds, KIND_COUNT, &kind) || !name_of(m, "coloring", COLORINGS, 4, &coloring) ||
+		!name_of(m, "gradientShape", SHAPES, 4, &shape) || !name_of(m, "lineStyle", LINES, 3, &line) ||
+		!name_of(m, "markShape", MARKS, 9, &mark) || !number_of(m, "size", 1, 1e9, &p->size) ||
+		!number_of(m, "stray", 0, 1, &p->stray) || !number_of(m, "count", 1, 1e9, &count) ||
+		!number_of(m, "height", 0, 1, &p->height) || !number_of(m, "angle", -1e9, 1e9, &p->angle) ||
+		!number_of(m, "lineWidth", 0.1, 40, &p->line_width) || !number_of(m, "twist", -2, 2, &p->twist) ||
+		!number_of(m, "cellGap", 0, 0.4, &p->gap) || !number_of(m, "seed", -1e15, 1e15, &seed) ||
+		!colors_of(m, p) || !shares_of(m, p, &shared) || count != (int64_t)count || seed != (int64_t)seed)
+		return false;
+	Reader r;
+	if (member(m, "center", &r) && !(next_is(&r, '[') && read_number(&r, &center[0]) && next_is(&r, ',') &&
+		read_number(&r, &center[1]) && next_is(&r, ']') && center[0] >= 0 && center[0] <= 1 &&
+		center[1] >= 0 && center[1] <= 1))
+		return false;
+	if (member(m, "hasLines", &r)) {
+		p->has_lines = read_word(&r, "true");
+		if (!p->has_lines && !read_word(&r, "false")) return false;
+	}
+	p->kind = (enum Kind)kind;
+	const KindInfo *info = &KINDS[kind];
+	char variant[24] = "";
+	if (member(m, "variant", &r) && !read_string(&r, variant, sizeof variant)) return false;
+	for (int i = 0; i < info->variant_count; i++)
+		if (strcmp(variant, info->variants[i]) == 0) p->variant = i;
+	/* Linjal's first links had Chevrons as they were then. */
+	if (kind == K_CHEVRONS && !versioned && !shared && p->variant == 0 && strcmp(variant, "up") != 0)
+		p->variant = V_CLASSIC;
+	p->coloring = (enum Coloring)coloring;
+	p->shape = (enum Shape)shape;
+	p->line = (enum Line)line;
+	p->mark = (enum Mark)mark;
+	/* Finer or more than this would take too long to draw: Linjal's own tiles stop at 6. */
+	p->size = p->size < 6 ? 6 : p->size;
+	p->count = count > 500 ? 500 : (int)count;
+	p->center_x = center[0];
+	p->center_y = center[1];
+	p->seed = (uint32_t)(int64_t)seed;
+	return true;
+}
+
+static int letter_value(char c) {
+	if (c >= 'A' && c <= 'Z') return c - 'A';
+	if (c >= 'a' && c <= 'z') return c - 'a' + 26;
+	if (c >= '0' && c <= '9') return c - '0' + 52;
+	return c == '-' || c == '+' ? 62 : c == '_' || c == '/' ? 63 : -1;
+}
+
+bool link_read(const char *link, Pattern *pattern) {
+	const char *at = strstr(link, "linjal.app/patterns#");
+	if (!at) return false;
+	at += strlen("linjal.app/patterns#");
+	static char json[JSON_MOST + 1];
+	size_t length = 0;
+	uint32_t bits = 0;
+	int held = 0;
+	for (; letter_value(*at) >= 0; at++) {
+		bits = bits << 6 | (uint32_t)letter_value(*at);
+		if ((held += 6) >= 8) {
+			if (length == JSON_MOST) return false;
+			json[length++] = (char)(bits >> (held -= 8));
+		}
+	}
+	json[length] = 0;
+	if (strlen(json) != length) return false;
+	Reader r = {json, 0};
+	Members top, inner;
+	if (!read_object(&r, &top)) return false;
+	Reader v, p;
+	if (!member(&top, "pattern", &p) || !read_object(&p, &inner)) return false;
+	return pattern_from(&inner, member(&top, "v", &v), pattern);
 }
 
 bool link_make(const Pattern *pattern, int percent, int screen_w, int screen_h, char link[LINK_ROOM]) {

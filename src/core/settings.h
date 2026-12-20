@@ -81,9 +81,20 @@ Pattern settings_pick_like(const Settings *settings, int kind, int set, uint64_t
  * was thrown, so that the first ones, which say nothing, are read as such and no later change
  * makes another of it. */
 static inline uint64_t seed_kept(uint64_t seed) {
-	uint64_t changes = seed >> 32;
-	return (uint32_t)seed | (changes < SEED_CHANGES ? SEED_CHANGES - changes : 0) << 32;
+	uint64_t changes = seed >> 32 & 0xffff;
+	return seed >> 48 << 48 | (uint32_t)seed | (changes < SEED_CHANGES ? SEED_CHANGES - changes : 0) << 32;
 }
+
+/* A seed that gives its pattern, with these colours, whatever is chosen. The set is kept above the
+ * seed's version (bits 48 and on), and it's -1 if there's none. */
+uint64_t seed_exact(uint64_t seed, int set);
+int seed_set_of(uint64_t seed);
+
+/* Dimmer at night, if wanted, by the minute of the day. */
+#define NIGHT_STARTS (20 * 60)
+#define NIGHT_ENDS (7 * 60)
+Look look_at(Look look, bool night_dims, int minute);
+int night_change_in(int minute); /* minutes until night starts or ends */
 
 /* Whether what's on the screen would be drawn the same with both. */
 bool settings_look_alike(const Settings *a, const Settings *b);

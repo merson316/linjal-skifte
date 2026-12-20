@@ -286,6 +286,50 @@ static void picks_what_is_asked(void) {
 	CHECK(p.kind == K_RINGS && p.set == 0);
 }
 
+static void keeps_exact_seeds(void) {
+	Settings s = settings_default();
+	s.made_up = s.own = true;
+	for (uint32_t i = 0; i < 300; i++) {
+		uint64_t used, again;
+		Pattern p = settings_pick(&s, i, &used);
+		uint64_t exact = seed_exact(used, p.set);
+		CHECK(seed_set_of(exact) == p.set && seed_set_of(used) == -1);
+		/* The same whatever is chosen now. */
+		Settings other = s;
+		other.kinds = 1u << (p.kind == K_FLOW ? K_RINGS : K_FLOW);
+		other.sets = 1u << (p.set == 2 ? 3 : 2);
+		other.made_up = false;
+		Pattern q = settings_pick(&other, exact, &again);
+		CHECK(again == exact && q.kind == p.kind && q.set == p.set && q.color_count == p.color_count);
+		CHECK(memcmp(q.colors, p.colors, sizeof p.colors) == 0);
+		/* And in files. */
+		CHECK(seed_kept(seed_kept(exact)) == exact && seed_set_of(seed_kept(exact)) == p.set);
+		uint64_t old = seed_exact(SEED_V1 | i, 0);
+		CHECK(seed_kept(seed_kept(old)) == old && seed_set_of(old) == 0);
+	}
+	/* Its own colours are as they are now. */
+	Settings mine = s;
+	mine.own_colors[0] = 0x123456;
+	uint64_t used;
+	CHECK(settings_pick(&mine, seed_exact(5, SET_OWN), &used).colors[0].g == 0x34);
+	/* Those that seeds can't give aren't kept. */
+	CHECK(seed_set_of(seed_exact(5, SET_LINK)) == -1 && seed_set_of(seed_exact(5, -1)) == -1);
+}
+
+static void dims_at_night(void) {
+	Look look = {100, 100, 100};
+	CHECK(look_at(look, false, 23 * 60).brightness == 100);
+	CHECK(look_at(look, true, 12 * 60).brightness == 100);
+	CHECK(look_at(look, true, NIGHT_STARTS).brightness == 60 && look_at(look, true, 0).brightness == 60);
+	CHECK(look_at(look, true, NIGHT_ENDS - 1).brightness == 60 && look_at(look, true, NIGHT_ENDS).brightness == 100);
+	look.brightness = 50;
+	CHECK(look_at(look, true, 0).brightness == BRIGHTNESS_LEAST && look_at(look, true, 0).size == 100);
+	/* When it changes next, in minutes. */
+	CHECK(night_change_in(12 * 60) == NIGHT_STARTS - 12 * 60);
+	CHECK(night_change_in(NIGHT_STARTS) == 24 * 60 - NIGHT_STARTS + NIGHT_ENDS);
+	CHECK(night_change_in(0) == NIGHT_ENDS && night_change_in(NIGHT_ENDS) == NIGHT_STARTS - NIGHT_ENDS);
+}
+
 static void takes_over_old_choices(void) {
 	uint32_t kinds = 0x7fff, sets = 0xfff;
 	settings_from_old(&kinds, &sets);
@@ -344,6 +388,8 @@ int main(void) {
 	shares_own_colours();
 	picks_unlike_the_last();
 	picks_what_is_asked();
+	keeps_exact_seeds();
+	dims_at_night();
 	takes_over_old_choices();
 	reads_seeds_as_kept();
 	changes_colours();

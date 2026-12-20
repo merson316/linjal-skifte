@@ -81,6 +81,8 @@ static Rgba of_number(uint32_t rgb) {
 	return (Rgba){(uint8_t)(rgb >> 16), (uint8_t)(rgb >> 8), (uint8_t)rgb, 255};
 }
 
+static void give_colors(const Settings *s, uint64_t seed, Pattern *p, int choice);
+
 /* The pattern of a seed, if it's one that's wanted. */
 static bool fits(const Settings *s, uint64_t seed, Pattern *p) {
 	*p = pattern_of(seed);
@@ -92,6 +94,12 @@ static bool fits(const Settings *s, uint64_t seed, Pattern *p) {
 	 * the same chance as each set that's wanted. */
 	if (others && p->set != (from_set ? choice : 0)) return false;
 	if (from_set) return true;
+	give_colors(s, seed, p, choice);
+	return true;
+}
+
+/* Colours other than the seed's set. */
+static void give_colors(const Settings *s, uint64_t seed, Pattern *p, int choice) {
 	p->set = choice;
 	p->color_count = 4;
 	if (p->share_count) {
@@ -103,13 +111,19 @@ static bool fits(const Settings *s, uint64_t seed, Pattern *p) {
 	else
 		for (int i = 0; i < 4; i++)
 			p->colors[i] = of_number((choice == SET_OWN ? s->own_colors : s->accent_colors)[i]);
-	return true;
 }
 
 Pattern settings_pick(const Settings *settings, uint64_t seed, uint64_t *used) {
 	Settings s = *settings;
 	settings_fix(&s);
 	Pattern p;
+	int set = seed_set_of(seed);
+	if (set >= 0) {
+		p = pattern_of(seed);
+		if (set >= SET_COUNT && set != SET_RETIRED) give_colors(&s, seed, &p, set);
+		*used = seed;
+		return p;
+	}
 	Rng rng = rng_make((uint32_t)seed);
 	while (!fits(&s, seed, &p)) seed = (uint32_t)(rng_next(&rng) * 4294967296.0);
 	*used = seed;
@@ -167,6 +181,32 @@ Pattern settings_pick_like(const Settings *settings, int kind, int set, uint64_t
 	}
 	if (set >= 0) return settings_pick_like(settings, kind, -1, seed, used);
 	return settings_pick(settings, seed, used);
+}
+
+#define SEED_BITS (((uint64_t)1 << 48) - 1) /* below the set, if one is kept */
+
+uint64_t seed_exact(uint64_t seed, int set) {
+	seed &= SEED_BITS;
+	if (set < 0 || set > SET_RETIRED) return seed;
+	return seed | (uint64_t)(set + 1) << 48;
+}
+
+int seed_set_of(uint64_t seed) { return (int)(seed >> 48 & 0xff) - 1; }
+
+static bool at_night(int minute) { return minute >= NIGHT_STARTS || minute < NIGHT_ENDS; }
+
+Look look_at(Look look, bool night_dims, int minute) {
+	if (night_dims && at_night(minute)) {
+		look.brightness = look.brightness * 60 / 100;
+		if (look.brightness < BRIGHTNESS_LEAST) look.brightness = BRIGHTNESS_LEAST;
+	}
+	return look;
+}
+
+int night_change_in(int minute) {
+	if (minute < NIGHT_ENDS) return NIGHT_ENDS - minute;
+	if (minute < NIGHT_STARTS) return NIGHT_STARTS - minute;
+	return 24 * 60 - minute + NIGHT_ENDS;
 }
 
 bool settings_look_alike(const Settings *a, const Settings *b) {

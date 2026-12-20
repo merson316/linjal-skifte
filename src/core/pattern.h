@@ -32,6 +32,7 @@ enum { V_UP, V_DOWN, V_CLASSIC }; /* the last as Skifte 1.0 had them: only its s
 #define SET_COUNT 17
 #define OLD_SET_COUNT 12
 #define SET_RETIRED (SET_COUNT + 3) /* Woodland, which only old seeds still give */
+#define SET_LINK (SET_COUNT + 4)    /* the colours of a link that was opened */
 #define MOST_COLORS 5
 
 typedef struct {
