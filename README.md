@@ -54,7 +54,7 @@ On GitHub's Windows runner (`tests/win/smoke.ps1`) unless it says otherwise:
 | Drawing and saving one 3840 x 2160 wallpaper | under 1 s | 0.14 to 0.52 s, by kind |
 | Drawing alone, on a Raspberry Pi 5 (`build/bench`) | | 0.04 to 0.27 s |
 | Screensaver between fades | | 0 ms CPU in 5 s |
-| Program size | under 500 KB | 184 KB |
+| Program size | under 500 KB | 187 KB |
 
 Windows also counts about 10 MB of its own shared libraries in the tray's working set.
 

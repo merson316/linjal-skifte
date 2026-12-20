@@ -271,6 +271,20 @@ bool desktop_shows_ours(void) {
 	return ours;
 }
 
+/* Leaves only the colour. Explorer may still be busy with the picture from before and write it again
+ * a moment later, so this looks for a while whether it stays. */
+static bool set_no_picture(void) {
+	wchar_t now[PATH_ROOM] = L"";
+	bool done = false;
+	for (int looks = 0; looks < 8; looks++) {
+		if (looks == 0 || *now)
+			done = SystemParametersInfoW(SPI_SETDESKWALLPAPER, 0, (void *)L"", SPIF_UPDATEINIFILE | SPIF_SENDCHANGE);
+		Sleep(250);
+		if (!SystemParametersInfoW(SPI_GETDESKWALLPAPER, PATH_ROOM, now, 0)) return done;
+	}
+	return done && !*now;
+}
+
 static enum Restore put_back(void) {
 	IDesktopWallpaper *desktop = open_desktop();
 	if (!desktop) return RESTORE_FAILED;
@@ -282,8 +296,7 @@ static enum Restore put_back(void) {
 	bool done;
 	/* Not by the type, which Windows may only write some time after the change. */
 	if (!had_picture()) {
-		done = SystemParametersInfoW(SPI_SETDESKWALLPAPER, 0, (void *)L"",
-			SPIF_UPDATEINIFILE | SPIF_SENDCHANGE);
+		done = set_no_picture();
 	} else {
 		done = put_back_pictures(desktop);
 		wchar_t folder[PATH_ROOM];
