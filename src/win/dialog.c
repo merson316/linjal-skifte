@@ -83,6 +83,8 @@ static struct {
 	bool startup_before, saver_before, lock_before, asked_to_update;
 	int minutes_before;
 	uint64_t seed; /* of the preview */
+	Recent recent; /* those before it */
+	Pattern before_click; /* what the preview showed before a tile was last clicked */
 	Pattern shown;
 	uint32_t *pictures[KIND_COUNT + 1];
 	SIZE sizes[KIND_COUNT + 1];
@@ -569,10 +571,12 @@ static void add(int id, enum Type type, int page, int x, int y, int w, int h, co
 	const wchar_t *more) {
 	if (dialog.count == MOST_CONTROLS) return;
 	bool ticks = type == T_KIND || type == T_SET || type == T_SWITCH;
+	bool tile = type == T_KIND || type == T_SET;
 	DWORD style = WS_CHILD | (type == T_PAGE ? BS_AUTORADIOBUTTON : ticks ? BS_AUTOCHECKBOX :
 		id == IDOK ? BS_DEFPUSHBUTTON : BS_PUSHBUTTON);
 	if (type == T_SLIDER) style = WS_CHILD | TBS_HORZ | TBS_NOTICKS | TBS_FIXEDLENGTH;
 	if (type != T_PAGE || id == IDC_PAGES) style |= WS_TABSTOP | WS_GROUP;
+	if (tile) style |= BS_NOTIFY; /* to hear of double clicks */
 	HWND window = CreateWindowExW(0, type == T_SLIDER ? TRACKBAR_CLASSW : L"BUTTON", text, style, 0, 0, 0, 0,
 		dialog.window, (HMENU)(INT_PTR)id, dialog.instance, NULL);
 	dialog.controls[dialog.count++] = (Control){id, type, page, x, y, w, h, text, more, window};
@@ -908,6 +912,7 @@ static void set_bit(uint32_t *bits, int number, bool on) {
 /* True if it was a choice among the patterns and colours, or one of the switches. */
 static bool ticked(int id, bool on) {
 	Settings *s = &dialog.settings;
+	if (id >= IDC_KINDS && id < IDC_SETS + SET_COUNT + 3) dialog.before_click = dialog.shown;
 	if (id >= IDC_KINDS && id < IDC_KINDS + KIND_COUNT) set_bit(&s->kinds, id - IDC_KINDS, on);
 	else if (id >= IDC_SETS && id < IDC_SETS + SET_COUNT) set_bit(&s->sets, id - IDC_SETS, on);
 	else if (id == IDC_SETS + SET_MADE_UP) s->made_up = on;
@@ -924,6 +929,21 @@ static bool ticked(int id, bool on) {
 	}
 	show_choice();
 	return true;
+}
+
+/* A double click on a pattern or colours: the preview takes it, keeping the rest of what it showed.
+ * The first click has turned the tile over already; it stays chosen. */
+static void double_clicked(int id) {
+	bool kind = id >= IDC_KINDS && id < IDC_KINDS + KIND_COUNT, set = id >= IDC_SETS && id < IDC_SETS + SET_COUNT + 3;
+	if (!kind && !set) return;
+	Pattern was = dialog.before_click;
+	tick(id, true);
+	ticked(id, true);
+	recent_add(&dialog.recent, dialog.seed);
+	settings_pick_like(&dialog.settings, kind ? id - IDC_KINDS : (int)was.kind, set ? id - IDC_SETS : was.set,
+		store_new_seed(), &dialog.seed);
+	repaint(IDC_SETS + SET_MADE_UP);
+	show_choice();
 }
 
 static void command(int id) {
@@ -961,8 +981,8 @@ static void command(int id) {
 	case IDC_SHAPE:
 	case IDC_FADE: choose_from_list(id); return;
 	case IDC_ANOTHER:
-		dialog.seed = store_new_seed();
-		settings_pick(s, dialog.seed, &dialog.seed);
+		recent_add(&dialog.recent, dialog.seed);
+		settings_pick_unlike(s, store_new_seed(), dialog.recent.seeds, dialog.recent.count, &dialog.seed);
 		repaint(IDC_SETS + SET_MADE_UP);
 		show_choice();
 		return;
@@ -1038,6 +1058,7 @@ static INT_PTR CALLBACK on_message(HWND window, UINT message, WPARAM w, LPARAM l
 		return TRUE;
 	case WM_COMMAND:
 		if (HIWORD(w) == BN_CLICKED) command(LOWORD(w));
+		else if (HIWORD(w) == BN_DOUBLECLICKED) double_clicked(LOWORD(w));
 		return TRUE;
 	case WM_HSCROLL: slid((HWND)l); return TRUE;
 	case PICTURE: keep_picture(w & 0xff, (int)(w >> 8), (uint32_t *)l); return TRUE;

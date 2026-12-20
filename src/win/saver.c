@@ -2,6 +2,7 @@
 #include "saver.h"
 
 #include <stdlib.h>
+#include <string.h>
 
 #include "core/raster.h"
 #include "store.h"
@@ -25,6 +26,7 @@ typedef struct {
 	HWND window;
 	int w, h;
 	Picture shown, next;
+	Recent recent;
 } Screen;
 
 static struct {
@@ -63,13 +65,18 @@ static bool make(Picture *picture, int w, int h) {
 static DWORD WINAPI draw_next(void *unused) {
 	(void)unused;
 	const Settings *s = &saver.settings;
-	uint64_t shared = store_new_seed();
+	uint64_t others[MOST_SCREENS + RECENT_COUNT], seed = 0;
 	for (int i = 0; i < saver.count; i++) {
 		Screen *screen = &saver.screens[i];
+		/* Unlike what the screens before it are getting, and what it had itself. */
+		if (i == 0 || !s->one_for_all) {
+			memcpy(&others[i], screen->recent.seeds, sizeof screen->recent.seeds);
+			settings_pick_unlike(s, store_new_seed(), others, i + screen->recent.count, &seed);
+			recent_add(&screen->recent, seed);
+		}
+		others[i] = seed;
 		if (!make(&screen->next, screen->w, screen->h)) continue;
-		uint64_t seed;
-		Pattern pattern = settings_pick(s, s->one_for_all ? shared : store_new_seed(), &seed);
-		pattern = look_colors(pattern, &s->look);
+		Pattern pattern = look_colors(settings_pick(s, seed, &seed), &s->look);
 		if (!draw_pattern_sized(&pattern, s->look.size, screen->w, screen->h, screen->next.pixels)) drop(&screen->next);
 	}
 	PostMessageW(saver.screens[0].window, DRAWN, 0, 0);

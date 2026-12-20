@@ -211,6 +211,81 @@ static void shares_own_colours(void) {
 	CHECK(shared > 40 && shared < 110);
 }
 
+/* How often one in a row of them is of the same kind, or has the same colours, as one of those
+ * just before it. */
+typedef struct {
+	int kinds, sets, families[FAMILY_COUNT];
+} Repeats;
+
+static Repeats repeats_in(const Settings *s, int length, int back) {
+	Repeats found = {0};
+	Recent recent = {0};
+	Pattern before[RECENT_COUNT] = {0};
+	for (int i = 0; i < length; i++) {
+		uint64_t used, again;
+		Pattern p = settings_pick_unlike(s, (uint32_t)i * 2654435761u, recent.seeds, recent.count, &used);
+		CHECK(same(p, settings_pick(s, used, &again)) && again == used); /* to be drawn again */
+		bool kind = false, set = false;
+		for (int k = 0; k < back && k < recent.count; k++) {
+			kind |= before[k].kind == p.kind;
+			set |= before[k].set == p.set;
+		}
+		found.kinds += kind;
+		found.sets += set;
+		found.families[KINDS[p.kind].family]++;
+		recent_add(&recent, used);
+		CHECK(recent.seeds[0] == used && recent.count == (i < RECENT_COUNT ? i + 1 : RECENT_COUNT));
+		memmove(&before[1], before, sizeof before - sizeof *before);
+		before[0] = p;
+	}
+	return found;
+}
+
+static void picks_unlike_the_last(void) {
+	Settings s = settings_default();
+	Repeats r = repeats_in(&s, 4000, RECENT_COUNT);
+	CHECK(r.kinds == 0 && r.sets == 0);
+	for (int i = 0; i < FAMILY_COUNT; i++) CHECK(r.families[i] > 800 && r.families[i] < 1200);
+	/* Own and made up colours are sets like others. */
+	s.sets = 1 | 1u << 4;
+	s.made_up = s.own = true;
+	r = repeats_in(&s, 500, RECENT_COUNT);
+	CHECK(r.kinds == 0 && r.sets == 0);
+	/* With less to choose from it's at least not the same twice in a row. */
+	s = settings_default();
+	s.kinds = 1u << K_RINGS | 1u << K_PENROSE;
+	s.sets = 1u << 3 | 1u << 5;
+	r = repeats_in(&s, 200, 1);
+	CHECK(r.kinds == 0 && r.sets < 10);
+	/* With one kind its colours differ, and with nothing to choose there's still a picture. */
+	s.kinds = 1u << K_FLOW;
+	r = repeats_in(&s, 200, 1);
+	CHECK(r.kinds == 199 && r.sets == 0);
+	s.sets = 1u << 3;
+	r = repeats_in(&s, 50, 1);
+	CHECK(r.kinds == 49 && r.sets == 49);
+}
+
+static void picks_what_is_asked(void) {
+	Settings s = settings_default();
+	s.made_up = s.own = s.accent = true;
+	for (int i = 0; i < KIND_COUNT * 2; i++) { /* each kind, and each set, twice */
+			int kind = i % KIND_COUNT, set = i % (SET_COUNT + 3);
+			uint64_t used, again;
+			Pattern p = settings_pick_like(&s, kind, set, (uint32_t)(kind * 977 + set), &used);
+			CHECK((int)p.kind == kind && p.set == set);
+			CHECK(same(p, settings_pick(&s, used, &again)) && again == used); /* the preview's seed */
+		}
+	uint64_t used;
+	CHECK(settings_pick_like(&s, K_FLOW, -1, 5, &used).kind == K_FLOW);
+	CHECK(settings_pick_like(&s, -1, 3, 5, &used).set == 3);
+	/* A set that isn't wanted can't be had: the kind still is. */
+	s.sets = 1;
+	s.made_up = s.own = s.accent = false;
+	Pattern p = settings_pick_like(&s, K_RINGS, 4, 5, &used);
+	CHECK(p.kind == K_RINGS && p.set == 0);
+}
+
 static void takes_over_old_choices(void) {
 	uint32_t kinds = 0x7fff, sets = 0xfff;
 	settings_from_old(&kinds, &sets);
@@ -267,6 +342,8 @@ int main(void) {
 	keeps_old_seeds();
 	keeps_v1_seeds();
 	shares_own_colours();
+	picks_unlike_the_last();
+	picks_what_is_asked();
 	takes_over_old_choices();
 	reads_seeds_as_kept();
 	changes_colours();

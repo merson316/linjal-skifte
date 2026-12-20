@@ -53,6 +53,11 @@ static int settings(void) {
 	store_replace_seed(monitor, 13);
 	EXPECT(store_seed(monitor, &seed) && seed == 13);
 	EXPECT(store_seed_before(monitor, &seed) && seed == 11);
+	Recent recent;
+	store_recent(monitor, &recent);
+	EXPECT(recent.count == 3 && recent.seeds[0] == 13 && recent.seeds[1] == 11 && recent.seeds[2] == 10);
+	store_recent(L"another", &recent);
+	EXPECT(recent.count == 0);
 	for (uint32_t i = 11; i >= 3; i--) {
 		EXPECT(store_seed_before(monitor, &seed) && seed == i);
 		store_go_back(monitor);

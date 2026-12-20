@@ -60,6 +60,23 @@ void settings_from_old(uint32_t *kinds, uint32_t *sets);
  * gives the same one again (with the same settings). */
 Pattern settings_pick(const Settings *settings, uint64_t seed, uint64_t *used);
 
+/* What has been shown lately, the newest first. */
+#define RECENT_COUNT 3
+typedef struct {
+	uint64_t seeds[RECENT_COUNT];
+	int count;
+} Recent;
+void recent_add(Recent *recent, uint64_t seed);
+
+/* The same for something new: of another kind and other colours than `others`, or if that can't be,
+ * as little like them as can be found. The first of them matter most. */
+Pattern settings_pick_unlike(const Settings *settings, uint64_t seed, const uint64_t *others,
+	int count, uint64_t *used);
+
+/* The same, of the kind and with the colours given, either of them -1 for any. If no such pattern can
+ * be found it's of the kind at least. */
+Pattern settings_pick_like(const Settings *settings, int kind, int set, uint64_t seed, uint64_t *used);
+
 /* A seed as it's written in files, and back. There it says how many changes there had been when it
  * was thrown, so that the first ones, which say nothing, are read as such and no later change
  * makes another of it. */

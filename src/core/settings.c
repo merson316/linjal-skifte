@@ -116,6 +116,59 @@ Pattern settings_pick(const Settings *settings, uint64_t seed, uint64_t *used) {
 	return p;
 }
 
+void recent_add(Recent *recent, uint64_t seed) {
+	memmove(&recent->seeds[1], recent->seeds, sizeof recent->seeds - sizeof *recent->seeds);
+	recent->seeds[0] = seed;
+	if (recent->count < RECENT_COUNT) recent->count++;
+}
+
+#define TRIES 30
+#define OTHERS_MOST 20
+
+Pattern settings_pick_unlike(const Settings *s, uint64_t seed, const uint64_t *others, int count,
+	uint64_t *used) {
+	Pattern other[OTHERS_MOST], best = {0};
+	if (count > OTHERS_MOST) count = OTHERS_MOST;
+	uint64_t unused;
+	for (int i = 0; i < count; i++) other[i] = settings_pick(s, others[i], &unused);
+	Rng rng = rng_make((double)(uint32_t)seed * 31 + 11);
+	int least = -1;
+	for (int i = 0; i < TRIES && least != 0; i++) {
+		uint64_t tried;
+		Pattern p = settings_pick(s, seed, &tried);
+		int alike = 0;
+		/* The kind shows more than the colours do. */
+		for (int k = 0; k < count; k++)
+			alike += (count - k) * (2 * (p.kind == other[k].kind) + (p.set == other[k].set));
+		if (least < 0 || alike < least) {
+			least = alike;
+			best = p;
+			*used = tried;
+		}
+		seed = (uint32_t)(rng_next(&rng) * 4294967296.0);
+	}
+	return best;
+}
+
+#define LIKE_TRIES 4000000 /* about one in 1,500 fits both, at worst */
+
+Pattern settings_pick_like(const Settings *settings, int kind, int set, uint64_t seed, uint64_t *used) {
+	Settings s = *settings;
+	settings_fix(&s);
+	Rng rng = rng_make((double)(uint32_t)seed * 13 + 5);
+	seed = (uint32_t)seed;
+	for (int i = 0; i < LIKE_TRIES && (kind >= 0 || set >= 0); i++) {
+		Pattern p;
+		if (fits(&s, seed, &p) && (kind < 0 || (int)p.kind == kind) && (set < 0 || p.set == set)) {
+			*used = seed;
+			return p;
+		}
+		seed = (uint32_t)(rng_next(&rng) * 4294967296.0);
+	}
+	if (set >= 0) return settings_pick_like(settings, kind, -1, seed, used);
+	return settings_pick(settings, seed, used);
+}
+
 bool settings_look_alike(const Settings *a, const Settings *b) {
 	return a->kinds == b->kinds && a->sets == b->sets && a->made_up == b->made_up &&
 		a->own == b->own && (!a->own || !memcmp(a->own_colors, b->own_colors, sizeof a->own_colors)) &&

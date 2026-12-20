@@ -366,6 +366,19 @@ static bool seed_for_all(IDesktopWallpaper *desktop, wchar_t **monitors, int cou
 	return false;
 }
 
+/* A seed for a new picture: unlike those the other monitors are getting, and unlike the last few that
+ * this one had. */
+static uint64_t seed_unlike(const Settings *settings, const wchar_t *monitor, const uint64_t *chosen,
+	int count) {
+	Recent recent;
+	store_recent(monitor, &recent);
+	uint64_t others[MOST_MONITORS + RECENT_COUNT], seed;
+	memcpy(others, chosen, (size_t)count * sizeof *chosen);
+	memcpy(&others[count], recent.seeds, (size_t)recent.count * sizeof *others);
+	settings_pick_unlike(settings, store_new_seed(), others, count + recent.count, &seed);
+	return seed;
+}
+
 /* Takes away those pictures that no monitor shows any more. */
 static void tidy(IDesktopWallpaper *desktop, wchar_t **monitors, int count, const wchar_t *which) {
 	wchar_t pattern[PATH_ROOM], path[PATH_ROOM];
@@ -407,17 +420,19 @@ bool desktop_render(enum Render what, const uint64_t *wanted) {
 		Settings settings = store_load();
 		wchar_t *monitors[MOST_MONITORS];
 		int count = monitors_of(desktop, monitors);
-		uint64_t seed = store_new_seed();
-		bool for_all = settings.one_for_all;
+		uint64_t seed = store_new_seed(), chosen[MOST_MONITORS];
+		bool for_all = settings.one_for_all, given = false;
 		if (what == RENDER_NEXT) {
 			if (wanted) seed = *wanted;
-			for_all |= wanted || store_take_wanted(&seed);
+			given = wanted || store_take_wanted(&seed);
+			if (for_all && !given && count > 0) seed = seed_unlike(&settings, monitors[0], chosen, 0);
+			for_all |= given;
 		} else if (for_all) {
 			for_all = seed_for_all(desktop, monitors, count, what, &seed);
 		}
 		for (int i = 0; i < count; i++) {
+			if (!for_all) seed = chosen[i] = seed_unlike(&settings, monitors[i], chosen, i);
 			any |= draw_monitor(desktop, &settings, monitors[i], i, what, seed, for_all);
-			if (!for_all) seed = store_new_seed();
 		}
 		tidy(desktop, monitors, count, L"wall-*.png");
 		for (int i = 0; i < count; i++) com_free(monitors[i]);

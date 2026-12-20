@@ -193,6 +193,13 @@ void store_replace_seed(const wchar_t *monitor, uint64_t seed) {
 	put_seeds(monitor, seeds, count > 0 ? count : 1);
 }
 
+void store_recent(const wchar_t *monitor, Recent *recent) {
+	uint64_t seeds[SEEDS_MOST];
+	int count = get_seeds(monitor, seeds);
+	*recent = (Recent){0};
+	for (int i = count < RECENT_COUNT ? count : RECENT_COUNT; i > 0; i--) recent_add(recent, seeds[i - 1]);
+}
+
 bool store_seed_before(const wchar_t *monitor, uint64_t *seed) {
 	uint64_t seeds[SEEDS_MOST] = {0};
 	int count = get_seeds(monitor, seeds);

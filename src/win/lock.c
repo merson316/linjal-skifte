@@ -182,8 +182,16 @@ static void end_turn(HANDLE turn) {
 static bool draw(const Settings *settings, const wchar_t *path) {
 	int w = GetSystemMetrics(SM_CXSCREEN), h = GetSystemMetrics(SM_CYSCREEN);
 	if (w < 1 || h < 1 || w > RASTER_MOST || h > RASTER_MOST) return false;
-	uint64_t seed;
-	Pattern pattern = look_colors(settings_pick(settings, store_new_seed(), &seed), &settings->look);
+	/* Unlike the desktop, and unlike the last one here. */
+	uint64_t others[2], seed;
+	int count = store_any_seed(&others[0]);
+	wchar_t text[PATH_ROOM];
+	store_get(SECTION, L"seed", text);
+	if (*text) others[count++] = seed_kept(_wcstoui64(text, NULL, 10));
+	Pattern pattern = settings_pick_unlike(settings, store_new_seed(), others, count, &seed);
+	pattern = look_colors(pattern, &settings->look);
+	_snwprintf(text, PATH_ROOM, L"%I64u", (unsigned long long)seed_kept(seed));
+	store_set(SECTION, L"seed", text);
 	uint8_t *pixels = malloc((size_t)w * h * 4);
 	bool drawn = pixels && draw_pattern_sized(&pattern, settings->look.size, w, h, pixels) &&
 		png_write(path, pixels, w, h);

@@ -374,6 +374,18 @@ Start-Sleep 1
 $null = [Native]::PostMessage((Dialog), 0x111, 111, 0)
 Check (Until { (Changed) -gt $last } 20) 'puts the preview on the desktop'
 Check ((Dialog) -ne 0) 'and stays open'
+$null = [Native]::PostMessage((Dialog), 0x111, (5 -shl 16) -bor 221, 0) # a double click on Penrose
+Start-Sleep 2
+Photo (Dialog) 'double-click.png'
+$last = Changed
+Start-Sleep 1
+$null = [Native]::PostMessage((Dialog), 0x111, 111, 0)
+$null = Until { (Changed) -gt $last } 20
+Set-Clipboard 'nothing'
+$code = Run '--link'
+$text = ("$(Get-Clipboard)" -replace '^.*#', '').Replace('-', '+').Replace('_', '/')
+$json = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($text + '=' * ((4 - $text.Length % 4) % 4)))
+Check ($code -eq 0 -and $json -like '*"kind":"penrose"*') 'a double click on a pattern puts it in the preview'
 function Minutes { (Get-Content (Join-Path $data 'settings.ini')) -match '^minutes=' }
 $null = [Native]::PostMessage((Dialog), 0x112, 0xf020, 0)
 Check (Until { [Native]::IsIconic((Dialog)) } 5) 'can be minimised'
