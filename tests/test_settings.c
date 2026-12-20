@@ -373,6 +373,30 @@ static void changes_colours(void) {
 	b = a;
 	b.kinds = 1;
 	CHECK(!settings_look_alike(&a, &b));
+	b = a;
+	b.span = true;
+	CHECK(!settings_look_alike(&a, &b));
+	b = a;
+	b.night_dims = !a.night_dims;
+	CHECK(!settings_look_alike(&a, &b));
+	b = a;
+	b.hotkey = !a.hotkey;
+	b.favourites = FAVOURITES_ONLY;
+	CHECK(settings_look_alike(&a, &b));
+}
+
+static void fixes_the_new_choices(void) {
+	Settings s = settings_default();
+	CHECK(s.hotkey && !s.span && !s.night_dims && s.favourites == FAVOURITES_SOMETIMES);
+	s.favourites = 9;
+	s.span = true;
+	settings_fix(&s);
+	CHECK(s.favourites == FAVOURITES_SOMETIMES && s.span && s.one_for_all);
+	/* A link's pattern is kept apart: its number, and nothing for the settings. */
+	uint64_t link = seed_link(7);
+	CHECK(seed_is_link(link) && (uint32_t)link == 7 && seed_set_of(link) == -1 && !seed_is_link(7));
+	CHECK(seed_kept(seed_kept(link)) == link && seed_is_link(seed_kept(link)));
+	CHECK(!seed_is_link(seed_exact(7, SET_OWN)));
 }
 
 int main(void) {
@@ -389,6 +413,7 @@ int main(void) {
 	picks_unlike_the_last();
 	picks_what_is_asked();
 	keeps_exact_seeds();
+	fixes_the_new_choices();
 	dims_at_night();
 	takes_over_old_choices();
 	reads_seeds_as_kept();

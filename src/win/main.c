@@ -6,6 +6,8 @@
  *   --render-file seed w h file      draws one PNG
  *   --save                           saves what's on the desktop as large pictures
  *   --link                           copies links to it
+ *   --favourite                      adds it to the favourites, or takes it away
+ *   --open-link                      shows the pattern of a link on the clipboard
  *   --lock                           another picture for the lock screen, or the old one back
  *   --settings, /c, /c:window        settings
  *   --self-test part                 checks itself (tests/win/smoke.ps1)
@@ -81,6 +83,29 @@ static int copy_links(void) {
 	return EXIT_FAILED;
 }
 
+static void tell_tray(WPARAM what, LPARAM value) {
+	HWND tray = FindWindowW(TRAY_CLASS, NULL);
+	if (tray) PostMessageW(tray, TRAY_TOLD, what, value);
+}
+
+static int favourite(void) {
+	int changed = com_start() ? desktop_favourite() : 0;
+	tell_tray(changed > 0 ? TOLD_ADDED : changed < 0 ? TOLD_REMOVED : TOLD_NO_FAVOURITE, 0);
+	return changed ? EXIT_DONE : EXIT_FAILED;
+}
+
+static int open_link(void) {
+	uint64_t seed;
+	if (!desktop_link_copied(&seed)) {
+		tell_tray(TOLD_NO_LINK, 0);
+		return EXIT_FAILED;
+	}
+	HWND tray = FindWindowW(TRAY_CLASS, NULL);
+	if (tray) PostMessageW(tray, TRAY_NEXT, 1, (LPARAM)seed);
+	else store_set_wanted(seed);
+	return EXIT_DONE;
+}
+
 static bool is(const wchar_t *word, const wchar_t *name) { return lstrcmpiW(word, name) == 0; }
 
 /* A window given as "/p 123" or "/p:123"; NULL if it's none. */
@@ -114,6 +139,8 @@ static int run(HINSTANCE instance, int count, wchar_t **words) {
 	if (is(words[0], L"--save") && count == 1) return save_pictures();
 	if (is(words[0], L"--lock") && count == 1) return change_lock_screen();
 	if (is(words[0], L"--link") && count == 1) return copy_links();
+	if (is(words[0], L"--favourite") && count == 1) return favourite();
+	if (is(words[0], L"--open-link") && count == 1) return open_link();
 	if (is(words[0], L"--saver-file") && count == 2 && (is(words[1], L"on") || is(words[1], L"off")))
 		return install_saver_file(is(words[1], L"on")) ? EXIT_DONE : EXIT_FAILED;
 	if (is_switch(words[0], L'c')) return dialog_run(instance, window_of(count, words));

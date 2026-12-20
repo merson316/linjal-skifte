@@ -49,4 +49,23 @@ bool store_take_wanted(uint64_t *seed);
 
 uint64_t store_new_seed(void);
 
+/* What a monitor has shown, the newest first. */
+#define HISTORY_MOST 10
+int store_history(const wchar_t *monitor, uint64_t seeds[HISTORY_MOST]);
+int store_any_history(uint64_t seeds[HISTORY_MOST]); /* of the monitor with the most */
+
+/* The favourites: seeds that give their patterns whatever is chosen, the newest first. */
+#define FAVOURITES_MOST 12
+int store_favourites(uint64_t seeds[FAVOURITES_MOST]);
+bool store_set_favourites(const uint64_t *seeds, int count);
+bool store_is_favourite(uint64_t seed);
+bool store_shown_are_favourites(void); /* what the monitors show, by what's kept */
+
+/* Keeps a link's pattern, and gives a seed for it. False if it isn't a link to a pattern. */
+#define LINK_TEXT_MOST 8192
+bool store_add_link(const char *link, uint64_t *seed);
+
+/* The pattern of any seed: as settings_pick, but a link's is its own. */
+Pattern store_pick(const Settings *settings, uint64_t seed, uint64_t *used);
+
 #endif

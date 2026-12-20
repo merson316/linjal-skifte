@@ -10,6 +10,7 @@
 #include <stdlib.h>
 
 #include "com.h"
+#include "desktop.h"
 #include "core/raster.h"
 #include "install.h"
 #include "store.h"
@@ -18,6 +19,10 @@
 
 #define PICTURE (WM_APP + 1) /* one is drawn: its number, and the pixels to keep or free */
 #define PREVIEW KIND_COUNT   /* its number; the kinds' own come first */
+#define RECENT_SHOWN 6
+#define GALLERY (PREVIEW + 1) /* the first of the gallery's: the recent ones, then the favourites */
+#define GALLERY_COUNT (RECENT_SHOWN + FAVOURITES_MOST)
+#define PICTURE_COUNT (GALLERY + GALLERY_COUNT)
 
 /* Sizes are in pixels at 96 to the inch. */
 enum {
@@ -29,19 +34,27 @@ enum {
 	CARD_H = 60,
 };
 
-enum Page { P_PATTERNS, P_COLORS, P_SCHEDULE, P_SAVER, P_ADVANCED, PAGE_COUNT, P_ALWAYS = PAGE_COUNT };
+enum Page { P_PATTERNS, P_COLORS, P_SCHEDULE, P_SAVER, P_GALLERY, P_ADVANCED, PAGE_COUNT, P_ALWAYS = PAGE_COUNT };
 
 static const struct {
 	const wchar_t *name;
 	wchar_t icon;
 } PAGES[PAGE_COUNT] = {{L"Patterns", 0xe80a}, {L"Colours", 0xe790}, {L"Schedule", 0xe823},
-	{L"Screensaver", 0xe7f4}, {L"Advanced", 0xe9e9}};
+	{L"Screensaver", 0xe7f4}, {L"Gallery", 0xe91b}, {L"Advanced", 0xe9e9}};
 
 static const wchar_t *const SECONDS_TEXT[SECONDS_COUNT] = {L"10 seconds", L"30 seconds",
 	L"1 minute", L"5 minutes"};
 static const wchar_t *const FADES_TEXT[FADES_COUNT] = {L"None", L"1 second", L"3 seconds"};
 static const int SHAPES[SAVE_SHAPES_COUNT] = {SAVE_AS_MONITOR, SAVE_WIDE};
 static const wchar_t *const SHAPES_TEXT[SAVE_SHAPES_COUNT] = {L"Same as my monitor", L"16:9 (7680 x 4320)"};
+enum { EACH_OWN, ALL_ALIKE, ACROSS_ALL, MONITORS_CHOICES };
+static const int MONITORS_VALUES[MONITORS_CHOICES] = {EACH_OWN, ALL_ALIKE, ACROSS_ALL};
+static const wchar_t *const MONITORS_TEXT[MONITORS_CHOICES] = {L"A different pattern on each",
+	L"The same pattern on each", L"One pattern across all"};
+static const int FAVOURITES_VALUES[FAVOURITES_CHOICES] = {FAVOURITES_NEVER, FAVOURITES_SOMETIMES,
+	FAVOURITES_OFTEN, FAVOURITES_ONLY};
+static const wchar_t *const FAVOURITES_TEXT[FAVOURITES_CHOICES] = {L"Never", L"Now and then", L"Often",
+	L"Only favourites"};
 
 enum Type {
 	T_PAGE,    /* a line of the list of pages */
@@ -55,6 +68,8 @@ enum Type {
 	T_CHOICE,  /* a whole line with a list to choose from */
 	T_ACTION,  /* a whole line that does something */
 	T_SLIDER,
+	T_PICK,    /* a picture in the gallery */
+	T_HEART,   /* to make the preview a favourite */
 };
 
 typedef struct {
@@ -65,7 +80,7 @@ typedef struct {
 	HWND window;
 } Control;
 
-#define MOST_CONTROLS 100
+#define MOST_CONTROLS 140
 
 static struct {
 	HWND window;
@@ -86,8 +101,11 @@ static struct {
 	Recent recent; /* those before it */
 	Pattern before_click; /* what the preview showed before a tile was last clicked */
 	Pattern shown;
-	uint32_t *pictures[KIND_COUNT + 1];
-	SIZE sizes[KIND_COUNT + 1];
+	int monitors; /* one of MONITORS_VALUES */
+	bool gallery_changed; /* its pictures are to be drawn again */
+	uint64_t gallery[GALLERY_COUNT]; /* 0 where there's none */
+	uint32_t *pictures[PICTURE_COUNT];
+	SIZE sizes[PICTURE_COUNT];
 } dialog;
 
 static int px(int at_96) { return MulDiv(at_96, dialog.dpi, 96); }
@@ -98,11 +116,13 @@ static struct {
 	CRITICAL_SECTION lock;
 	HANDLE thread, wake;
 	bool quit, preview_wanted;
-	int kinds_drawn;
+	int kinds_drawn, gallery_drawn;
+	Pattern gallery[GALLERY_COUNT];
+	bool in_gallery[GALLERY_COUNT];
 	Pattern pattern;
 	int size;
 	SIZE screen, preview, tile;
-} artist = {.kinds_drawn = KIND_COUNT};
+} artist = {.kinds_drawn = KIND_COUNT, .gallery_drawn = GALLERY_COUNT};
 
 /* A seed for each kind that makes a picture which shows well in a tile. */
 static const uint32_t SEEDS[KIND_COUNT] = {2, 4, 7, 10, 3, 14, 11, 14, 7, 12, 10, 10, 2, 10, 10,
@@ -117,6 +137,16 @@ static bool next_picture(int *number, Pattern *pattern, int *percent, SIZE *scre
 		*percent = artist.size;
 		*screen = artist.screen;
 		*size = artist.preview;
+		return true;
+	}
+	while (artist.kinds_drawn == KIND_COUNT && artist.gallery_drawn < GALLERY_COUNT) {
+		int at = artist.gallery_drawn++;
+		if (!artist.in_gallery[at]) continue;
+		*number = GALLERY + at;
+		*pattern = artist.gallery[at];
+		*percent = artist.size;
+		*screen = artist.screen;
+		*size = artist.tile;
 		return true;
 	}
 	if (artist.kinds_drawn == KIND_COUNT) return false;
@@ -190,6 +220,17 @@ static void want_pictures(bool kinds) {
 	artist.tile = (SIZE){px(TILE_W), px(TILE_PICTURE_H)};
 	artist.preview_wanted = true;
 	if (kinds) artist.kinds_drawn = 0;
+	if (kinds || dialog.gallery_changed) {
+		/* As they'd be drawn now: a seed that isn't kept exact follows the choices. */
+		for (int i = 0; i < GALLERY_COUNT; i++) {
+			uint64_t used;
+			artist.in_gallery[i] = dialog.gallery[i] != 0;
+			if (artist.in_gallery[i])
+				artist.gallery[i] = look_colors(store_pick(&dialog.settings, dialog.gallery[i], &used), &dialog.settings.look);
+		}
+		artist.gallery_drawn = 0;
+		dialog.gallery_changed = false;
+	}
 	LeaveCriticalSection(&artist.lock);
 	SetEvent(artist.wake);
 }
@@ -231,13 +272,16 @@ static void show_choice(void) {
 	enable(IDC_ANOTHER, possible);
 	if (possible) {
 		uint64_t used;
-		dialog.shown = settings_pick(s, dialog.seed, &used);
+		dialog.shown = store_pick(s, dialog.seed, &used);
+		repaint(IDC_HEART);
+		for (int i = 0; i < GALLERY_COUNT; i++) repaint(IDC_RECENT + i);
 		want_pictures(false);
 	}
 	invalidate(0, 0, RAIL, 230);
 }
 
 static void name_choice(int id);
+static void fill_gallery(void);
 
 /* Puts what's chosen into the controls. */
 static void fill(void) {
@@ -248,7 +292,11 @@ static void fill(void) {
 	tick(IDC_SETS + SET_OWN, s->own);
 	tick(IDC_SETS + SET_ACCENT, s->accent);
 	tick(IDC_LOCK, s->lock_screen);
-	tick(IDC_EACH, !s->one_for_all);
+	dialog.monitors = s->span ? ACROSS_ALL : s->one_for_all ? ALL_ALIKE : EACH_OWN;
+	tick(IDC_NIGHT, s->night_dims);
+	tick(IDC_HOTKEY, s->hotkey);
+	name_choice(IDC_MONITORS);
+	name_choice(IDC_FAVOURITES);
 	tick(IDC_BATTERY, s->battery_waits);
 	tick(IDC_STARTUP, dialog.startup);
 	tick(IDC_SAVER, dialog.saver);
@@ -319,6 +367,8 @@ static List list_of(int id) {
 	case IDC_MINUTES: return (List){MINUTES, MINUTES_TEXT, MINUTES_COUNT, &s->wallpaper_minutes};
 	case IDC_SECONDS: return (List){SECONDS, SECONDS_TEXT, SECONDS_COUNT, &s->saver_seconds};
 	case IDC_SHAPE: return (List){SHAPES, SHAPES_TEXT, SAVE_SHAPES_COUNT, &s->save_shape};
+	case IDC_MONITORS: return (List){MONITORS_VALUES, MONITORS_TEXT, MONITORS_CHOICES, &dialog.monitors};
+	case IDC_FAVOURITES: return (List){FAVOURITES_VALUES, FAVOURITES_TEXT, FAVOURITES_CHOICES, &s->favourites};
 	default: return (List){FADES, FADES_TEXT, FADES_COUNT, &s->fade_ms};
 	}
 }
@@ -451,6 +501,31 @@ static void draw_line(Canvas *c, const Control *control, State state) {
 	}
 }
 
+/* A seed that gives the preview's pattern whatever is chosen later. */
+static uint64_t preview_kept(void) {
+	return seed_is_link(dialog.seed) ? dialog.seed : seed_exact(dialog.seed, dialog.shown.set);
+}
+
+static void draw_pick(Canvas *c, const Control *control, State state) {
+	const Palette *p = &dialog.colors;
+	int number = control->id - IDC_RECENT, w = c->w, h = c->h;
+	const uint32_t *picture = dialog.pictures[GALLERY + number];
+	if (picture && dialog.sizes[GALLERY + number].cx == w && dialog.sizes[GALLERY + number].cy == h)
+		canvas_picture(c, picture, 0, 0, w, h, px(6));
+	else canvas_round(c, 0, 0, w, h, px(6), p->card);
+	uint64_t seed = dialog.gallery[number];
+	bool shown = seed && (seed == dialog.seed || seed == preview_kept());
+	if (shown) canvas_ring(c, 0, 0, w, h, px(6), px(2), p->accent);
+	else canvas_ring(c, 0, 0, w, h, px(6), 1, state.hot ? p->text : p->border);
+}
+
+static void draw_heart(Canvas *c, State state) {
+	const Palette *p = &dialog.colors;
+	bool favourite = store_is_favourite(preview_kept());
+	icon(c, favourite ? 0xeb52 : 0xeb51, (RECT){0, 0, c->w, c->h}, dialog.icons,
+		favourite ? (state.hot ? p->accent_hot : p->accent) : state.hot ? p->text : p->faint);
+}
+
 static void draw_control(HDC dc, const Control *control, State state) {
 	const Palette *p = &dialog.colors;
 	RECT area;
@@ -470,6 +545,8 @@ static void draw_control(HDC dc, const Control *control, State state) {
 	case T_KIND: draw_kind(&canvas, control, state); break;
 	case T_SET: draw_set(&canvas, control, state); break;
 	case T_OWN: draw_own(&canvas, control, state); break;
+	case T_PICK: draw_pick(&canvas, control, state); break;
+	case T_HEART: draw_heart(&canvas, state); break;
 	default: draw_line(&canvas, control, state);
 	}
 	if (state.focus) canvas_ring(&canvas, 0, 0, canvas.w, canvas.h, px(6), px(2), p->text);
@@ -516,6 +593,7 @@ static void draw_preview(Canvas *c) {
 	int set = dialog.shown.set;
 	_snwprintf(text, ARRAYSIZE(text), L"%hs  \x00b7  %hs", KINDS[dialog.shown.kind].name,
 		set == SET_ACCENT ? "Accent colour" : set == SET_OWN ? "Your colours" : set == SET_MADE_UP ? "Made-up colours" :
+		set == SET_LINK ? "From a link" :
 		set == SET_RETIRED ? WOODLAND.name : SETS[set].name);
 	canvas_text(c, text, (RECT){px(16), px(193), px(16 + PREVIEW_W), px(215)}, dialog.small, p->faint, DT_CENTER | ONE_LINE);
 }
@@ -538,6 +616,28 @@ static void draw_slider_cards(Canvas *c) {
 }
 
 #define OWN_Y 396 /* of the card with the user's colours */
+#define RECENT_Y 92
+#define FAVOURITES_Y 184
+
+static void draw_gallery_words(Canvas *c) {
+	const Palette *p = &dialog.colors;
+	bool recent = false, favourites = false;
+	for (int i = 0; i < GALLERY_COUNT; i++) (i < RECENT_SHOWN ? &recent : &favourites)[0] |= dialog.gallery[i] != 0;
+	canvas_text(c, L"Shown lately", (RECT){px(LEFT), px(RECENT_Y - 28), px(LEFT + ACROSS), px(RECENT_Y - 6)},
+		dialog.strong, p->text, ONE_LINE);
+	canvas_text(c, L"Favourites", (RECT){px(LEFT), px(FAVOURITES_Y - 28), px(LEFT + ACROSS), px(FAVOURITES_Y - 6)},
+		dialog.strong, p->text, ONE_LINE);
+	if (!recent)
+		canvas_text(c, L"Nothing yet.", (RECT){px(LEFT), px(RECENT_Y), px(LEFT + ACROSS), px(RECENT_Y + 52)},
+			dialog.body, p->faint, ONE_LINE);
+	if (!favourites)
+		canvas_text(c, L"None yet. Press the heart under the preview, or choose Add to favourites in the tray's menu.",
+			(RECT){px(LEFT), px(FAVOURITES_Y), px(LEFT + ACROSS), px(FAVOURITES_Y + 52)}, dialog.body, p->faint,
+			DT_WORDBREAK);
+	canvas_text(c, L"Click one to see it in the preview, double-click to use it.",
+		(RECT){px(LEFT), px(FAVOURITES_Y + 124), px(LEFT + ACROSS), px(FAVOURITES_Y + 144)}, dialog.small, p->faint,
+		ONE_LINE);
+}
 
 static void paint(void) {
 	PAINTSTRUCT painting;
@@ -555,6 +655,7 @@ static void paint(void) {
 		canvas_text(&c, APP_NAME L" " APP_VERSION, (RECT){px(12), px(HEIGHT - 32), px(RAIL - 12), px(HEIGHT - 12)},
 			dialog.small, p->faint, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 		if (dialog.page == P_ADVANCED) draw_slider_cards(&c);
+		if (dialog.page == P_GALLERY) draw_gallery_words(&c);
 		if (dialog.page == P_COLORS) {
 			card(&c, px(LEFT), px(OWN_Y), px(ACROSS), px(CARD_H), p->card);
 			card_words(&c, px(LEFT), px(OWN_Y), px(260), L"Your colours", L"The background first", p->text);
@@ -571,7 +672,7 @@ static void add(int id, enum Type type, int page, int x, int y, int w, int h, co
 	const wchar_t *more) {
 	if (dialog.count == MOST_CONTROLS) return;
 	bool ticks = type == T_KIND || type == T_SET || type == T_SWITCH;
-	bool tile = type == T_KIND || type == T_SET;
+	bool tile = type == T_KIND || type == T_SET || type == T_PICK;
 	DWORD style = WS_CHILD | (type == T_PAGE ? BS_AUTORADIOBUTTON : ticks ? BS_AUTOCHECKBOX :
 		id == IDOK ? BS_DEFPUSHBUTTON : BS_PUSHBUTTON);
 	if (type == T_SLIDER) style = WS_CHILD | TBS_HORZ | TBS_NOTICKS | TBS_FIXEDLENGTH;
@@ -600,8 +701,9 @@ static const wchar_t *wide(const char *name, int number) {
 static void add_all(void) {
 	add(IDC_ANOTHER, T_BUTTON, P_ALWAYS, 16, 222, 150, 32, L"Another", NULL);
 	add(IDC_USE, T_BUTTON, P_ALWAYS, 174, 222, 150, 32, L"Use this", NULL);
+	add(IDC_HEART, T_HEART, P_ALWAYS, RAIL - 50, 188, 30, 30, L"Favourite", NULL);
 	for (int i = 0; i < PAGE_COUNT; i++)
-		add(IDC_PAGES + i, T_PAGE, P_ALWAYS, 12, 276 + i * 42, RAIL - 24, 38, PAGES[i].name, NULL);
+		add(IDC_PAGES + i, T_PAGE, P_ALWAYS, 12, 270 + i * 40, RAIL - 24, 38, PAGES[i].name, NULL);
 	add(IDC_LINJAL, T_LINK, P_ALWAYS, 12, HEIGHT - 60, RAIL - 24, 28,
 		L"Patterns from Linjal by Leon San Jos\x00e9 Larsson", NULL);
 
@@ -624,12 +726,16 @@ static void add_all(void) {
 		add(IDC_OWN + i, T_OWN, P_COLORS, right - 196 + i * 46, OWN_Y + 11, 38, 38, own[i], NULL);
 
 	add(IDC_MINUTES, T_CHOICE, P_SCHEDULE, LEFT, 72, ACROSS, CARD_H, L"Change the wallpaper every", NULL);
-	add(IDC_EACH, T_SWITCH, P_SCHEDULE, LEFT, 140, ACROSS, CARD_H, L"A different pattern on each monitor", NULL);
+	add(IDC_MONITORS, T_CHOICE, P_SCHEDULE, LEFT, 140, ACROSS, CARD_H, L"With more than one monitor", NULL);
 	add(IDC_BATTERY, T_SWITCH, P_SCHEDULE, LEFT, 208, ACROSS, CARD_H, L"Wait while on battery",
 		L"The wallpaper changes once you plug in");
 	add(IDC_STARTUP, T_SWITCH, P_SCHEDULE, LEFT, 276, ACROSS, CARD_H, L"Start when I sign in", NULL);
 	add(IDC_LOCK, T_SWITCH, P_SCHEDULE, LEFT, 344, ACROSS, CARD_H, L"Change the lock screen too",
 		L"With a pattern of its own each time");
+	static wchar_t taken[PATH_ROOM];
+	store_get(L"state", L"hotkey-taken", taken);
+	add(IDC_HOTKEY, T_SWITCH, P_SCHEDULE, LEFT, 412, ACROSS, CARD_H, L"Next wallpaper with Win+Alt+N",
+		*taken ? L"Another app has these keys now" : L"From anywhere");
 
 	add(IDC_SAVER, T_SWITCH, P_SAVER, LEFT, 72, ACROSS, CARD_H, L"Use as my screensaver",
 		L"Windows asks for approval");
@@ -638,13 +744,31 @@ static void add_all(void) {
 	add(IDC_WAIT_TIME, T_ACTION, P_SAVER, LEFT, 276, ACROSS, CARD_H, L"When it starts",
 		L"Opens Windows' screensaver settings");
 
+	static const wchar_t *const recent[RECENT_SHOWN] = {L"Shown lately 1", L"Shown lately 2", L"Shown lately 3",
+		L"Shown lately 4", L"Shown lately 5", L"Shown lately 6"};
+	static wchar_t favourite_names[FAVOURITES_MOST][16];
+	for (int i = 0; i < GALLERY_COUNT; i++) {
+		bool late = i < RECENT_SHOWN;
+		int at = late ? i : i - RECENT_SHOWN;
+		if (!late) _snwprintf(favourite_names[at], 16, L"Favourite %d", at + 1);
+		add(IDC_RECENT + i, T_PICK, P_GALLERY, LEFT + at % TILES * (TILE_W + 8),
+			(late ? RECENT_Y : FAVOURITES_Y + at / TILES * (TILE_PICTURE_H + 8)), TILE_W, TILE_PICTURE_H,
+			late ? recent[at] : favourite_names[at], NULL);
+	}
+	add(IDC_FAVOURITES, T_CHOICE, P_GALLERY, LEFT, 344, ACROSS, CARD_H, L"Bring back favourites",
+		L"In place of a new pattern");
+	add(IDC_OPEN_LINK, T_ACTION, P_GALLERY, LEFT, 412, ACROSS, CARD_H, L"Open a copied Linjal link",
+		L"Shows its pattern in the preview");
+
 	add_slider(IDC_LOOK_SIZE, 72, L"Pattern size", L"Finer or larger shapes", SIZE_LEAST, SIZE_MOST);
 	add_slider(IDC_BRIGHTNESS, 140, L"Brightness", L"Dimmer is easier on the eyes", BRIGHTNESS_LEAST, BRIGHTNESS_MOST);
 	add_slider(IDC_STRENGTH, 208, L"Colour strength", L"From grey to vivid", STRENGTH_LEAST, STRENGTH_MOST);
-	add(IDC_USUAL, T_BUTTON, P_ADVANCED, LEFT, 284, 150, 32, L"Defaults", NULL);
-	add(IDC_SHAPE, T_CHOICE, P_ADVANCED, LEFT, 328, ACROSS, CARD_H, L"Saved picture shape",
+	add(IDC_USUAL, T_LINK, P_ADVANCED, right - 80, 22, 80, 28, L"Defaults", NULL);
+	add(IDC_NIGHT, T_SWITCH, P_ADVANCED, LEFT, 276, ACROSS, CARD_H, L"Dimmer at night",
+		L"From 8 pm to 7 am");
+	add(IDC_SHAPE, T_CHOICE, P_ADVANCED, LEFT, 344, ACROSS, CARD_H, L"Saved picture shape",
 		L"How Save this picture draws it, in 8K");
-	add(IDC_REMOVE, T_ACTION, P_ADVANCED, LEFT, OWN_Y, ACROSS, CARD_H, L"Remove Skifte...",
+	add(IDC_REMOVE, T_ACTION, P_ADVANCED, LEFT, 412, ACROSS, CARD_H, L"Remove Skifte...",
 		L"Puts your earlier wallpaper back");
 
 	add(IDOK, T_MAIN, P_ALWAYS, right - 228, HEIGHT - 50, 110, 32, L"Save", NULL);
@@ -656,7 +780,8 @@ static void show_page(int page) {
 	for (int i = 0; i < PAGE_COUNT; i++) tick(IDC_PAGES + i, i == page);
 	for (int i = 0; i < dialog.count; i++) {
 		const Control *c = &dialog.controls[i];
-		ShowWindow(c->window, c->page == P_ALWAYS || c->page == page ? SW_SHOWNA : SW_HIDE);
+		bool empty = c->type == T_PICK && !dialog.gallery[c->id - IDC_RECENT];
+		ShowWindow(c->window, (c->page == P_ALWAYS || c->page == page) && !empty ? SW_SHOWNA : SW_HIDE);
 	}
 	invalidate(RAIL, 0, WIDTH - RAIL, HEIGHT);
 }
@@ -741,6 +866,7 @@ static void start(void) {
 	fill();
 	want_pictures(true);
 	show_page(P_PATTERNS);
+	fill_gallery();
 	SetFocus(control_of(IDC_PAGES)->window);
 }
 
@@ -919,7 +1045,8 @@ static bool ticked(int id, bool on) {
 	else if (id == IDC_SETS + SET_OWN) s->own = on;
 	else if (id == IDC_SETS + SET_ACCENT) s->accent = on;
 	else {
-		if (id == IDC_EACH) s->one_for_all = !on;
+		if (id == IDC_NIGHT) s->night_dims = on;
+		else if (id == IDC_HOTKEY) s->hotkey = on;
 		else if (id == IDC_LOCK) s->lock_screen = on;
 		else if (id == IDC_BATTERY) s->battery_waits = on;
 		else if (id == IDC_STARTUP) dialog.startup = on;
@@ -934,6 +1061,10 @@ static bool ticked(int id, bool on) {
 /* A double click on a pattern or colours: the preview takes it, keeping the rest of what it showed.
  * The first click has turned the tile over already; it stays chosen. */
 static void double_clicked(int id) {
+	if (id >= IDC_RECENT && id < IDC_RECENT + GALLERY_COUNT) {
+		if (dialog.gallery[id - IDC_RECENT] && use_preview()) EndDialog(dialog.window, IDOK);
+		return;
+	}
 	bool kind = id >= IDC_KINDS && id < IDC_KINDS + KIND_COUNT, set = id >= IDC_SETS && id < IDC_SETS + SET_COUNT + 3;
 	if (!kind && !set) return;
 	Pattern was = dialog.before_click;
@@ -946,6 +1077,67 @@ static void double_clicked(int id) {
 	show_choice();
 }
 
+/* What the gallery shows: what's been on the desktop lately, and the favourites. */
+static void fill_gallery(void) {
+	uint64_t seeds[HISTORY_MOST], favourites[FAVOURITES_MOST];
+	int count = store_any_history(seeds), favourite_count = store_favourites(favourites);
+	memset(dialog.gallery, 0, sizeof dialog.gallery);
+	for (int i = 0; i < RECENT_SHOWN && i < count; i++) dialog.gallery[i] = seeds[i];
+	for (int i = 0; i < favourite_count; i++) dialog.gallery[RECENT_SHOWN + i] = favourites[i];
+	dialog.gallery_changed = true;
+	want_pictures(false);
+	show_page(dialog.page);
+}
+
+/* The preview shows another. */
+static void preview(uint64_t seed) {
+	recent_add(&dialog.recent, dialog.seed);
+	dialog.seed = seed;
+	repaint(IDC_SETS + SET_MADE_UP);
+	show_choice();
+}
+
+static void set_favourite(uint64_t seed, bool on) {
+	uint64_t favourites[FAVOURITES_MOST + 1];
+	int count = store_favourites(&favourites[1]), kept = 0;
+	if (on) favourites[kept++] = seed;
+	for (int i = 1; i <= count; i++)
+		if (favourites[i] != seed) favourites[kept++] = favourites[i];
+	store_set_favourites(favourites, kept);
+	fill_gallery();
+	repaint(IDC_HEART);
+}
+
+static void gallery_menu(HWND window) {
+	int id = GetDlgCtrlID(window), number = id - IDC_RECENT;
+	if (number < 0 || number >= GALLERY_COUNT || !dialog.gallery[number]) return;
+	uint64_t seed = dialog.gallery[number];
+	bool favourite = number >= RECENT_SHOWN || store_is_favourite(seed);
+	RECT at;
+	GetWindowRect(window, &at);
+	HMENU menu = CreatePopupMenu();
+	AppendMenuW(menu, MF_STRING, 1, L"Show in the preview");
+	AppendMenuW(menu, MF_STRING, 2, L"Use as my wallpaper");
+	AppendMenuW(menu, MF_STRING, 3, favourite ? L"Remove from favourites" : L"Add to favourites");
+	int chosen = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY, at.left + px(8), at.bottom - px(8), 0,
+		dialog.window, NULL);
+	DestroyMenu(menu);
+	if (chosen == 1 || chosen == 2) preview(seed);
+	if (chosen == 2 && use_preview()) EndDialog(dialog.window, IDOK);
+	if (chosen == 3) {
+		uint64_t used;
+		Pattern p = store_pick(&dialog.settings, seed, &used);
+		set_favourite(seed_is_link(seed) || seed_set_of(seed) >= 0 ? seed : seed_exact(used, p.set), !favourite);
+	}
+}
+
+static void open_copied_link(void) {
+	uint64_t seed;
+	if (desktop_link_copied(&seed)) preview(seed);
+	else say(dialog.window, L"There's no link to a Linjal pattern on the clipboard. Copy one on linjal.app, "
+		L"then try again.", MB_ICONINFORMATION);
+}
+
 static void command(int id) {
 	Settings *s = &dialog.settings, usual = settings_default();
 	if (ticked(id, IsDlgButtonChecked(dialog.window, id) == BST_CHECKED)) return;
@@ -955,6 +1147,10 @@ static void command(int id) {
 	}
 	if (id >= IDC_OWN && id < IDC_OWN + 4) {
 		choose_color(id - IDC_OWN);
+		return;
+	}
+	if (id >= IDC_RECENT && id < IDC_RECENT + GALLERY_COUNT) {
+		if (dialog.gallery[id - IDC_RECENT]) preview(dialog.gallery[id - IDC_RECENT]);
 		return;
 	}
 	switch (id) {
@@ -979,7 +1175,15 @@ static void command(int id) {
 	case IDC_MINUTES:
 	case IDC_SECONDS:
 	case IDC_SHAPE:
-	case IDC_FADE: choose_from_list(id); return;
+	case IDC_FADE:
+	case IDC_FAVOURITES: choose_from_list(id); return;
+	case IDC_MONITORS:
+		choose_from_list(id);
+		s->one_for_all = dialog.monitors != EACH_OWN;
+		s->span = dialog.monitors == ACROSS_ALL;
+		return;
+	case IDC_HEART: set_favourite(preview_kept(), !store_is_favourite(preview_kept())); return;
+	case IDC_OPEN_LINK: open_copied_link(); return;
 	case IDC_ANOTHER:
 		recent_add(&dialog.recent, dialog.seed);
 		settings_pick_unlike(s, store_new_seed(), dialog.recent.seeds, dialog.recent.count, &dialog.seed);
@@ -1019,6 +1223,7 @@ static void keep_picture(int number, int w, uint32_t *pixels) {
 	dialog.pictures[number] = pixels;
 	dialog.sizes[number] = (SIZE){w, number == PREVIEW ? preview_size().cy : px(TILE_PICTURE_H)};
 	if (number == PREVIEW) invalidate(0, 0, RAIL, 220);
+	else if (number >= GALLERY) repaint(IDC_RECENT + number - GALLERY);
 	else repaint(IDC_KINDS + number);
 }
 
@@ -1061,6 +1266,7 @@ static INT_PTR CALLBACK on_message(HWND window, UINT message, WPARAM w, LPARAM l
 		else if (HIWORD(w) == BN_DOUBLECLICKED) double_clicked(LOWORD(w));
 		return TRUE;
 	case WM_HSCROLL: slid((HWND)l); return TRUE;
+	case WM_CONTEXTMENU: gallery_menu((HWND)w); return TRUE;
 	case PICTURE: keep_picture(w & 0xff, (int)(w >> 8), (uint32_t *)l); return TRUE;
 	case WM_DPICHANGED:
 		place_window(LOWORD(w), (const RECT *)l);

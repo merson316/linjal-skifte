@@ -189,7 +189,10 @@ static bool draw(const Settings *settings, const wchar_t *path) {
 	store_get(SECTION, L"seed", text);
 	if (*text) others[count++] = seed_kept(_wcstoui64(text, NULL, 10));
 	Pattern pattern = settings_pick_unlike(settings, store_new_seed(), others, count, &seed);
-	pattern = look_colors(pattern, &settings->look);
+	SYSTEMTIME now;
+	GetLocalTime(&now);
+	Look look = look_at(settings->look, settings->night_dims, now.wHour * 60 + now.wMinute);
+	pattern = look_colors(pattern, &look);
 	_snwprintf(text, PATH_ROOM, L"%I64u", (unsigned long long)seed_kept(seed));
 	store_set(SECTION, L"seed", text);
 	uint8_t *pixels = malloc((size_t)w * h * 4);

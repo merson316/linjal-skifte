@@ -10,6 +10,8 @@
 #define TRAY_NEXT (WM_APP + 3) /* take over the settings and change the wallpaper now: to the seed in
                                 * the second value if the first isn't 0 */
 #define TRAY_COPIED (WM_APP + 5) /* so many links were copied */
+#define TRAY_TOLD (WM_APP + 6)   /* something to say, one of these */
+enum { TOLD_ADDED = 1, TOLD_REMOVED, TOLD_NO_FAVOURITE, TOLD_NO_LINK };
 
 extern const wchar_t *const MINUTES_TEXT[MINUTES_COUNT]; /* MINUTES in words */
 

@@ -76,7 +76,10 @@ static DWORD WINAPI draw_next(void *unused) {
 		}
 		others[i] = seed;
 		if (!make(&screen->next, screen->w, screen->h)) continue;
-		Pattern pattern = look_colors(settings_pick(s, seed, &seed), &s->look);
+		SYSTEMTIME now;
+		GetLocalTime(&now);
+		Look look = look_at(s->look, s->night_dims, now.wHour * 60 + now.wMinute);
+		Pattern pattern = look_colors(settings_pick(s, seed, &seed), &look);
 		if (!draw_pattern_sized(&pattern, s->look.size, screen->w, screen->h, screen->next.pixels)) drop(&screen->next);
 	}
 	PostMessageW(saver.screens[0].window, DRAWN, 0, 0);

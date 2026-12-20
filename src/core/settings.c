@@ -7,6 +7,7 @@
 const int MINUTES[MINUTES_COUNT] = {1, 5, 15, 30, 60, 240, 720, 1440};
 const int SECONDS[SECONDS_COUNT] = {10, 30, 60, 300};
 const int FADES[FADES_COUNT] = {0, 1000, 3000};
+const int FAVOURITES_PERCENT[FAVOURITES_CHOICES] = {0, 20, 50, 100};
 
 #define ALL(count) ((1u << (count)) - 1)
 
@@ -14,7 +15,8 @@ Settings settings_default(void) {
 	return (Settings){.wallpaper_minutes = 60, .saver_seconds = 30, .kinds = ALL(KIND_COUNT),
 		.sets = ALL(SET_COUNT), .own_colors = {0x10243d, 0x2a6f97, 0x61b8c4, 0xf2e3c6},
 		.accent_colors = {0x001a68, 0x0078d4, 0x4cc2ff, 0x99ebff},
-		.look = {100, 100, 100}, .fade_ms = 1000};
+		.look = {100, 100, 100}, .fade_ms = 1000, .hotkey = true,
+		.favourites = FAVOURITES_SOMETIMES};
 }
 
 static bool among(const int *list, int count, int value) {
@@ -46,6 +48,8 @@ void settings_fix(Settings *s) {
 	hold(&s->look.strength, STRENGTH_LEAST, STRENGTH_MOST);
 	if (s->save_shape < 0 || s->save_shape >= SAVE_SHAPES_COUNT) s->save_shape = SAVE_AS_MONITOR;
 	if (!among(FADES, FADES_COUNT, s->fade_ms)) s->fade_ms = usual.fade_ms;
+	if (s->favourites < 0 || s->favourites >= FAVOURITES_CHOICES) s->favourites = usual.favourites;
+	if (s->span) s->one_for_all = true;
 }
 
 void settings_from_old(uint32_t *kinds, uint32_t *sets) {
@@ -191,7 +195,10 @@ uint64_t seed_exact(uint64_t seed, int set) {
 	return seed | (uint64_t)(set + 1) << 48;
 }
 
-int seed_set_of(uint64_t seed) { return (int)(seed >> 48 & 0xff) - 1; }
+int seed_set_of(uint64_t seed) {
+	int set = (int)(seed >> 48 & 0xff) - 1;
+	return set > SET_RETIRED ? -1 : set;
+}
 
 static bool at_night(int minute) { return minute >= NIGHT_STARTS || minute < NIGHT_ENDS; }
 
@@ -215,7 +222,7 @@ bool settings_look_alike(const Settings *a, const Settings *b) {
 		a->accent == b->accent &&
 		(!a->accent || !memcmp(a->accent_colors, b->accent_colors, sizeof a->accent_colors)) &&
 		a->look.size == b->look.size && a->look.brightness == b->look.brightness &&
-		a->look.strength == b->look.strength;
+		a->look.strength == b->look.strength && a->span == b->span && a->night_dims == b->night_dims;
 }
 
 Pattern look_colors(Pattern p, const Look *look) {

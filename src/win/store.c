@@ -2,8 +2,10 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "app.h"
+#include "core/link.h"
 #include "ui.h"
 
 bool store_path(const wchar_t *name, wchar_t path[PATH_ROOM]) {
@@ -91,6 +93,10 @@ Settings store_load(void) {
 	s.save_shape = (int)get_number(SETTINGS, MAIN, L"save-shape", s.save_shape);
 	s.fade_ms = (int)get_number(SETTINGS, MAIN, L"fade", s.fade_ms);
 	s.paused = get_number(SETTINGS, MAIN, L"paused", s.paused) != 0;
+	s.span = get_number(SETTINGS, MAIN, L"span", s.span) != 0;
+	s.night_dims = get_number(SETTINGS, MAIN, L"night-dims", s.night_dims) != 0;
+	s.hotkey = get_number(SETTINGS, MAIN, L"hotkey", s.hotkey) != 0;
+	s.favourites = (int)get_number(SETTINGS, MAIN, L"favourites", s.favourites);
 	settings_fix(&s);
 	return s;
 }
@@ -113,7 +119,11 @@ bool store_save(const Settings *s) {
 		put_number(SETTINGS, MAIN, L"lock-screen", s->lock_screen) &&
 		put_number(SETTINGS, MAIN, L"save-shape", s->save_shape) &&
 		put_number(SETTINGS, MAIN, L"fade", s->fade_ms) &&
-		put_number(SETTINGS, MAIN, L"paused", s->paused);
+		put_number(SETTINGS, MAIN, L"paused", s->paused) &&
+		put_number(SETTINGS, MAIN, L"span", s->span) &&
+		put_number(SETTINGS, MAIN, L"night-dims", s->night_dims) &&
+		put_number(SETTINGS, MAIN, L"hotkey", s->hotkey) &&
+		put_number(SETTINGS, MAIN, L"favourites", s->favourites);
 }
 
 int64_t store_now(void) {
@@ -143,16 +153,24 @@ static void as_key(const wchar_t *monitor, wchar_t key[32]) {
 }
 
 /* A monitor's seeds are kept as numbers with spaces between, the newest first. */
-#define SEEDS_MOST 10
+#define SEEDS_MOST HISTORY_MOST
 
-static int seeds_of(const wchar_t *text, uint64_t seeds[SEEDS_MOST]) {
+static int seeds_up_to(const wchar_t *text, uint64_t *seeds, int most) {
 	int count = 0;
-	for (wchar_t *end; count < SEEDS_MOST; text = end) {
+	for (wchar_t *end; count < most; text = end) {
 		uint64_t seed = _wcstoui64(text, &end, 10);
 		if (end == text) break;
 		seeds[count++] = seed_kept(seed);
 	}
 	return count;
+}
+
+static int seeds_of(const wchar_t *text, uint64_t seeds[SEEDS_MOST]) { return seeds_up_to(text, seeds, SEEDS_MOST); }
+
+static void text_of_seeds(const uint64_t *seeds, int count, wchar_t *text, size_t room) {
+	text[0] = 0;
+	for (int i = 0, at = 0; i < count; i++)
+		at += _snwprintf(&text[at], room - (size_t)at, i ? L" %I64u" : L"%I64u", (unsigned long long)seed_kept(seeds[i]));
 }
 
 static int get_seeds(const wchar_t *monitor, uint64_t seeds[SEEDS_MOST]) {
@@ -163,11 +181,9 @@ static int get_seeds(const wchar_t *monitor, uint64_t seeds[SEEDS_MOST]) {
 }
 
 static void put_seeds(const wchar_t *monitor, const uint64_t *seeds, int count) {
-	wchar_t key[32], text[SEEDS_MOST * 22] = L"";
+	wchar_t key[32], text[SEEDS_MOST * 22];
 	as_key(monitor, key);
-	for (int i = 0, at = 0; i < count; i++)
-		at += _snwprintf(&text[at], ARRAYSIZE(text) - (size_t)at, i ? L" %I64u" : L"%I64u",
-			(unsigned long long)seed_kept(seeds[i]));
+	text_of_seeds(seeds, count, text, ARRAYSIZE(text));
 	put(STATE, MONITORS, key, text);
 }
 
@@ -192,6 +208,8 @@ void store_replace_seed(const wchar_t *monitor, uint64_t seed) {
 	seeds[0] = seed;
 	put_seeds(monitor, seeds, count > 0 ? count : 1);
 }
+
+int store_history(const wchar_t *monitor, uint64_t seeds[HISTORY_MOST]) { return get_seeds(monitor, seeds); }
 
 void store_recent(const wchar_t *monitor, Recent *recent) {
 	uint64_t seeds[SEEDS_MOST];
@@ -233,8 +251,8 @@ void store_accent(const wchar_t *monitor, uint32_t colors[4]) {
 	memcpy(colors, read, sizeof read);
 }
 
-/* The most seeds that any monitor has, and the newest of its. */
-static int most_seeds(uint64_t *newest) {
+/* The most seeds that any monitor has, and the newest of its; and all of them, if asked. */
+static int most_seeds_of(uint64_t *newest, uint64_t *all_of) {
 	wchar_t path[PATH_ROOM], all[4096];
 	int most = 0;
 	*newest = 0;
@@ -247,11 +265,34 @@ static int most_seeds(uint64_t *newest) {
 		if (count <= most) continue;
 		most = count;
 		*newest = seeds[0];
+		if (all_of) memcpy(all_of, seeds, (size_t)count * sizeof *seeds);
 	}
 	return most;
 }
 
+static int most_seeds(uint64_t *newest) { return most_seeds_of(newest, NULL); }
+
+int store_any_history(uint64_t seeds[HISTORY_MOST]) {
+	uint64_t newest;
+	return most_seeds_of(&newest, seeds);
+}
+
 bool store_any_seed(uint64_t *seed) { return most_seeds(seed) > 0; }
+
+bool store_shown_are_favourites(void) {
+	wchar_t path[PATH_ROOM], all[4096];
+	int shown = 0, known = 0;
+	if (!store_path(STATE, path)) return false;
+	GetPrivateProfileSectionW(MONITORS, all, ARRAYSIZE(all), path);
+	for (const wchar_t *line = all; *line; line += wcslen(line) + 1) {
+		const wchar_t *value = wcschr(line, L'=');
+		uint64_t seeds[SEEDS_MOST];
+		if (!value || !seeds_of(value + 1, seeds)) continue;
+		shown++;
+		known += store_is_favourite(seeds[0]);
+	}
+	return shown && known == shown;
+}
 
 bool store_any_before(void) {
 	uint64_t newest;
@@ -266,6 +307,83 @@ bool store_take_wanted(uint64_t *seed) {
 	*seed = seed_kept((uint64_t)wanted);
 	put(STATE, L"state", L"wanted", NULL);
 	return true;
+}
+
+/* --- Favourites, and the patterns of links --- */
+
+int store_favourites(uint64_t seeds[FAVOURITES_MOST]) {
+	wchar_t text[PATH_ROOM];
+	get(STATE, L"state", L"favourites", text);
+	return seeds_up_to(text, seeds, FAVOURITES_MOST);
+}
+
+bool store_set_favourites(const uint64_t *seeds, int count) {
+	wchar_t text[FAVOURITES_MOST * 22];
+	text_of_seeds(seeds, count < FAVOURITES_MOST ? count : FAVOURITES_MOST, text, ARRAYSIZE(text));
+	return put(STATE, L"state", L"favourites", text);
+}
+
+bool store_is_favourite(uint64_t seed) {
+	uint64_t seeds[FAVOURITES_MOST];
+	int count = store_favourites(seeds);
+	for (int i = 0; i < count; i++)
+		if (seeds[i] == seed) return true;
+	return false;
+}
+
+#define LINKS_KEPT 20 /* the patterns of the last links opened; favourites are kept too */
+
+static bool link_path(uint32_t number, wchar_t path[PATH_ROOM]) {
+	wchar_t name[32];
+	_snwprintf(name, ARRAYSIZE(name), L"link-%lu.txt", (unsigned long)number);
+	return store_path(name, path);
+}
+
+bool store_add_link(const char *link, uint64_t *seed) {
+	Pattern unused;
+	size_t length = strlen(link);
+	if (!link_read(link, &unused)) return false;
+	uint32_t number = (uint32_t)get_number(STATE, L"state", L"links", 0) + 1;
+	wchar_t path[PATH_ROOM];
+	if (!link_path(number, path)) return false;
+	HANDLE file = CreateFileW(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+	if (file == INVALID_HANDLE_VALUE) return false;
+	DWORD written;
+	bool done = WriteFile(file, link, (DWORD)length, &written, NULL) && written == length;
+	CloseHandle(file);
+	if (!done || !put_number(STATE, L"state", L"links", number)) {
+		DeleteFileW(path);
+		return false;
+	}
+	*seed = seed_link(number);
+	if (number > LINKS_KEPT && !store_is_favourite(seed_link(number - LINKS_KEPT)) &&
+		link_path(number - LINKS_KEPT, path))
+		DeleteFileW(path);
+	return true;
+}
+
+static bool link_pattern(uint64_t seed, Pattern *pattern) {
+	wchar_t path[PATH_ROOM];
+	if (!link_path((uint32_t)seed, path)) return false;
+	HANDLE file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+	if (file == INVALID_HANDLE_VALUE) return false;
+	static char link[LINK_TEXT_MOST + 1];
+	DWORD length = 0;
+	bool read = ReadFile(file, link, LINK_TEXT_MOST, &length, NULL);
+	CloseHandle(file);
+	link[length] = 0;
+	return read && link_read(link, pattern);
+}
+
+Pattern store_pick(const Settings *settings, uint64_t seed, uint64_t *used) {
+	Pattern pattern;
+	if (!seed_is_link(seed)) return settings_pick(settings, seed, used);
+	if (link_pattern(seed, &pattern)) {
+		*used = seed;
+		return pattern;
+	}
+	/* Its file has gone: something in its place. */
+	return settings_pick(settings, (uint32_t)seed, used);
 }
 
 /* RtlGenRandom, by the name advapi32 has it under. */

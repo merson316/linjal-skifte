@@ -46,7 +46,14 @@ typedef struct {
 	int save_shape;
 	int fade_ms;
 	bool paused;
+	bool span;       /* one picture across all monitors */
+	bool night_dims; /* dimmer from NIGHT_STARTS to NIGHT_ENDS */
+	bool hotkey;     /* Win+Alt+N for the next wallpaper */
+	int favourites;  /* how often they come back */
 } Settings;
+
+enum { FAVOURITES_NEVER, FAVOURITES_SOMETIMES, FAVOURITES_OFTEN, FAVOURITES_ONLY, FAVOURITES_CHOICES };
+extern const int FAVOURITES_PERCENT[FAVOURITES_CHOICES]; /* of the changes that bring one back */
 
 Settings settings_default(void);
 
@@ -89,6 +96,11 @@ static inline uint64_t seed_kept(uint64_t seed) {
  * seed's version (bits 48 and on), and it's -1 if there's none. */
 uint64_t seed_exact(uint64_t seed, int set);
 int seed_set_of(uint64_t seed);
+
+/* A seed that stands for a link's pattern, kept by its number elsewhere. */
+#define SEED_LINK ((uint64_t)0xff << 48)
+static inline uint64_t seed_link(uint32_t number) { return SEED_LINK | number; }
+static inline bool seed_is_link(uint64_t seed) { return (seed & SEED_LINK) == SEED_LINK; }
 
 /* Dimmer at night, if wanted, by the minute of the day. */
 #define NIGHT_STARTS (20 * 60)

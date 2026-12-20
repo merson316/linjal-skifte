@@ -17,9 +17,11 @@
 #define RENDER_MOST_MS 60000 /* then it's taken to have hung */
 #define SETTLE_MS 2000       /* for a change of monitors to be over */
 
-enum { TIMER_CHANGE = 1, TIMER_SETTLE, TIMER_ACCENT };
+enum { TIMER_CHANGE = 1, TIMER_SETTLE, TIMER_ACCENT, TIMER_NIGHT };
+#define HOTKEY_NEXT 1
 enum {
-	MENU_NEXT = 1, MENU_PREVIOUS, MENU_SAVE, MENU_LINK, MENU_PAUSE, MENU_SETTINGS, MENU_QUIT,
+	MENU_NEXT = 1, MENU_PREVIOUS, MENU_SAVE, MENU_LINK, MENU_FAVOURITE, MENU_OPEN_LINK, MENU_PAUSE,
+	MENU_SETTINGS, MENU_QUIT,
 	MENU_MINUTES = 100, /* and on, one for each of MINUTES */
 };
 
@@ -61,14 +63,43 @@ static void show_icon(DWORD action) {
 	Shell_NotifyIconW(action, &data);
 }
 
-/* Copying shows nothing by itself. */
-static void tell_copied(int count) {
+/* A note by the icon, as copying shows nothing by itself. */
+static void tell(const wchar_t *title, const wchar_t *text) {
 	NOTIFYICONDATAW data = {.cbSize = sizeof data, .hWnd = tray.window, .uID = 1, .uFlags = NIF_INFO,
 		.dwInfoFlags = NIIF_NOSOUND | NIIF_RESPECT_QUIET_TIME};
-	wcscpy(data.szInfoTitle, count > 1 ? L"Links copied" : L"Link copied");
-	wcscpy(data.szInfo, count > 1 ? L"One for each of your monitors' patterns. They open on linjal.app." :
-		L"It opens this pattern on linjal.app.");
+	lstrcpynW(data.szInfoTitle, title, ARRAYSIZE(data.szInfoTitle));
+	lstrcpynW(data.szInfo, text, ARRAYSIZE(data.szInfo));
 	Shell_NotifyIconW(NIM_MODIFY, &data);
+}
+
+static void tell_copied(int count) {
+	if (count > 1) tell(L"Links copied", L"One for each of your monitors' patterns. They open on linjal.app.");
+	else tell(L"Link copied", L"It opens this pattern on linjal.app.");
+}
+
+static void told(int what) {
+	if (what == TOLD_ADDED) tell(L"Added to your favourites", L"They come back now and then, as the settings say.");
+	if (what == TOLD_REMOVED) tell(L"Taken out of your favourites", L"It won't come back by itself.");
+	if (what == TOLD_NO_FAVOURITE) tell(L"Nothing to add", L"There's no pattern of Skifte's on the desktop.");
+	if (what == TOLD_NO_LINK)
+		tell(L"No Linjal link copied", L"Copy a link to a pattern on linjal.app, then choose this again.");
+}
+
+/* Win+Alt+N, when it's wanted and no other program has it. */
+static void take_hotkey(void) {
+	UnregisterHotKey(tray.window, HOTKEY_NEXT);
+	bool taken = tray.settings.hotkey && !RegisterHotKey(tray.window, HOTKEY_NEXT, MOD_WIN | MOD_ALT | MOD_NOREPEAT, 'N');
+	store_set(L"state", L"hotkey-taken", taken ? L"1" : NULL);
+}
+
+/* The wallpaper is drawn again when night starts and ends, if it's to be dimmer. */
+static void wait_for_night(void) {
+	KillTimer(tray.window, TIMER_NIGHT);
+	if (!tray.settings.night_dims) return;
+	SYSTEMTIME now;
+	GetLocalTime(&now);
+	int minutes = night_change_in(now.wHour * 60 + now.wMinute);
+	SetCoalescableTimer(tray.window, TIMER_NIGHT, (UINT)(minutes * 60 - now.wSecond + 1) * 1000, NULL, 1000);
 }
 
 static bool on_battery(void) {
@@ -173,6 +204,7 @@ static void tell_next(wchar_t text[64]) {
 	int64_t left = schedule_due(&moment) - moment.now;
 	int minutes = left > 0 ? (int)((left + 59) / 60) : 0;
 	if (tray.settings.paused) wcscpy(text, L"Paused");
+	else if (desktop_is_busy()) wcscpy(text, L"Waiting while a full-screen app runs");
 	else if (tray.settings.battery_waits && on_battery()) wcscpy(text, L"Waiting while on battery");
 	else if (minutes < 1) wcscpy(text, L"Next change soon");
 	else if (minutes == 60) wcscpy(text, L"Next change in an hour");
@@ -198,6 +230,10 @@ static void show_menu(void) {
 	add_item(menu, MENU_PREVIOUS, L"Pre&vious wallpaper", 0xe72b, icons, dark, !store_any_before());
 	add_item(menu, MENU_SAVE, L"Save this pi&cture", 0xe74e, icons, dark, store_last_change() == 0);
 	add_item(menu, MENU_LINK, L"Copy a &link to it", 0xe71b, icons, dark, store_last_change() == 0);
+	bool favourite = store_last_change() && store_shown_are_favourites();
+	add_item(menu, MENU_FAVOURITE, favourite ? L"Remove from &favourites" : L"Add to &favourites",
+		favourite ? 0xeb52 : 0xeb51, icons, dark, store_last_change() == 0);
+	add_item(menu, MENU_OPEN_LINK, L"&Open a copied Linjal link", 0xe8a7, icons, dark, false);
 	AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
 	for (int i = 0; i < MINUTES_COUNT; i++) {
 		AppendMenuW(every, MF_STRING, (UINT_PTR)(MENU_MINUTES + i), MINUTES_TEXT[i]);
@@ -245,6 +281,8 @@ static void choose(int item) {
 	case MENU_PREVIOUS: ask(RENDER_PREVIOUS, NULL); break;
 	case MENU_SAVE: start_and_forget(L"--save"); break;
 	case MENU_LINK: start_and_forget(L"--link"); break;
+	case MENU_FAVOURITE: start_and_forget(L"--favourite"); break;
+	case MENU_OPEN_LINK: start_and_forget(L"--open-link"); break;
 	case MENU_SETTINGS: start_and_forget(L"--settings"); break;
 	case MENU_QUIT: quit(); return;
 	case MENU_PAUSE: set_from_menu(item); break;
@@ -262,6 +300,8 @@ static void reload(void) {
 		(before.one_for_all || !tray.settings.one_for_all);
 	if (store_last_change() && !alike) tray.redraw = true;
 	show_icon(NIM_MODIFY);
+	take_hotkey();
+	wait_for_night();
 	plan();
 }
 
@@ -276,6 +316,10 @@ static LRESULT CALLBACK on_message(HWND window, UINT message, WPARAM w, LPARAM l
 			KillTimer(window, TIMER_ACCENT);
 			reload();
 			return 0;
+		}
+		if (w == TIMER_NIGHT) {
+			if (store_last_change()) tray.redraw = true;
+			wait_for_night();
 		}
 		plan();
 		return 0;
@@ -292,6 +336,10 @@ static LRESULT CALLBACK on_message(HWND window, UINT message, WPARAM w, LPARAM l
 		plan();
 		return 0;
 	case TRAY_COPIED: tell_copied((int)w); return 0;
+	case TRAY_TOLD: told((int)w); return 0;
+	case WM_HOTKEY:
+		if (w == HOTKEY_NEXT) choose(MENU_NEXT);
+		return 0;
 	case TRAY_QUIT: quit(); return 0;
 	case WM_WTSSESSION_CHANGE:
 		if (w == WTS_SESSION_LOCK) tray.locked = true;
@@ -300,7 +348,10 @@ static LRESULT CALLBACK on_message(HWND window, UINT message, WPARAM w, LPARAM l
 		return 0;
 	case WM_POWERBROADCAST:
 		/* A timer doesn't count the time asleep. */
-		if (w == PBT_APMRESUMEAUTOMATIC) plan();
+		if (w == PBT_APMRESUMEAUTOMATIC) {
+			wait_for_night();
+			plan();
+		}
 		if (w == PBT_APMPOWERSTATUSCHANGE && tray.settings.battery_waits) plan();
 		return TRUE;
 	case WM_SETTINGCHANGE:
@@ -310,7 +361,10 @@ static LRESULT CALLBACK on_message(HWND window, UINT message, WPARAM w, LPARAM l
 			!ui_accent_follows_wallpaper())
 			SetTimer(window, TIMER_ACCENT, SETTLE_MS, NULL);
 		return 0;
-	case WM_TIMECHANGE: plan(); return 0;
+	case WM_TIMECHANGE:
+		wait_for_night();
+		plan();
+		return 0;
 	case WM_DISPLAYCHANGE:
 		/* Nothing of ours to draw again before the first change. */
 		if (store_last_change()) SetTimer(window, TIMER_SETTLE, SETTLE_MS, NULL);
@@ -369,6 +423,8 @@ int tray_run(HINSTANCE instance) {
 	if (!tray.window) return EXIT_FAILED;
 	watch_session();
 	show_icon(NIM_ADD);
+	take_hotkey();
+	wait_for_night();
 	plan();
 	for (;;) {
 		MSG message;

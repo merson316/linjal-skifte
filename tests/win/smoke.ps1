@@ -162,6 +162,18 @@ else {
     $link = "$(Get-Clipboard)"
     $wanted = ((Get-Content (Join-Path $PSScriptRoot '..\fixtures\link.txt')) -match '^42 ')[0] -split ' ' | Select-Object -Last 1 # the others are older seeds'
     Check ($code -eq 0 -and $link -like 'https://linjal.app/patterns#*' -and (Pattern $link) -eq (Pattern $wanted)) 'copies a link to it'
+    function Favourites { "$((Get-Content (Join-Path $data 'state.ini')) -match '^favourites=')" -replace '^favourites=', '' }
+    Check ((Run '--favourite') -eq 0 -and (Favourites) -ne '') "adds it to the favourites ($(Favourites))"
+    Check ((Run '--favourite') -eq 0 -and (Favourites) -eq '') 'and takes it away again'
+    $null = Run '--render', 'next'
+    Set-Clipboard "Look: $link thanks"
+    $code = Run '--open-link'
+    Check ($code -eq 0 -and (Get-ChildItem $data -Filter 'link-*.txt').Count -eq 1) 'keeps the pattern of a copied link'
+    $null = Run '--render', 'next'
+    Set-Clipboard 'nothing'
+    $code = Run '--link'
+    Check ($code -eq 0 -and (Pattern "$(Get-Clipboard)") -eq (Pattern $wanted)) 'and shows it'
+    Check ((Run '--open-link') -eq 1) 'refuses a clipboard without a link'
     $null = Run '--render', 'previous'
     $saved = Join-Path ([Environment]::GetFolderPath('MyPictures')) 'Skifte'
     $took = (Measure-Command { $script:code = Run '--save' }).TotalSeconds
@@ -347,7 +359,7 @@ Check (Until { (Dialog) -ne 0 } 10) 'the first start asks for settings'
 Check ([Native]::FindWindow('SkifteSettings', 'Linjal: Skifte') -ne 0) 'it has the whole name'
 function Pages([string]$name) {
     Start-Sleep 2
-    for ($i = 0; $i -lt 5; $i++) {
+    for ($i = 0; $i -lt 6; $i++) {
         $null = [Native]::PostMessage((Dialog), 0x111, 400 + $i, 0)
         Start-Sleep -Milliseconds 700
         Photo (Dialog) "$name-$i.png"
@@ -396,6 +408,12 @@ Check (Until { (Minutes) -eq 'minutes=5' } 5) 'the menu changes how often'
 $null = [Native]::PostMessage((Dialog), 0x111, 1, 0)
 Check ((Until { (Dialog) -eq 0 } 10) -and (Minutes) -eq 'minutes=5') 'and saving the settings leaves that alone'
 $null = Until { (Dialog) -eq 0 } 10
+$hotkey = "$((Get-Content (Join-Path $data 'state.ini')) -match '^hotkey-taken=')"
+$last = Changed
+Start-Sleep 1
+$null = [Native]::PostMessage((Tray), 0x312, 1, 0)
+Check ($hotkey -eq '' -and (Until { (Changed) -gt $last } 20)) 'takes Win+Alt+N for the next wallpaper'
+Check ((Run '--favourite') -eq 0) 'makes a favourite while the tray runs'
 Set-Dark 1
 $null = Start-Process $exe
 $null = Until { (Dialog) -ne 0 } 10

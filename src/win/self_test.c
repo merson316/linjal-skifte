@@ -10,6 +10,7 @@
 #include "install.h"
 #include "lock.h"
 #include "store.h"
+#include "core/link.h"
 
 #define EXPECT(x) \
 	do { \
@@ -32,6 +33,9 @@ static int settings(void) {
 	mine.own_colors[3] = 0xfedcba;
 	mine.look = (Look){150, 60, 20};
 	mine.fade_ms = 3000;
+	mine.span = mine.night_dims = true;
+	mine.hotkey = false;
+	mine.favourites = FAVOURITES_ONLY;
 	EXPECT(store_save(&mine) && store_exists());
 	got = store_load();
 	EXPECT(memcmp(&got, &mine, sizeof got) == 0);
@@ -87,6 +91,27 @@ static int settings(void) {
 	EXPECT(wcscmp(text, L"C:\\B\x00f6" L"cker\\\x7535\x5f71.jpg") == 0);
 	store_get(L"before", L"nothing", text);
 	EXPECT(text[0] == 0);
+
+	/* Favourites, and links' patterns. */
+	uint64_t favourites[FAVOURITES_MOST], used;
+	EXPECT(store_favourites(favourites) == 0 && !store_is_favourite(5));
+	char link[LINK_ROOM];
+	Pattern nine = pattern_of(9);
+	EXPECT(link_make(&nine, 100, 1920, 1080, link) && store_add_link(link, &seed) && seed_is_link(seed));
+	Pattern got_link = store_pick(&mine, seed, &used);
+	EXPECT(used == seed && got_link.kind == nine.kind && got_link.set == SET_LINK);
+	EXPECT(!store_add_link("https://linjal.app/patterns#nothing", &used));
+	uint64_t kept[2] = {seed_exact(5, SET_OWN), seed};
+	EXPECT(store_set_favourites(kept, 2) && store_favourites(favourites) == 2);
+	EXPECT(favourites[0] == kept[0] && favourites[1] == kept[1] && store_is_favourite(seed));
+	EXPECT(store_pick(&mine, kept[0], &used).colors[3].b == 0xba && used == kept[0]);
+	store_set_seed(monitor, kept[0]);
+	EXPECT(store_shown_are_favourites());
+	uint64_t history[HISTORY_MOST];
+	EXPECT(store_any_history(history) >= 2 && history[0] == kept[0] && history[1] == (SEED_V1 | 6));
+	store_set_seed(monitor, 99);
+	EXPECT(!store_shown_are_favourites());
+	EXPECT(store_set_favourites(NULL, 0) && store_favourites(favourites) == 0);
 	return 0;
 }
 

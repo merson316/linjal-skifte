@@ -19,7 +19,7 @@
 #define IDC_SAVER 105
 #define IDC_WAIT_TIME 106
 #define IDC_REMOVE 107
-#define IDC_EACH 108
+#define IDC_MONITORS 108
 #define IDC_BATTERY 109
 #define IDC_ANOTHER 110
 #define IDC_USE 111
@@ -34,10 +34,17 @@
 #define IDC_LOOK_SIZE 120
 #define IDC_BRIGHTNESS 121
 #define IDC_STRENGTH 122
+#define IDC_HOTKEY 123
+#define IDC_NIGHT 124
+#define IDC_FAVOURITES 125
+#define IDC_OPEN_LINK 126
+#define IDC_HEART 127
 #define IDC_KINDS 200 /* and on, one for each */
 #define IDC_SETS 300  /* the same, then the made up colours and the user's own */
 #define IDC_OWN 330   /* the four colours */
 #define IDC_PAGES 400
+#define IDC_RECENT 500 /* the pictures of the last few */
+#define IDC_FAVOURITE 510 /* and of the favourites */
 
 /* What the program runs as, by how it was started (see main.c). Each gives its exit code. */
 enum { EXIT_DONE, EXIT_FAILED, EXIT_USAGE };
