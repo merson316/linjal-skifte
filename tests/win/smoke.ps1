@@ -166,8 +166,8 @@ else {
     # More than once, as Explorer does its part some time later.
     $left = @()
     foreach ($i in 1..4) {
-        # Explorer may write the picture from before over it, and then Skifte would rightly keep that.
-        $plain = Until { Set-Wallpaper-Old ''; Start-Sleep 1; (Wallpaper-Old) -eq '' } 60
+        # Ten tries: Explorer may write the picture from before over it, and then Skifte would rightly keep that.
+        $plain = Until { Set-Wallpaper-Old ''; Start-Sleep 1; (Wallpaper-Old) -eq '' } 1
         if (-not $plain) { $left += "$i (no plain colour to begin with)"; continue }
         $null = Run '--render', 'next'
         Settle
