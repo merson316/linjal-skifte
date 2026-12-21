@@ -39,7 +39,13 @@ signed: choose "More info", then "Run anyway".
 **Settings window**
 
 - [ ] After updating from an earlier version, the wallpaper stays as it was, and Previous still goes back.
-- [ ] The preview changes with each choice, and "Use this" puts that very pattern on the desktop.
+- [ ] Click a pattern or colours: the preview shows them, and nothing is ticked or unticked. Tick one:
+      only the tick changes. "Use this as my wallpaper" puts the previewed pattern on the desktop.
+- [ ] Another shows a new take on the preview's pattern; Random, any of the ticked ones.
+- [ ] Scroll the patterns with the wheel, by dragging the thin bar and with Tab. Nothing is clicked by
+      scrolling, and the tick's corner looks right when the mouse is over it.
+- [ ] Copy a short link (linjal.app/p/…) on Linjal, and choose Open a copied Linjal link. Its pattern
+      shows. Unplug the network and try another: a message says linjal.app couldn't be reached.
 - [ ] The line about Linjal at the bottom left opens its page on GitHub.
 - [ ] Change Windows between light and dark while it's open. It follows.
 - [ ] With Tab, the arrows and Space everything can be reached and chosen, and you see where you are.
