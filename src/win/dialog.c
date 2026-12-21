@@ -226,6 +226,12 @@ static SIZE preview_size(void) {
 	return size;
 }
 
+/* Of the picture in a pattern's tile: what's left between the tile's edges, which are rounded to
+ * pixels each on their own. */
+static SIZE tile_picture_size(void) {
+	return (SIZE){px(TILE_W) - 2 * px(TILE_IN), px(KIND_PICTURE_H)};
+}
+
 static void want_pictures(bool kinds) {
 	if (!artist.thread) return; /* it starts once the window has its size */
 	EnterCriticalSection(&artist.lock);
@@ -233,7 +239,7 @@ static void want_pictures(bool kinds) {
 	artist.size = dialog.settings.look.size;
 	artist.screen = screen_size();
 	artist.preview = preview_size();
-	artist.tile = (SIZE){px(TILE_W - 2 * TILE_IN), px(KIND_PICTURE_H)};
+	artist.tile = tile_picture_size();
 	artist.pick = (SIZE){px(PICK_W), px(PICK_H)};
 	artist.preview_wanted = true;
 	if (kinds) artist.kinds_drawn = 0;
@@ -489,7 +495,8 @@ static void shown_ring(Canvas *c, int h, const Control *control) {
 
 static void draw_kind(Canvas *c, const Control *control, State state) {
 	const Palette *p = &dialog.colors;
-	int number = number_of(control->id), in = px(TILE_IN), w = c->w - 2 * in, h = px(KIND_PICTURE_H);
+	SIZE size = tile_picture_size();
+	int number = number_of(control->id), in = px(TILE_IN), w = size.cx, h = size.cy;
 	const uint32_t *picture = dialog.pictures[number];
 	if (picture && dialog.sizes[number].cx == w && dialog.sizes[number].cy == h)
 		canvas_picture(c, picture, in, in, w, h, px(6));
@@ -540,25 +547,21 @@ static void draw_set(Canvas *c, const Control *control, State state) {
 	shown_ring(c, c->h, control);
 }
 
-/* The tick paints the tile's corner under it, as the tile leaves that out. */
-static void draw_tick(Canvas *c, const Control *control, State state) {
+/* How a button is now. */
+static State state_of(const Control *control) {
+	HWND window = control->window;
+	LRESULT now = SendMessageW(window, BM_GETSTATE, 0, 0);
+	bool keys = !(SendMessageW(window, WM_QUERYUISTATE, 0, 0) & UISF_HIDEFOCUS);
+	return (State){.hot = now & BST_HOT, .down = now & BST_PUSHED, .off = !IsWindowEnabled(window),
+		.ticked = control->type == T_KIND || control->type == T_SET ? tile_on(control->id) :
+			SendMessageW(window, BM_GETCHECK, 0, 0) == BST_CHECKED,
+		.focus = keys && GetFocus() == window};
+}
+
+/* The round mark in a tile's corner, whose button starts at `left`. */
+static void draw_mark(Canvas *c, int left, State state) {
 	const Palette *p = &dialog.colors;
-	int n = number_of(control->id);
-	const Control *tile = control_of(is_kind(control->id) ? IDC_TRY_KINDS + n : IDC_TRY_SETS + n);
-	Canvas whole;
-	RECT at, place;
-	GetWindowRect(tile->window, &place);
-	GetWindowRect(control->window, &at);
-	if (canvas_make(&whole, place.right - place.left, place.bottom - place.top)) {
-		canvas_fill(&whole, p->page);
-		State look = {.ticked = state.ticked};
-		if (tile->type == T_KIND) draw_kind(&whole, tile, look);
-		else draw_set(&whole, tile, look);
-		GdiFlush();
-		BitBlt(c->dc, 0, 0, c->w, c->h, whole.dc, at.left - place.left, at.top - place.top, SRCCOPY);
-		canvas_free(&whole);
-	}
-	int size = px(20), x = px(TICK) - px(TILE_IN) - px(22), y = px(TILE_IN) + px(2);
+	int size = px(20), x = left + px(TICK) - px(TILE_IN) - px(22), y = px(TILE_IN) + px(2);
 	if (state.ticked) {
 		canvas_round(c, x, y, size, size, size / 2.0, state.hot ? p->accent_hot : p->accent);
 		icon(c, 0xe73e, (RECT){x, y, x + size, y + size}, dialog.small_icons, p->on_accent);
@@ -567,6 +570,39 @@ static void draw_tick(Canvas *c, const Control *control, State state) {
 		canvas_ring(c, x, y, size, size, size / 2.0, px(2), state.hot ? p->text : p->faint);
 	}
 	if (state.focus) canvas_ring(c, x - px(3), y - px(3), size + px(6), size + px(6), size / 2.0 + px(3), px(2), p->text);
+}
+
+/* The tile that a tick is on, or the tick on a tile. */
+static const Control *partner_of(const Control *control) {
+	int id = control->id, n = number_of(id);
+	return control_of(control->type != T_TICK ? (is_kind(id) ? IDC_KINDS : IDC_SETS) + n :
+		(is_kind(id) ? IDC_TRY_KINDS : IDC_TRY_SETS) + n);
+}
+
+/* A tile with its tick. The corner belongs to two windows, and Windows lets the tile's paint over
+ * the tick's in spite of its region, so both paint the same there. */
+static void draw_tile(Canvas *c, const Control *tile, State state, const Control *mark, State mark_state) {
+	RECT at, place;
+	GetWindowRect(tile->window, &place);
+	GetWindowRect(mark->window, &at);
+	if (tile->type == T_KIND) draw_kind(c, tile, state);
+	else draw_set(c, tile, state);
+	if (state.focus) canvas_ring(c, 0, 0, c->w, c->h, px(6), px(2), dialog.colors.text);
+	draw_mark(c, at.left - place.left, mark_state);
+}
+
+static void draw_tick(Canvas *c, const Control *control, State state) {
+	const Control *tile = partner_of(control);
+	Canvas whole;
+	RECT at, place;
+	GetWindowRect(tile->window, &place);
+	GetWindowRect(control->window, &at);
+	if (!canvas_make(&whole, place.right - place.left, place.bottom - place.top)) return;
+	canvas_fill(&whole, dialog.colors.page);
+	draw_tile(&whole, tile, state_of(tile), control, state);
+	GdiFlush();
+	BitBlt(c->dc, 0, 0, c->w, c->h, whole.dc, at.left - place.left, at.top - place.top, SRCCOPY);
+	canvas_free(&whole);
 }
 
 static void draw_own(Canvas *c, const Control *control, State state) {
@@ -645,15 +681,16 @@ static void draw_control(HDC dc, const Control *control, State state) {
 			state.hot ? p->accent_hot : p->accent,
 			DT_CENTER | ONE_LINE);
 		break;
-	case T_KIND: draw_kind(&canvas, control, state); break;
-	case T_SET: draw_set(&canvas, control, state); break;
+	case T_KIND:
+	case T_SET: draw_tile(&canvas, control, state, partner_of(control), state_of(partner_of(control))); break;
 	case T_TICK: draw_tick(&canvas, control, state); break;
 	case T_OWN: draw_own(&canvas, control, state); break;
 	case T_PICK: draw_pick(&canvas, control, state); break;
 	case T_HEART: draw_heart(&canvas, state); break;
 	default: draw_line(&canvas, control, state);
 	}
-	if (state.focus && control->type != T_TICK) canvas_ring(&canvas, 0, 0, canvas.w, canvas.h, px(6), px(2), p->text);
+	if (state.focus && control->type != T_TICK && control->type != T_KIND && control->type != T_SET)
+		canvas_ring(&canvas, 0, 0, canvas.w, canvas.h, px(6), px(2), p->text);
 	BitBlt(dc, 0, 0, canvas.w, canvas.h, canvas.dc, 0, 0, SRCCOPY);
 	canvas_free(&canvas);
 }
@@ -965,7 +1002,7 @@ static void add_all(void) {
 	add(IDC_LIKE, T_BUTTON, P_ALWAYS, 16, 222, 150, 32, L"Another", NULL);
 	add(IDC_ANOTHER, T_BUTTON, P_ALWAYS, 174, 222, 150, 32, L"Random", NULL);
 	add(IDC_USE, T_BUTTON, P_ALWAYS, 16, 262, PREVIEW_W, 32, L"Use this as my wallpaper", NULL);
-	add(IDC_HEART, T_HEART, P_ALWAYS, RAIL - 50, 188, 30, 30, L"Favourite", NULL);
+	add(IDC_HEART, T_HEART, P_ALWAYS, RAIL - 50, 190, 30, 28, L"Favourite", NULL);
 	for (int i = 0; i < PAGE_COUNT; i++)
 		add(IDC_PAGES + i, T_PAGE, P_ALWAYS, 12, 306 + i * 36, RAIL - 24, 34, PAGES[i].name, NULL);
 	add(IDC_LINJAL, T_LINK, P_ALWAYS, 12, HEIGHT - 60, RAIL - 24, 28,
@@ -1101,7 +1138,7 @@ static void take_looks(void) {
 		place(c);
 		if (c->type == T_SLIDER) SendMessageW(c->window, TBM_SETTHUMBLENGTH, (WPARAM)px(20), 0);
 		if (c->type == T_KIND || c->type == T_SET) {
-			/* Without the corner, where the tick is. */
+			/* Without the corner, so that clicks there are the tick's. */
 			int w = px(c->w);
 			HRGN all = CreateRectRgn(0, 0, w, px(c->h)),
 				corner = CreateRectRgn(px(c->x + c->w - TICK - RAIL) - px(c->x - RAIL), 0, w, px(TICK));
@@ -1580,13 +1617,10 @@ static LRESULT custom_draw(const NMCUSTOMDRAW *draw) {
 		return CDRF_SKIPDEFAULT;
 	}
 	if (draw->dwDrawStage != CDDS_PREERASE && draw->dwDrawStage != CDDS_PREPAINT) return CDRF_DODEFAULT;
-	HWND window = draw->hdr.hwndFrom;
-	bool keys = !(SendMessageW(window, WM_QUERYUISTATE, 0, 0) & UISF_HIDEFOCUS);
-	draw_control(draw->hdc, c, (State){.hot = draw->uItemState & CDIS_HOT,
-		.down = draw->uItemState & CDIS_SELECTED, .off = !IsWindowEnabled(window),
-		.ticked = c->type == T_KIND || c->type == T_SET ? tile_on(c->id) :
-			SendMessageW(window, BM_GETCHECK, 0, 0) == BST_CHECKED,
-		.focus = keys && GetFocus() == window});
+	State state = state_of(c);
+	state.hot = draw->uItemState & CDIS_HOT;
+	state.down = draw->uItemState & CDIS_SELECTED;
+	draw_control(draw->hdc, c, state);
 	return CDRF_SKIPDEFAULT;
 }
 

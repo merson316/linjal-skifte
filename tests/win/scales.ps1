@@ -144,14 +144,14 @@ foreach ($scale in 100, 125, 150, 175) {
         if ($kind -eq 0) { Write-Host "---  regions: tile $([Screen]::Region([Screen]::GetDlgItem($scroller, 600))), tick $([Screen]::Region([Screen]::GetDlgItem($scroller, 200)))" }
         $middle = New-Object Drawing.Rectangle ($tick.X + $tick.Width / 3), ($tick.Y + $tick.Height / 3), ($tick.Width / 4), ($tick.Height / 4)
         $x = [int]($tile.X + $tile.Width / 3); $y = [int]($tile.Y + $tile.Height / 2)
-        $on = [Screen]::Changes($tile, $tick, $x, $y, 0, 700, "$pictures\hover-$scale-$kind-on.png")
+        $first = [Screen]::Changes($tile, $middle, $x, $y, 0, 700, "$pictures\hover-$scale-$kind-on.png")
         $off = [Screen]::Changes($tile, $middle, 1, 1, 0, 700, "$pictures\hover-$scale-$kind-off.png")
         $on = [Screen]::Changes($tile, $middle, $x, $y, 0, 700, "$pictures\hover-$scale-$kind-again.png")
         # Onto the tick itself, and back to its tile.
         $null = [Screen]::Changes($tile, $tile, ($tick.X + $tick.Width / 2), ($tick.Y + $tick.Height / 2), 0, 700, "$pictures\hover-$scale-$kind-tick.png")
         $null = [Screen]::Changes($tile, $tile, $x, $y, 0, 700, "$pictures\hover-$scale-$kind-back.png")
         $left = [Screen]::Changes($tile, $middle, 1, 1, 0, 700, "$pictures\hover-$scale-$kind-left.png")
-        Check ($on -eq 0 -and $off -eq 0 -and $left -eq 0) "a tile under the mouse leaves its tick alone at $scale% (kind $kind`: $on, $off, $left)"
+        Check ($first -eq 0 -and $on -eq 0 -and $off -eq 0 -and $left -eq 0) "a tile under the mouse leaves its tick alone at $scale% (kind $kind`: $first, $on, $off, $left)"
     }
 }
 $null = [Screen]::PostMessage((Dialog), 0x111, 2, 0)
