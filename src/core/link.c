@@ -2,11 +2,13 @@
 
 #include <ctype.h>
 #include <math.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "num.h"
+#include "own.h"
 #include "raster.h"
 
 #define PAGE "https://linjal.app/patterns#"
@@ -17,7 +19,9 @@ static const char *const COLORINGS[] = {"gradient", "palette", "facets", "tiled"
 static const char *const SHAPES[] = {"linear", "radial", "conic", "spiral"};
 static const char *const LINES[] = {"solid", "dashed", "dotted"};
 static const char *const MARKS[] = {"mixed", "strip", "circle", "square", "diamond", "triangle",
-	"hexagon", "star", "cross"};
+	"hexagon", "star", "cross", "ring"};
+static const char *const ENDS[] = {"auto", "round", "square", "flat"};
+static const char *const SIDES[] = {"center", "inside", "outside"};
 
 /* Base64 in the letters that a link can hold, without the padding. */
 static bool put_base64(const char *text, char *out, size_t room) {
@@ -38,7 +42,7 @@ static bool put_base64(const char *text, char *out, size_t room) {
 
 /* --- Reading one --- */
 
-#define JSON_MOST 6000 /* letters of a link's pattern, a grid of them included */
+#define JSON_MOST 12000 /* letters of a link's pattern, a grid of them included */
 #define DEPTH_MOST 16
 #define KEYS_MOST 48
 
@@ -161,7 +165,6 @@ static bool number_of(const Members *m, const char *name, double least, double m
 	return read_number(&r, value) && *value >= least && *value <= most;
 }
 
-/* One of the names, by its place; false if it's another. */
 /* One of the names given: read, not a name, or one Skifte doesn't know (newer). */
 static enum LinkRead name_of(const Members *m, const char *name, const char *const *names, int count, int *value) {
 	Reader r;
@@ -230,11 +233,142 @@ static bool shares_of(const Members *m, Pattern *p, bool *any) {
 	return true;
 }
 
+/* The numbers that only one kind has, each kept as it is if it isn't said. */
+static bool own_of(const Members *m, const OwnGroup *group, void *held) {
+	for (int i = 0; i < group->count; i++) {
+		const Own *own = &group->own[i];
+		double *value = own_at(held, own);
+		if (!number_of(m, own->name, own->least, own->most, value) || (own->whole && *value != floor(*value))) return false;
+	}
+	return true;
+}
+
+static bool flag_of(const Members *m, const char *name, bool *value) {
+	Reader r;
+	if (!member(m, name, &r)) return true;
+	*value = read_word(&r, "true");
+	return *value || read_word(&r, "false");
+}
+
+/* The next object of a list, with its name: LINK_READ if there's one, `*more` false at the end. */
+static bool next_item(Reader *r, bool first, Members *m, char id[ID_ROOM], bool *more) {
+	*more = false;
+	if (first ? next_is(r, ']') : !next_is(r, ',')) return first || next_is(r, ']');
+	Reader name;
+	*more = read_object(r, m) && member(m, "id", &name) && read_string(&name, id, ID_ROOM) && id[0];
+	/* It's written into Skifte's own links again. */
+	for (const char *at = id; *more && *at; at++) *more = isalnum((unsigned char)*at) || *at == '-' || *at == '_';
+	return *more;
+}
+
+/* What only a heat map has. Skifte refuses what Linjal would. */
+static enum LinkRead heat_from(const Members *top, Heat *heat) {
+	Reader r;
+	Members m, item;
+	if (!member(top, "heat", &r)) return LINK_READ;
+	if (!read_object(&r, &m) || !own_of(&m, &OWN_HEAT, heat) || !own_of(&m, &OWN_HEAT_PULSE, heat)) return LINK_NOT;
+	const char *const lists[] = {"grounds", "specks", "points", "connections"};
+	const int mosts[] = {MOST_LOTS, MOST_LOTS, MOST_HOTSPOTS, MOST_CONNECTIONS};
+	int *const counts[] = {&heat->ground_count, &heat->specks_count, &heat->point_count, &heat->connection_count};
+	for (int list = 0; list < 4; list++) {
+		if (!member(&m, lists[list], &r)) continue;
+		if (!next_is(&r, '[')) return LINK_NOT;
+		*counts[list] = 0;
+		char id[ID_ROOM];
+		bool more, read = next_item(&r, true, &item, id, &more);
+		for (; read && more; read = next_item(&r, false, &item, id, &more)) {
+			int at = *counts[list], named = 0;
+			if (at == mosts[list]) return LINK_NOT;
+			if (list == 0) {
+				HeatGround *ground = &heat->grounds[at];
+				*ground = ground_default();
+				strcpy(ground->id, id);
+				named = (int)ground->style;
+				enum LinkRead style = name_of(&item, "style", GROUND_NAMES, 4, &named);
+				if (style != LINK_READ) return style;
+				ground->style = (enum Ground)named;
+				if (!own_of(&item, &OWN_GROUND, ground)) return LINK_NOT;
+			} else if (list == 1) {
+				heat->specks[at] = specks_default();
+				strcpy(heat->specks[at].id, id);
+				if (!own_of(&item, &OWN_SPECKS, &heat->specks[at])) return LINK_NOT;
+			} else if (list == 2) {
+				heat->points[at] = hotspot_default();
+				strcpy(heat->points[at].id, id);
+				if (!own_of(&item, &OWN_POINT, &heat->points[at])) return LINK_NOT;
+			} else {
+				HeatConnection *one = &heat->connections[at];
+				*one = connection_default();
+				strcpy(one->id, id);
+				named = (int)one->route;
+				enum LinkRead route = name_of(&item, "route", ROUTE_NAMES, 4, &named);
+				if (route != LINK_READ) return route;
+				one->route = (enum Route)named;
+				if (!own_of(&item, &OWN_CONNECTION, one) || !flag_of(&item, "isInStep", &one->in_step)) return LINK_NOT;
+				Reader stops;
+				if (!member(&item, "pointIds", &stops) || !next_is(&stops, '[')) return LINK_NOT;
+				for (bool first = true; !next_is(&stops, ']'); first = false) {
+					char stop[ID_ROOM];
+					if ((!first && !next_is(&stops, ',')) || !read_string(&stops, stop, sizeof stop)) return LINK_NOT;
+					/* A hotspot that's gone is passed over. */
+					for (int i = 0; i < heat->point_count && one->stop_count < MOST_HOTSPOTS; i++)
+						if (strcmp(heat->points[i].id, stop) == 0) {
+							one->stops[one->stop_count++] = (uint8_t)i;
+							break;
+						}
+				}
+			}
+			++*counts[list];
+		}
+		if (!read) return LINK_NOT;
+	}
+	return LINK_READ;
+}
+
+static enum LinkRead dither_from(const Members *top, Dither *dither) {
+	Reader r;
+	Members m;
+	if (!member(top, "dither", &r)) return LINK_READ;
+	if (!read_object(&r, &m) || !own_of(&m, &OWN_DITHER, dither) || !flag_of(&m, "inverts", &dither->inverts))
+		return LINK_NOT;
+	int method = (int)dither->method;
+	enum LinkRead read = name_of(&m, "method", METHOD_NAMES, 9, &method);
+	dither->method = (enum Method)method;
+	return read;
+}
+
+/* How it's finished: its lines, and where it is as it moves. */
+static enum LinkRead finish_from(const Members *m, Finish *f) {
+	int ends = (int)f->ends, side = (int)f->side;
+	enum LinkRead read = name_of(m, "lineEnds", ENDS, 4, &ends);
+	if (read == LINK_READ) read = name_of(m, "linePosition", SIDES, 3, &side);
+	if (read != LINK_READ) return read;
+	f->ends = (enum Ends)ends;
+	f->side = (enum Side)side;
+	double heavy = f->heavy_every;
+	Reader r;
+	char color[16];
+	if (member(m, "lineColor", &r) && !read_word(&r, "null")) {
+		if (!read_string(&r, color, sizeof color) || !color_of(color, &f->line_color)) return LINK_NOT;
+		f->has_line_color = true;
+	}
+	if (!number_of(m, "lineOpacity", 0, 1, &f->line_opacity) || !number_of(m, "heavyLineEvery", 0, 10, &heavy) ||
+		!number_of(m, "lineGapScale", 0.25, 4, &f->gap_scale) || !number_of(m, "lineDashScale", 0.25, 4, &f->dash_scale) ||
+		!number_of(m, "lineDashOffset", -100, 100, &f->dash_offset) || !number_of(m, "colorOffset", -100, 100, &f->color_offset) ||
+		!number_of(m, "fieldShift", -100, 100, &f->field_shift) || !number_of(m, "fieldShiftReach", 0.02, 2, &f->field_reach) ||
+		!number_of(m, "flowShift", -100, 100, &f->flow_shift) || !number_of(m, "shadeStrength", 0, 3, &f->shade_strength) ||
+		heavy != floor(heavy))
+		return LINK_NOT;
+	f->heavy_every = (int)heavy;
+	return LINK_READ;
+}
+
 static enum LinkRead pattern_from(const Members *m, int version, Pattern *p) {
 	/* What Linjal takes when it isn't said (DEFAULT_PATTERN in its patterns.ts). */
 	*p = (Pattern){.kind = K_TRIANGLES, .size = 40, .stray = 0.5, .count = 5, .height = 0.5, .angle = 45,
 		.line_width = 1, .center_x = 0.5, .center_y = 0.5, .seed = 1, .set = SET_LINK, .color_count = 4,
-		.colors = {{0x1d, 0x1b, 0x4b, 255}, {0x7a, 0x3c, 0xff, 255}, {0xff, 0x3d, 0x81, 255}, {0xff, 0xc5, 0x3d, 255}}};
+		.colors = {{0x1d, 0x1b, 0x4b, 255}, {0x7a, 0x3c, 0xff, 255}, {0xff, 0x3d, 0x81, 255}, {0xff, 0xc5, 0x3d, 255}},
+		.finish = USUAL_FINISH, .dither = dither_default(), .heat = heat_default()};
 	int kind = 0, coloring = 0, shape = 0, line = 0, mark = 0;
 	const char *kinds[KIND_COUNT];
 	for (int i = 0; i < KIND_COUNT; i++) kinds[i] = KINDS[i].id;
@@ -242,13 +376,17 @@ static enum LinkRead pattern_from(const Members *m, int version, Pattern *p) {
 	bool shared;
 	const enum LinkRead names[] = {name_of(m, "kind", kinds, KIND_COUNT, &kind),
 		name_of(m, "coloring", COLORINGS, 4, &coloring), name_of(m, "gradientShape", SHAPES, 4, &shape),
-		name_of(m, "lineStyle", LINES, 3, &line), name_of(m, "markShape", MARKS, 9, &mark)};
+		name_of(m, "lineStyle", LINES, 3, &line), name_of(m, "markShape", MARKS, 10, &mark)};
 	bool newer = false;
 	for (size_t i = 0; i < sizeof names / sizeof *names; i++) {
 		if (names[i] == LINK_NOT) return LINK_NOT;
 		newer |= names[i] == LINK_NEWER;
 	}
 	if (newer) return LINK_NEWER;
+	enum LinkRead own = finish_from(m, &p->finish);
+	if (own == LINK_READ && kind == K_HEATMAP) own = heat_from(m, &p->heat);
+	if (own == LINK_READ && kind == K_DITHER) own = dither_from(m, &p->dither);
+	if (own != LINK_READ) return own;
 	if (!number_of(m, "size", 1, 1e9, &p->size) ||
 		!number_of(m, "stray", 0, 1, &p->stray) || !number_of(m, "count", 1, 1e9, &count) ||
 		!number_of(m, "height", 0, 1, &p->height) || !number_of(m, "angle", -1e9, 1e9, &p->angle) ||
@@ -291,8 +429,12 @@ static enum LinkRead pattern_from(const Members *m, int version, Pattern *p) {
 	p->shape = (enum Shape)shape;
 	p->line = (enum Line)line;
 	p->mark = (enum Mark)mark;
-	/* Finer or more than this would take too long to draw: Linjal's own tiles stop at 6. */
-	p->size = p->size < 6 ? 6 : p->size;
+	/* Before version 2 a colour for lines was only for those between cells and round shapes. */
+	if (version < 2 && (pattern_is_lines(p) || (kind == K_CONTOURS && p->variant == V_CONTOUR_MAP && !p->has_lines)))
+		p->finish.has_line_color = false;
+	/* Finer or more than this would take too long to draw: Linjal's own tiles stop at 6. A dither's
+	 * specks are held to a number of their own. */
+	if (kind != K_DITHER) p->size = p->size < 6 ? 6 : p->size;
 	p->count = count > 500 ? 500 : (int)count;
 	p->center_x = center[0];
 	p->center_y = center[1];
@@ -365,39 +507,108 @@ bool link_from_short(const char *answer, char *link, size_t room) {
 	return link_read(link, &unused);
 }
 
+/* --- Making one --- */
+
+typedef struct {
+	char *text;
+	size_t at, room;
+	bool full;
+} Writer;
+
+__attribute__((format(printf, 2, 3))) static void put(Writer *w, const char *format, ...) {
+	va_list values;
+	va_start(values, format);
+	int length = vsnprintf(w->text + w->at, w->room - w->at, format, values);
+	va_end(values);
+	if (length < 0 || (size_t)length >= w->room - w->at) w->full = true;
+	else w->at += (size_t)length;
+}
+
+static void put_own(Writer *w, const OwnGroup *group, const void *held, const char *before) {
+	for (int i = 0; i < group->count; i++)
+		put(w, "%s\"%s\":%.10g", i ? "," : before, group->own[i].name, *own_at((void *)held, &group->own[i]) + 0.0);
+}
+
+static void put_heat(Writer *w, const Heat *heat) {
+	put_own(w, &OWN_HEAT, heat, ",\"heat\":{");
+	put(w, ",\"grounds\":[");
+	for (int i = 0; i < heat->ground_count; i++) {
+		put(w, "%s{\"id\":\"%s\",\"style\":\"%s\"", i ? "," : "", heat->grounds[i].id, GROUND_NAMES[heat->grounds[i].style]);
+		put_own(w, &OWN_GROUND, &heat->grounds[i], ",");
+		put(w, "}");
+	}
+	put(w, "],\"specks\":[");
+	for (int i = 0; i < heat->specks_count; i++) {
+		put(w, "%s{\"id\":\"%s\"", i ? "," : "", heat->specks[i].id);
+		put_own(w, &OWN_SPECKS, &heat->specks[i], ",");
+		put(w, "}");
+	}
+	put_own(w, &OWN_HEAT_PULSE, heat, "],");
+	put(w, ",\"points\":[");
+	for (int i = 0; i < heat->point_count; i++) {
+		put(w, "%s{\"id\":\"%s\"", i ? "," : "", heat->points[i].id);
+		put_own(w, &OWN_POINT, &heat->points[i], ",");
+		put(w, "}");
+	}
+	put(w, "],\"connections\":[");
+	for (int i = 0; i < heat->connection_count; i++) {
+		const HeatConnection *one = &heat->connections[i];
+		put(w, "%s{\"id\":\"%s\",\"pointIds\":[", i ? "," : "", one->id);
+		for (int k = 0; k < one->stop_count; k++) put(w, "%s\"%s\"", k ? "," : "", heat->points[one->stops[k]].id);
+		put(w, "],\"route\":\"%s\",\"isInStep\":%s", ROUTE_NAMES[one->route], one->in_step ? "true" : "false");
+		put_own(w, &OWN_CONNECTION, one, ",");
+		put(w, "}");
+	}
+	put(w, "]}");
+}
+
+/* In the order that Linjal's schema has them in. */
+static void put_dither(Writer *w, const Dither *d) {
+	put(w, ",\"dither\":{\"method\":\"%s\"", METHOD_NAMES[d->method]);
+	for (int i = 0; i < OWN_DITHER.count; i++) {
+		if (strcmp(OWN_DITHER.own[i].name, "edgeFade") == 0) put(w, ",\"inverts\":%s", d->inverts ? "true" : "false");
+		put(w, ",\"%s\":%.10g", OWN_DITHER.own[i].name, *own_at((void *)d, &OWN_DITHER.own[i]) + 0.0);
+	}
+	put(w, "}");
+}
+
 bool link_make(const Pattern *pattern, int percent, int screen_w, int screen_h, char link[LINK_ROOM]) {
 	if (screen_w < 1 || screen_h < 1 || percent < 1) return false;
-	double w, h;
-	Pattern p = layout_of(pattern, percent, screen_w, screen_h, &w, &h);
+	double width, height;
+	Pattern p = layout_of(pattern, percent, screen_w, screen_h, &width, &height);
 	/* A screen that's too wide for the page keeps its shape, and shows less of the pattern. */
-	double longer = w > h ? w : h, fit = longer > SIDE_MOST ? SIDE_MOST / longer : 1;
-	char colors[64] = "", shares[16 * MOST_COLORS] = "", json[900];
-	for (int i = 0, at = 0; i < p.color_count; i++)
-		at += snprintf(&colors[at], sizeof colors - (size_t)at, "%s\"#%02x%02x%02x\"", i ? "," : "",
-			p.colors[i].r, p.colors[i].g, p.colors[i].b);
+	double longer = width > height ? width : height, fit = longer > SIDE_MOST ? SIDE_MOST / longer : 1;
+	const Finish *f = &p.finish;
+	bool lines;
+	const char *variant = pattern_linjal_variant(&p, &lines);
+	char json[JSON_MOST + 1];
+	Writer w = {json, 0, sizeof json, false};
+	put(&w, "{\"v\":%d,\"pattern\":{\"kind\":\"%s\",\"size\":%.10g,\"stray\":%.10g,"
+		"\"count\":%d,\"height\":%.10g,\"angle\":%.10g,\"coloring\":\"%s\",\"gradientShape\":\"%s\","
+		"\"hasLines\":%s,\"lineWidth\":%.10g", LINK_VERSION_FOLLOWED, KINDS[p.kind].id, p.size, p.stray, p.count,
+		p.height, p.angle + 0.0, COLORINGS[p.coloring], SHAPES[p.shape], lines ? "true" : "false", p.line_width);
+	if (f->has_line_color) put(&w, ",\"lineColor\":\"#%02x%02x%02x\"", f->line_color.r, f->line_color.g, f->line_color.b);
+	else put(&w, ",\"lineColor\":null");
+	put(&w, ",\"lineStyle\":\"%s\",\"colors\":[", LINES[p.line]);
+	for (int i = 0; i < p.color_count; i++)
+		put(&w, "%s\"#%02x%02x%02x\"", i ? "," : "", p.colors[i].r, p.colors[i].g, p.colors[i].b);
+	put(&w, "],\"margin\":0,\"variant\":\"%s\",\"markShape\":\"%s\",\"center\":[%.10g,%.10g],\"twist\":%.10g,"
+		"\"cellGap\":%.10g,\"seed\":%u,\"colorShares\":[", variant, MARKS[p.mark], p.center_x, p.center_y, p.twist + 0.0,
+		p.gap, (unsigned)p.seed);
 	/* Linjal's shares go to 100: larger ones, from a link's, are written as parts of 100. */
 	int most = 0;
 	for (int i = 0; i < p.share_count; i++) most = p.shares[i] > most ? p.shares[i] : most;
-	for (int i = 0, at = 0; i < p.share_count; i++) {
-		int wrote = most > 100 ? snprintf(&shares[at], sizeof shares - (size_t)at, i ? ",%.10g" : "%.10g",
-				p.shares[i] * 100.0 / most)
-			: snprintf(&shares[at], sizeof shares - (size_t)at, i ? ",%d" : "%d", p.shares[i]);
-		if (wrote < 0 || (size_t)wrote >= sizeof shares - (size_t)at) return false;
-		at += wrote;
-	}
-	const KindInfo *kind = &KINDS[p.kind];
-	int length = snprintf(json, sizeof json, "{\"v\":%d,\"pattern\":{\"kind\":\"%s\",\"size\":%.10g,\"stray\":%.10g,"
-		"\"count\":%d,\"height\":%.10g,\"angle\":%.10g,\"coloring\":\"%s\",\"gradientShape\":\"%s\","
-		"\"hasLines\":%s,\"lineWidth\":%.10g,\"lineColor\":null,\"lineStyle\":\"%s\",\"colors\":[%s],"
-		"\"margin\":0,\"variant\":\"%s\",\"markShape\":\"%s\",\"center\":[%.10g,%.10g],\"twist\":%.10g,"
-		"\"cellGap\":%.10g,\"seed\":%u,\"colorShares\":[%s],\"shadeStrength\":1,"
-		"\"marginPaint\":null,\"borders\":[]},"
-		"\"width\":%.0f,\"height\":%.0f}",
-		LINK_VERSION_FOLLOWED, kind->id, p.size, p.stray, p.count, p.height, p.angle + 0.0, COLORINGS[p.coloring],
-		SHAPES[p.shape], p.has_lines ? "true" : "false", p.line_width, LINES[p.line], colors,
-		kind->variant_count ? kind->variants[p.variant] : "", MARKS[p.mark], p.center_x, p.center_y,
-		p.twist + 0.0, p.gap, (unsigned)p.seed, shares, js_round(w * fit), js_round(h * fit));
-	if (length < 0 || (size_t)length >= sizeof json) return false;
+	for (int i = 0; i < p.share_count; i++)
+		put(&w, "%s%.10g", i ? "," : "", most > 100 ? p.shares[i] * 100.0 / most : p.shares[i]);
+	put(&w, "],\"shadeStrength\":%.10g,\"marginPaint\":null,\"borders\":[],\"clipsToMargin\":false,\"lineOpacity\":%.10g,"
+		"\"heavyLineEvery\":%d,\"lineEnds\":\"%s\",\"lineGapScale\":%.10g,\"lineDashScale\":%.10g,\"linePosition\":\"%s\","
+		"\"lineDashOffset\":%.10g,\"colorOffset\":%.10g,\"fieldShift\":%.10g,\"fieldShiftReach\":%.10g,\"flowShift\":%.10g",
+		f->shade_strength, f->line_opacity, f->heavy_every, ENDS[f->ends], f->gap_scale, f->dash_scale, SIDES[f->side],
+		f->dash_offset + 0.0, f->color_offset + 0.0, f->field_shift + 0.0, f->field_reach, f->flow_shift + 0.0);
+	if (p.kind == K_HEATMAP) put_heat(&w, &p.heat);
+	if (p.kind == K_DITHER) put_dither(&w, &p.dither);
+	put(&w, "},\"width\":%.0f,\"height\":%.0f}", js_round(width * fit), js_round(height * fit));
+	if (w.full) return false;
 	strcpy(link, PAGE);
 	return put_base64(json, link + strlen(PAGE), LINK_ROOM - strlen(PAGE));
 }

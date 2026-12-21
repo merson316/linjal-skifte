@@ -1,7 +1,9 @@
 # Following Linjal
 
 Skifte's patterns are a port of Linjal's, as they were at the commit in `tests/ref/PIN`. The files in
-`tests/fixtures` are that commit's own output, and `make test` compares Skifte with them.
+`tests/fixtures` are that commit's own output, and `make test` compares Skifte with them. `tests/look` draws some seeds with both and says how far apart the
+pictures are, which is the only check of glow and the like. (Mosaics differ there: Skifte strays its
+cells' colours by numbers of its own.)
 
 Every Monday `.github/workflows/linjal.yml` makes the same output with the newest Linjal
 (`tests/ref/drift.sh`, which also runs by hand), and with each of Leon's open pull requests that
@@ -18,9 +20,10 @@ reads links up to `LINK_VERSION_READ`, taking each newer version's change back i
 A link that's newer than that, or names a kind, style or other name Skifte doesn't know, is refused
 with a message that a newer Skifte will open it, never drawn as a guess.
 
-Version 3 (Linjal's pull request #6) adds Heat map and Dither, and draws the other kinds as version 2
-does, so Skifte reads those. Links of the two new kinds are refused as newer until they're ported. A
-pattern that moves is opened as it is when still.
+Skifte's own Contours keep the names from before version 2: its `V_CONTOUR_MAP` is Linjal's Bands with
+contour lines, and its bands with outlines are Linjal's Outlined (`pattern_linjal_variant`). Every
+setting that only Heat map or Dither has is in the lists in `src/core/own.c`, which throws, reads and
+writes them. A pattern that moves is opened as it is when still, and margins and borders are left out.
 
 `tests/ref/link-cases.txt` holds links of each version. `link-read.mjs` has Linjal read and draw
 them, and `make test` has Skifte do the same. Its first line is the newest version Linjal makes, so
@@ -56,6 +59,7 @@ Wait until a round of changes in Linjal is finished, and take them together.
 5. If a seed gives something else now, raise `SEED_CHANGES` in `src/core/pattern.h`, move the marks
    above it one up, add one for the last release, and have `pattern_of` give its seeds what they gave.
    Wallpapers in use and Previous then stay as they are. Links name Linjal's version (`"v"`) as well.
-6. Add new patterns and colours to the settings window, and compare by eye with `tests/look`.
+6. New kinds go at the end of `enum Kind`. `settings_more_kinds` turns them on for those who had all of
+   the kinds there were (`kinds-known` in settings.ini). Add new patterns and colours to the settings window, and compare by eye with `tests/look`.
 7. Put the new version in `src/win/app.h`. Wait for the checks on Windows, then release. Name the Linjal commit in the release notes, and
    close the issue.

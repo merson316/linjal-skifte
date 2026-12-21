@@ -11,9 +11,17 @@
 
 #define BAND 64
 
+/* A colour, or where little is drawn yet the part of it there: `a` is how much is covered, to 255. */
 typedef struct {
-	float r, g, b;
+	float r, g, b, a;
 } Ink;
+
+static inline void lay(Ink *at, Ink ink, float share) {
+	at->r += (ink.r - at->r) * share;
+	at->g += (ink.g - at->g) * share;
+	at->b += (ink.b - at->b) * share;
+	at->a += (255 - at->a) * share;
+}
 
 typedef struct {
 	int width, top, rows; /* the band: its first row and how many */
@@ -24,6 +32,7 @@ typedef struct {
 	Ink *cells;       /* sums of colour by cover, while drawing mesh cells */
 	float *cover;     /* sums of cover; or the most there is, while drawing a line */
 	int line_low[BAND], line_high[BAND]; /* where in each row the line is */
+	Ink *spare; /* for what's drawn by itself before it's laid over the rest, if anything is */
 } Band;
 
 /* A piece of a side within one row and within the width, `height` of the row long: below 0
@@ -107,11 +116,11 @@ static void add_outline(Band *b, const Vec *p, int n, double scale_x, double sca
 	}
 }
 
-enum Into { TO_INK, TO_CELLS, TO_LINE };
+enum Into { TO_INK, TO_CELLS, TO_LINE, TO_MASK };
 
 /* Draws what the sides added so far enclose, and forgets them. */
 static void sweep(Band *b, Rgba color, double opacity, enum Into into) {
-	Ink ink = {color.r, color.g, color.b};
+	Ink ink = {color.r, color.g, color.b, 255};
 	for (int row = 0; row < b->rows; row++) {
 		if (b->high[row] < 0) continue;
 		float *change = &b->change[(size_t)row * (b->width + 2)], sum = 0;
@@ -134,11 +143,11 @@ static void sweep(Band *b, Rgba color, double opacity, enum Into into) {
 				if (share > b->cover[start + x]) b->cover[start + x] = share;
 				continue;
 			}
-			share *= (float)opacity;
-			Ink *at = &b->ink[start + x];
-			at->r += (ink.r - at->r) * share;
-			at->g += (ink.g - at->g) * share;
-			at->b += (ink.b - at->b) * share;
+			if (into == TO_MASK) {
+				b->cells[start + x].a = share;
+				continue;
+			}
+			lay(&b->ink[start + x], ink, share * (float)opacity);
 		}
 		if (into == TO_LINE) {
 			if (b->low[row] < b->line_low[row]) b->line_low[row] = b->low[row];
@@ -155,27 +164,21 @@ static void finish_cells(Band *b) {
 		if (cover <= 0) continue;
 		float share = cover < 1 ? cover : 1;
 		if (share > 0.999f) share = 1;
-		Ink *at = &b->ink[i], *cell = &b->cells[i];
-		at->r += (cell->r / cover - at->r) * share;
-		at->g += (cell->g / cover - at->g) * share;
-		at->b += (cell->b / cover - at->b) * share;
+		const Ink *cell = &b->cells[i];
+		lay(&b->ink[i], (Ink){cell->r / cover, cell->g / cover, cell->b / cover, 255}, share);
 	}
 	memset(b->cells, 0, (size_t)b->width * b->rows * sizeof(Ink));
 	memset(b->cover, 0, (size_t)b->width * b->rows * sizeof(float));
 }
 
+enum { PIECE_STEPS = 24, PIECE_MOST = 2 * PIECE_STEPS + 4 };
+
 /* A straight piece of a line, in pixels, as wide as given at each end, and with either round or cut
- * straight. */
-static void draw_piece(Band *b, Vec from, Vec to, const double widths[2], bool round_from,
-	bool round_to) {
+ * straight: its outline. */
+static int piece_outline(Vec p[PIECE_MOST], Vec from, Vec to, const double widths[2], bool round_from, bool round_to) {
 	double reach = fmax(widths[0], widths[1]) / 2, length = hypot(to.x - from.x, to.y - from.y);
-	if (reach <= 0) return;
-	if (fmax(from.y, to.y) + reach <= b->top || fmin(from.y, to.y) - reach >= b->top + b->rows) return;
 	Vec along = length > 0 ? (Vec){(to.x - from.x) / length, (to.y - from.y) / length} : (Vec){1, 0};
-	enum { MOST = 24 };
-	int steps = (int)fmin(fmax(ceil(sqrt(reach) * 4), 4), MOST); /* to half a circle */
-	Vec p[2 * MOST + 4];
-	int n = 0;
+	int steps = (int)fmin(fmax(ceil(sqrt(reach) * 4), 4), PIECE_STEPS), n = 0; /* to half a circle */
 	for (int end = 0; end < 2; end++) {
 		Vec at = end ? from : to;
 		bool round = end ? round_from : round_to;
@@ -188,9 +191,26 @@ static void draw_piece(Band *b, Vec from, Vec to, const double widths[2], bool r
 				at.y + along.y * forward + along.x * left};
 		}
 	}
+	return n;
+}
+
+static void draw_piece(Band *b, Vec from, Vec to, const double widths[2], bool round_from,
+	bool round_to) {
+	double reach = fmax(widths[0], widths[1]) / 2;
+	if (reach <= 0) return;
+	if (fmax(from.y, to.y) + reach <= b->top || fmin(from.y, to.y) - reach >= b->top + b->rows) return;
+	Vec p[PIECE_MOST];
+	int n = piece_outline(p, from, to, widths, round_from, round_to);
 	clear_rows(b);
 	add_outline(b, p, n, 1, 1);
 	sweep(b, (Rgba){0}, 1, TO_LINE);
+}
+
+/* A line's end moved on by half its width, for one that ends square. */
+static Vec squared(Vec end, Vec other, double width) {
+	double length = hypot(end.x - other.x, end.y - other.y);
+	if (length <= 0) return end;
+	return (Vec){end.x + (end.x - other.x) / length * width / 2, end.y + (end.y - other.y) / length * width / 2};
 }
 
 /* A chain as it's walked, in pixels. */
@@ -224,7 +244,13 @@ static void draw_chain(Band *b, const Item *item, const Chain *chain) {
 	Pen pen = {item, item->width * scale, 0};
 	int sides = chain->closed ? chain->n : chain->n - 1;
 	bool on = true, started = true; /* drawing, and at the start of a dash */
+	bool round = item->cap == CAP_ROUND, square = item->cap == CAP_SQUARE;
 	double left = item->dash * scale;
+	if (item->dash > 0 && item->dash_from != 0) {
+		double whole = item->dash + item->gap, into = fmod(fmod(item->dash_from, whole) + whole, whole);
+		on = into < item->dash;
+		left = (on ? item->dash - into : whole - into) * scale;
+	}
 	for (int k = 0; item->tapers && k < sides; k++) {
 		Vec from = chain->p[k], to = chain->p[(k + 1) % chain->n];
 		pen.whole += hypot((to.x - from.x) * b->scale_x, (to.y - from.y) * b->scale_y);
@@ -234,7 +260,11 @@ static void draw_chain(Band *b, const Item *item, const Chain *chain) {
 		from = (Vec){from.x * b->scale_x, from.y * b->scale_y};
 		to = (Vec){to.x * b->scale_x, to.y * b->scale_y};
 		double length = hypot(to.x - from.x, to.y - from.y), at = 0;
-		if (item->dash <= 0) draw_span(b, &pen, from, to, along, true, true);
+		if (item->dash <= 0) {
+			bool first = !chain->closed && k == 0, last = !chain->closed && k == sides - 1;
+			Vec a = first && square ? squared(from, to, pen.width) : from;
+			draw_span(b, &pen, a, last && square ? squared(to, from, pen.width) : to, along, round || !first, round || !last);
+		}
 		while (item->dash > 0 && at < length) {
 			double next = fmin(at + left, length);
 			bool ends = at + left <= length;
@@ -242,8 +272,10 @@ static void draw_chain(Band *b, const Item *item, const Chain *chain) {
 				Vec a = {from.x + (to.x - from.x) * at / length, from.y + (to.y - from.y) * at / length};
 				Vec c = {from.x + (to.x - from.x) * next / length,
 					from.y + (to.y - from.y) * next / length};
+				Vec start = started && square ? squared(a, to, pen.width) : a;
+				if (ends && square) c = squared(c, from, pen.width);
 				/* Round where the line turns a corner mid-dash, whatever its ends are. */
-				draw_span(b, &pen, a, c, along + at, item->round_cap || !started, item->round_cap || !ends);
+				draw_span(b, &pen, start, c, along + at, round || !started, round || !ends);
 				started = false;
 			}
 			left -= next - at;
@@ -264,7 +296,7 @@ static Ink ramp_at(const Item *item, double share) {
 	int from = (int)fmin(at, item->ramp_count - 2);
 	float t = (float)(at - from);
 	Rgba a = item->ramp[from], b = item->ramp[from + 1];
-	return (Ink){a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t};
+	return (Ink){a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, 255};
 }
 
 /* All of a line's pieces are gathered first and then drawn at once, so it's no heavier where they
@@ -275,9 +307,17 @@ static void draw_line(Band *b, const Item *item, double w, double h) {
 		b->line_high[row] = -1;
 	}
 	for (int i = 0; i < item->chain_count; i++) draw_chain(b, item, &item->chains[i]);
+	if (item->within) {
+		clear_rows(b);
+		for (int i = 0; i < item->within->n; i++)
+			add_outline(b, item->within->v[i].p, item->within->v[i].n, b->scale_x, b->scale_y);
+		sweep(b, (Rgba){0}, 1, TO_MASK);
+		for (size_t i = 0, n = (size_t)b->width * b->rows; i < n; i++) b->cover[i] *= b->cells[i].a;
+		memset(b->cells, 0, (size_t)b->width * b->rows * sizeof(Ink));
+	}
 	double angle = item->ramp_angle * M_PI / 180, c = cos(angle), s = sin(angle);
 	double reach = fabs(c) * w + fabs(s) * h, step = reach > 0 ? c / b->scale_x / reach : 0;
-	Ink ink = {item->color.r, item->color.g, item->color.b};
+	Ink ink = {item->color.r, item->color.g, item->color.b, 255};
 	for (int row = 0; row < b->rows; row++) {
 		int low = b->line_low[row], high = b->line_high[row];
 		if (high < low) continue;
@@ -289,9 +329,7 @@ static void draw_line(Band *b, const Item *item, double w, double h) {
 			if (cover[x] <= 0) continue;
 			float share = cover[x] * (float)item->opacity;
 			if (item->ramp_count > 1) ink = ramp_at(item, first + x * step);
-			line[x].r += (ink.r - line[x].r) * share;
-			line[x].g += (ink.g - line[x].g) * share;
-			line[x].b += (ink.b - line[x].b) * share;
+			lay(&line[x], ink, share);
 		}
 		memset(&cover[low], 0, (size_t)(high - low + 1) * sizeof(float));
 	}
@@ -301,7 +339,7 @@ static void draw_radial(Band *b, const Item *item) {
 	const double alpha[] = {0xe6 / 255.0, 0x66 / 255.0, 0};
 	double cx = item->center.x * b->scale_x, cy = item->center.y * b->scale_y;
 	double reach = item->radius * sqrt(b->scale_x * b->scale_y);
-	Ink ink = {item->color.r, item->color.g, item->color.b};
+	Ink ink = {item->color.r, item->color.g, item->color.b, 255};
 	for (int row = 0; row < b->rows; row++) {
 		double dy = b->top + row + 0.5 - cy, half = reach * reach - dy * dy;
 		if (half <= 0) continue;
@@ -314,22 +352,87 @@ static void draw_radial(Band *b, const Item *item) {
 			if (at < 1) share = (float)(alpha[0] + (alpha[1] - alpha[0]) * at);
 			else if (at < 2) share = (float)(alpha[1] + (alpha[2] - alpha[1]) * (at - 1));
 			else continue;
-			line[x].r += (ink.r - line[x].r) * share;
-			line[x].g += (ink.g - line[x].g) * share;
-			line[x].b += (ink.b - line[x].b) * share;
+			lay(&line[x], ink, share);
 		}
 	}
 }
 
-static void draw_band(Band *b, const Scene *scene) {
-	Ink ground = {scene->background.r, scene->background.g, scene->background.b};
-	for (size_t i = 0, n = (size_t)b->width * b->rows; i < n; i++) b->ink[i] = ground;
-	for (int i = 0; i < scene->count; i++) {
+/* Marks alike, all together: where two meet there's no seam. */
+static void draw_dots(Band *b, const Item *item) {
+	double size = item->size, half = size / 2, line = fmax(size * 0.22, 0.5), scale = sqrt(b->scale_x * b->scale_y);
+	bool drawn = item->mark == M_RING || item->mark == M_CROSS; /* in lines */
+	double reach = (half + (drawn ? line / 2 : 0)) * b->scale_y;
+	enum { MOST = 64 };
+	int sides = (int)fmin(fmax(ceil(sqrt(half * scale) * 8), 8), MOST), n = 0;
+	Vec outline[MOST], hole[MOST], spot[MOST];
+	if (item->mark == M_SQUARE) {
+		const Vec square[4] = {{-half, -half}, {half, -half}, {half, half}, {-half, half}};
+		memcpy(outline, square, sizeof square);
+		n = 4;
+	} else if (item->mark == M_DIAMOND) {
+		const Vec diamond[4] = {{0, -half}, {half, 0}, {0, half}, {-half, 0}};
+		memcpy(outline, diamond, sizeof diamond);
+		n = 4;
+	} else if (item->mark != M_CROSS) {
+		double out = half + (drawn ? line / 2 : 0), in = half - line / 2;
+		for (n = 0; n < sides; n++) {
+			double turn = 2 * M_PI * n / sides;
+			outline[n] = (Vec){cos(turn) * out, sin(turn) * out};
+			hole[n] = (Vec){cos(turn) * in, -sin(turn) * in};
+		}
+	}
+	clear_rows(b);
+	for (int i = 0; i < item->spot_count; i++) {
+		Vec at = item->spots[i];
+		double y = at.y * b->scale_y;
+		if (y + reach <= b->top || y - reach >= b->top + b->rows) continue;
+		if (item->mark == M_CROSS) {
+			double x = at.x * b->scale_x, width[2] = {line * scale, line * scale};
+			Vec piece[PIECE_MOST];
+			for (int k = 0; k < 2; k++) {
+				Vec arm = {k ? 0 : half * b->scale_x, k ? half * b->scale_y : 0};
+				int count = piece_outline(piece, (Vec){x - arm.x, y - arm.y}, (Vec){x + arm.x, y + arm.y}, width, true, true);
+				add_outline(b, piece, count, 1, 1);
+			}
+			continue;
+		}
+		for (int k = 0; k < n; k++) spot[k] = (Vec){at.x + outline[k].x, at.y + outline[k].y};
+		add_outline(b, spot, n, b->scale_x, b->scale_y);
+		if (item->mark != M_RING) continue;
+		for (int k = 0; k < n; k++) spot[k] = (Vec){at.x + hole[k].x, at.y + hole[k].y};
+		add_outline(b, spot, n, b->scale_x, b->scale_y);
+	}
+	sweep(b, item->color, item->opacity, TO_INK);
+}
+
+static void draw_specks(Band *b, const Item *item) {
+	double scale = sqrt(b->scale_x * b->scale_y);
+	clear_rows(b);
+	for (int i = 0; i < item->spot_count; i++) {
+		const Speck *speck = &item->specks[i];
+		Vec from = {speck->from.x * b->scale_x, speck->from.y * b->scale_y};
+		Vec to = {speck->to.x * b->scale_x, speck->to.y * b->scale_y}, piece[PIECE_MOST];
+		double width[2] = {speck->width * scale, speck->width * scale};
+		if (fmax(from.y, to.y) + width[0] <= b->top || fmin(from.y, to.y) - width[0] >= b->top + b->rows) continue;
+		Vec start = item->cap == CAP_SQUARE ? squared(from, to, width[0]) : from;
+		if (item->cap == CAP_SQUARE) to = squared(to, from, width[0]);
+		bool round = item->cap == CAP_ROUND;
+		add_outline(b, piece, piece_outline(piece, start, to, width, round, round), 1, 1);
+	}
+	sweep(b, item->color, item->opacity, TO_INK);
+}
+
+static void draw_items(Band *b, const Scene *scene, int from, int to) {
+	for (int i = from; i < to; i++) {
 		const Item *item = &scene->items[i];
 		if (item->type == I_LINE) {
 			draw_line(b, item, scene->w, scene->h);
 		} else if (item->type == I_RADIAL) {
 			draw_radial(b, item);
+		} else if (item->type == I_DOTS) {
+			draw_dots(b, item);
+		} else if (item->type == I_SPECKS) {
+			draw_specks(b, item);
 		} else {
 			bool cell = item->type == I_MESH_CELL;
 			clear_rows(b);
@@ -340,6 +443,153 @@ static void draw_band(Band *b, const Scene *scene) {
 				finish_cells(b);
 		}
 	}
+}
+
+/* --- Glow: what a layer draws, blurred, behind it --- */
+
+typedef struct {
+	float *v; /* how much there is of it, and of each colour if it has more than one */
+	int width, height, channels, shrink;
+	Ink ink; /* if it has one */
+} Glow;
+
+/* Three times over, which is all but the bell curve it's meant to be. Along one line of `count`,
+ * `next` apart; `line` holds a copy. */
+static void blur_line(float *at, int count, int next, double reach, float *line) {
+	int whole = (int)reach;
+	float part = (float)(reach - whole), share = (float)(1 / (reach * 2 + 1));
+	for (int pass = 0; pass < 3; pass++) {
+		/* With room for what's past either end, which is nothing. */
+		float *from = line + whole + 1;
+		memset(line, 0, (size_t)(count + 2 * whole + 3) * sizeof(float));
+		for (int i = 0; i < count; i++) from[i] = at[i * next];
+		double sum = 0;
+		for (int i = -whole; i <= whole; i++) sum += i < count ? from[i] : 0;
+		for (int i = 0; i < count; i++) {
+			at[i * next] = ((float)sum + part * (from[i - whole - 1] + from[i + whole + 1])) * share;
+			sum += from[i + whole + 1] - from[i - whole];
+		}
+	}
+}
+
+static bool band_make(Band *b, const Scene *scene, int width, double scale_x, double scale_y) {
+	size_t area = (size_t)width * BAND;
+	*b = (Band){.width = width, .scale_x = scale_x, .scale_y = scale_y, .ink = malloc(area * sizeof(Ink)),
+		.cells = calloc(area, sizeof(Ink)), .cover = calloc(area, sizeof(float)),
+		.change = calloc(((size_t)width + 2) * BAND, sizeof(float))};
+	bool parted = false;
+	for (int i = 0; i < scene->layer_count; i++) parted |= scene->layers[i].opacity < 1;
+	if (parted) b->spare = malloc(area * sizeof(Ink));
+	return b->ink && b->cells && b->cover && b->change && (b->spare || !parted);
+}
+
+static void band_free(Band *b) {
+	free(b->ink);
+	free(b->cells);
+	free(b->cover);
+	free(b->change);
+	free(b->spare);
+}
+
+/* Made smaller the wider it is: it's too soft to tell. False if memory runs out. */
+static bool glow_make(Glow *glow, const Scene *scene, const Layer *layer, int width, int height) {
+	double scale_x = width / scene->w, scale_y = height / scene->h;
+	double wide = layer->glow_radius / 2 * sqrt(scale_x * scale_y);
+	const Rgba *color = &scene->items[layer->first].color;
+	*glow = (Glow){.shrink = 1, .channels = 1, .ink = {color->r, color->g, color->b, 255}};
+	while (glow->shrink < 32 && wide / glow->shrink >= 3) glow->shrink *= 2;
+	for (int i = layer->first; i < layer->first + layer->count; i++)
+		if (memcmp(&scene->items[i].color, color, sizeof *color) != 0) glow->channels = 4;
+	wide /= glow->shrink;
+	glow->width = (width + glow->shrink - 1) / glow->shrink;
+	glow->height = (height + glow->shrink - 1) / glow->shrink;
+	const int w = glow->width, h = glow->height, c = glow->channels;
+	double reach = (sqrt(4 * wide * wide + 1) - 1) / 2;
+	Band b;
+	bool ready = band_make(&b, scene, w, scale_x / glow->shrink, scale_y / glow->shrink);
+	glow->v = malloc((size_t)w * h * c * sizeof(float));
+	float *line = malloc(((size_t)(w > h ? w : h) + 2 * (size_t)reach + 4) * sizeof(float));
+	ready = ready && glow->v && line;
+	for (b.top = 0; ready && b.top < h; b.top += BAND) {
+		b.rows = h - b.top < BAND ? h - b.top : BAND;
+		memset(b.ink, 0, (size_t)w * b.rows * sizeof(Ink));
+		draw_items(&b, scene, layer->first, layer->first + layer->count);
+		float *out = &glow->v[(size_t)b.top * w * c];
+		if (c == 4) memcpy(out, b.ink, (size_t)w * b.rows * sizeof(Ink));
+		else
+			for (size_t i = 0; i < (size_t)w * b.rows; i++) out[i] = b.ink[i].a;
+	}
+	for (int k = 0; ready && k < c; k++) {
+		for (int y = 0; y < h; y++) blur_line(&glow->v[(size_t)y * w * c + k], w, c, reach, line);
+		for (int x = 0; x < w; x++) blur_line(&glow->v[x * c + k], h, w * c, reach, line);
+	}
+	free(line);
+	band_free(&b);
+	return ready;
+}
+
+static void draw_glow(Band *b, const Glow *glow, double strength) {
+	const int w = glow->width, c = glow->channels;
+	for (int row = 0; row < b->rows; row++) {
+		float y = (b->top + row + 0.5f) / glow->shrink - 0.5f;
+		int y0 = (int)floorf(y), y1 = y0 + 1;
+		float v = y - y0;
+		if (y0 < 0) y0 = 0;
+		if (y1 >= glow->height) y1 = glow->height - 1;
+		const float *upper = &glow->v[(size_t)y0 * w * c], *lower = &glow->v[(size_t)y1 * w * c];
+		Ink *line = &b->ink[(size_t)row * b->width];
+		for (int x = 0; x < b->width; x++) {
+			float at = (x + 0.5f) / glow->shrink - 0.5f, got[4] = {0};
+			int x0 = (int)floorf(at), x1 = x0 + 1;
+			float u = at - x0;
+			if (x0 < 0) x0 = 0;
+			if (x1 >= w) x1 = w - 1;
+			for (int k = 0; k < c; k++) {
+				float top = upper[x0 * c + k] + (upper[x1 * c + k] - upper[x0 * c + k]) * u;
+				float bottom = lower[x0 * c + k] + (lower[x1 * c + k] - lower[x0 * c + k]) * u;
+				got[k] = top + (bottom - top) * v;
+			}
+			float cover = got[c - 1] / 255;
+			if (cover < 1e-3f) continue;
+			Ink ink = c == 1 ? glow->ink : (Ink){got[0] / cover, got[1] / cover, got[2] / cover, 255};
+			/* As strong as asked by laying it over itself. */
+			for (double left = strength; left > 0.01; left -= 1) lay(&line[x], ink, cover * (float)(left < 1 ? left : 1));
+		}
+	}
+}
+
+/* A layer's items, drawn by themselves first if they're see-through together. */
+static void draw_layer(Band *b, const Scene *scene, const Layer *layer, const Glow *glow) {
+	if (glow->v) draw_glow(b, glow, layer->glow_strength * layer->opacity);
+	if (layer->opacity >= 1) {
+		draw_items(b, scene, layer->first, layer->first + layer->count);
+		return;
+	}
+	Ink *under = b->ink;
+	size_t area = (size_t)b->width * b->rows;
+	b->ink = b->spare;
+	memset(b->ink, 0, area * sizeof(Ink));
+	draw_items(b, scene, layer->first, layer->first + layer->count);
+	for (size_t i = 0; i < area; i++) {
+		float cover = b->ink[i].a / 255;
+		if (cover <= 0) continue;
+		lay(&under[i], (Ink){b->ink[i].r / cover, b->ink[i].g / cover, b->ink[i].b / cover, 255},
+			cover * (float)layer->opacity);
+	}
+	b->ink = under;
+}
+
+static void draw_band(Band *b, const Scene *scene, const Glow *glows) {
+	Ink ground = {scene->background.r, scene->background.g, scene->background.b, 255};
+	for (size_t i = 0, n = (size_t)b->width * b->rows; i < n; i++) b->ink[i] = ground;
+	int drawn = 0;
+	for (int i = 0; i < scene->layer_count; i++) {
+		const Layer *layer = &scene->layers[i];
+		draw_items(b, scene, drawn, layer->first);
+		draw_layer(b, scene, layer, &glows[i]);
+		drawn = layer->first + layer->count;
+	}
+	draw_items(b, scene, drawn, scene->count);
 }
 
 /* A place in an 8 by 8 square of steps from 0 to 1, spread so that none stands out. */
@@ -372,22 +622,25 @@ static void write_band(const Band *b, uint8_t *pixels, bool fades) {
 
 bool raster_draw(const Scene *scene, int width, int height, uint8_t *pixels) {
 	if (width < 1 || height < 1 || width > RASTER_MOST || height > RASTER_MOST) return false;
-	size_t area = (size_t)width * BAND;
-	Band b = {.width = width, .scale_x = width / scene->w, .scale_y = height / scene->h,
-		.ink = malloc(area * sizeof(Ink)), .cells = calloc(area, sizeof(Ink)),
-		.cover = calloc(area, sizeof(float)),
-		.change = calloc(((size_t)width + 2) * BAND, sizeof(float))};
-	bool ready = b.ink && b.cells && b.cover && b.change, fades = false;
+	Glow *glows = calloc((size_t)scene->layer_count + 1, sizeof(Glow));
+	bool ready = glows != NULL, fades = false;
 	for (int i = 0; i < scene->count; i++) fades |= scene->items[i].type == I_RADIAL;
+	for (int i = 0; i < scene->layer_count && ready; i++) {
+		const Layer *layer = &scene->layers[i];
+		if (!layer->count || layer->glow_radius <= 0 || layer->glow_strength <= 0) continue;
+		ready = glow_make(&glows[i], scene, layer, width, height);
+		fades = true;
+	}
+	Band b;
+	ready = band_make(&b, scene, width, width / scene->w, height / scene->h) && ready;
 	for (b.top = 0; ready && b.top < height; b.top += BAND) {
 		b.rows = height - b.top < BAND ? height - b.top : BAND;
-		draw_band(&b, scene);
+		draw_band(&b, scene, glows);
 		write_band(&b, pixels, fades);
 	}
-	free(b.ink);
-	free(b.cells);
-	free(b.cover);
-	free(b.change);
+	band_free(&b);
+	for (int i = 0; glows && i < scene->layer_count; i++) free(glows[i].v);
+	free(glows);
 	return ready;
 }
 

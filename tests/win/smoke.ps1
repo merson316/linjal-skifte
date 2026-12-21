@@ -39,8 +39,8 @@ Check ((Run '--render-file', '7') -eq 2) 'refuses missing words'
 Write-Host '--- time to draw and save 3840 x 2160'
 $kinds = 'Triangles', 'Shards', 'Splinters', 'Cells', 'Squares', 'Hexagons', 'Cubes', 'Bricks',
     'Herringbone', 'Chevrons', 'Quilt', 'Penrose', 'Stripes', 'Rays', 'Waves', 'Peaks', 'Steps', 'Rings', 'Plaid', 'Scales',
-    'Arches', 'Colour wash', 'Bubbles', 'Dots', 'Blobs', 'Confetti', 'Contours', 'Truchet', 'Flow'
-$seeds = 6, 13, 46, 4, 41, 16, 7, 19, 65, 89, 55, 47, 261, 63, 1, 15, 10, 12, 58, 108, 36, 57, 2, 9, 27, 5, 3, 21, 24 # the first of each kind
+    'Arches', 'Colour wash', 'Bubbles', 'Dots', 'Blobs', 'Confetti', 'Contours', 'Truchet', 'Flow', 'Heat map', 'Dither'
+$seeds = 6, 13, 46, 4, 41, 16, 7, 19, 65, 89, 55, 47, 261, 63, 1, 15, 10, 12, 58, 108, 36, 57, 0, 2, 11, 32, 3, 23, 21, 24, 5 # the first of each kind
 for ($i = 0; $i -lt $kinds.Count; $i++) {
     # The machine is shared and stalls now and then: the best of three counts.
     $all = @()
@@ -403,9 +403,9 @@ $null = [Native]::PostMessage((Dialog), 0x111, 1, 0)
 Check (Until { (Tray) -ne 0 } 10) 'OK goes on to the tray'
 Check (Until { (Drawn).Count -gt 0 } 30) 'and to a first wallpaper'
 function Seen { "$((Get-Content (Join-Path $data 'state.ini')) -match '^kinds-seen=')" }
-Check ((Seen) -eq 'kinds-seen=536870911') 'all the patterns there are are seen at the first start'
+Check ((Seen) -eq 'kinds-seen=2147483647') 'all the patterns there are are seen at the first start'
 # As if Penrose had come with an update.
-$null = [Native]::WritePrivateProfileString('state', 'kinds-seen', '534773759', (Join-Path $data 'state.ini'))
+$null = [Native]::WritePrivateProfileString('state', 'kinds-seen', '2145386495', (Join-Path $data 'state.ini'))
 $null = Start-Process $exe
 Check (Until { (Dialog) -ne 0 } 10) 'a second start opens the settings'
 Start-Sleep 1
@@ -420,7 +420,7 @@ $chosen = (Get-Content (Join-Path $data 'settings.ini')) -match '^(kinds|sets)='
 $null = [Native]::PostMessage((Dialog), 0x111, 621, 0) # a click on Penrose's tile
 Start-Sleep 2
 Photo (Dialog) 'try.png'
-Check ((Seen) -eq 'kinds-seen=536870911') 'a new pattern is marked until it is tried'
+Check ((Seen) -eq 'kinds-seen=2147483647') 'a new pattern is marked until it is tried'
 $null = [Native]::PostMessage((Dialog), 0x111, 665, 0) # and on Rust Belt's
 Start-Sleep 1
 $null = [Native]::PostMessage((Dialog), 0x111, 128, 0) # Another

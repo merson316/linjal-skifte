@@ -8,6 +8,7 @@
 #include "core/color.h"
 #include "core/mesh.h"
 #include "core/num.h"
+#include "core/own.h"
 #include "core/pattern.h"
 #include "core/scene.h"
 #include "core/v8sort.h"
@@ -16,7 +17,8 @@ static const char *const COLORINGS[] = {"gradient", "palette", "facets", "tiled"
 static const char *const SHAPES[] = {"linear", "radial", "conic", "spiral"};
 static const char *const LINES[] = {"solid", "dashed", "dotted"};
 static const char *const MARKS[] = {"mixed", "strip", "circle", "square", "diamond", "triangle",
-	"hexagon", "star", "cross"};
+	"hexagon", "star", "cross", "ring"};
+static const char *const CAPS[] = {"butt", "round", "square"};
 
 static void print_color(Rgba c) { printf(" #%02x%02x%02x%02x", c.r, c.g, c.b, c.a); }
 
@@ -34,15 +36,23 @@ static void dump_num(void) {
 	for (int i = 0; i < 3; i++) printf("hash %.17f\n", hash_unit(texts[i]));
 }
 
+enum Age { FIRST, V1, V13, NOW };
+
+static void print_own(const OwnGroup *group, const void *held, int from) {
+	for (int i = from; i < group->count; i++) printf(" %.17g", *own_at((void *)held, &group->own[i]));
+}
+
 /* The oldest seeds' have less to print, and those of 1.0 no shares. */
-static void print_options(uint32_t seed, const Pattern *p, bool v1) {
+static void print_options(uint32_t seed, const Pattern *p, enum Age age) {
+	bool v1 = age == V1, lines = p->has_lines;
+	const char *variant = !KINDS[p->kind].variant_count ? "-" :
+		age == NOW ? pattern_linjal_variant(p, &lines) : KINDS[p->kind].variants[p->variant];
 	printf("%u %s %.17g %.17g %d %.17g %.17g %s %s %d %.17g %s", seed, KINDS[p->kind].id, p->size,
-		p->stray, p->count, p->height, p->angle, COLORINGS[p->coloring], SHAPES[p->shape], p->has_lines,
+		p->stray, p->count, p->height, p->angle, COLORINGS[p->coloring], SHAPES[p->shape], lines,
 		p->line_width, LINES[p->line]);
 	if (!p->old)
 		printf(" %s %s %.17g %.17g %.17g %.17g",
-			KINDS[p->kind].variant_count && !(v1 && p->kind == K_CHEVRONS) ?
-				KINDS[p->kind].variants[p->variant] : "-", MARKS[p->mark],
+			v1 && p->kind == K_CHEVRONS ? "-" : variant, MARKS[p->mark],
 			p->center_x, p->center_y, p->twist, p->gap);
 	if (!p->old && !v1) {
 		printf(p->share_count ? " " : " -");
@@ -50,31 +60,60 @@ static void print_options(uint32_t seed, const Pattern *p, bool v1) {
 	}
 	printf(" %u", p->seed);
 	for (int i = 0; i < p->color_count; i++) print_color(p->colors[i]);
+	if (p->kind == K_HEATMAP) {
+		print_own(&OWN_HEAT, &p->heat, 0);
+		print_own(&OWN_HEAT_PULSE, &p->heat, 0);
+		printf(" %s", GROUND_NAMES[p->heat.grounds[0].style]);
+		print_own(&OWN_GROUND, &p->heat.grounds[0], 0);
+		print_own(&OWN_SPECKS, &p->heat.specks[0], 0);
+	}
+	if (p->kind == K_DITHER) {
+		const Dither *d = &p->dither;
+		printf(" %s %.17g %.17g %.17g %.17g %.17g %d %.17g %.17g %.17g %.17g %.17g", METHOD_NAMES[d->method],
+			d->strength, d->scale, d->brightness, d->contrast, d->warp, d->inverts, d->edge_fade, d->shrink, d->glitch,
+			d->glow_strength, d->glow_reach);
+	}
 	printf("\n");
 }
 
+/* Linjal lists its newest kinds last, whatever family they're of. */
+static enum Kind listed_kind(int i) {
+	int at = 0;
+	for (int later = 0; later < 2; later++)
+		for (int k = 0; k < KIND_COUNT; k++)
+			if (KINDS[KIND_ORDER[k]].later == later && at++ == i) {
+				/* Heat map came before Dither. */
+				return later ? (enum Kind)(K_HEATMAP + i - V13_KIND_COUNT) : KIND_ORDER[k];
+			}
+	return K_TRIANGLES;
+}
+
 /* Of a seed, and of one for a kind if there is one. */
-static Pattern thrown(uint32_t seed, const enum Kind *kind, bool v1) {
-	if (v1) return pattern_random_v1(seed, kind);
+static Pattern thrown(uint32_t seed, const enum Kind *kind, enum Age age) {
+	if (age == V1) return pattern_random_v1(seed, kind);
+	if (age == V13) return pattern_random_v13(seed, kind);
 	return kind ? pattern_random_of(seed, *kind) : pattern_random(seed);
 }
 
-static void print_all_options(bool v1) {
+static void print_all_options(enum Age age) {
 	Pattern p;
-	for (uint32_t s = 0; s < 2000; s++) p = thrown(s, NULL, v1), print_options(s, &p, v1);
+	for (uint32_t s = 0; s < 2000; s++) p = thrown(s, NULL, age), print_options(s, &p, age);
 	for (uint64_t s = 4294000000u; s <= 4294967295u; s += 9973)
-		p = thrown((uint32_t)s, NULL, v1), print_options((uint32_t)s, &p, v1);
-	for (int i = 0; i < KIND_COUNT; i++)
-		for (uint32_t s = 0; s < 40; s++) p = thrown(s, &KIND_ORDER[i], v1), print_options(s, &p, v1);
+		p = thrown((uint32_t)s, NULL, age), print_options((uint32_t)s, &p, age);
+	for (int i = 0; i < (age == NOW ? KIND_COUNT : V13_KIND_COUNT); i++) {
+		enum Kind kind = listed_kind(i);
+		for (uint32_t s = 0; s < 40; s++) p = thrown(s, &kind, age), print_options(s, &p, age);
+	}
 }
 
-static void dump_options(void) { print_all_options(false); }
-static void dump_v1_options(void) { print_all_options(true); }
+static void dump_options(void) { print_all_options(NOW); }
+static void dump_v13_options(void) { print_all_options(V13); }
+static void dump_v1_options(void) { print_all_options(V1); }
 
 static void dump_old_options(void) {
 	Pattern p;
-	for (uint32_t s = 0; s < 2000; s++) p = pattern_random_old(s), print_options(s, &p, false);
-	for (uint32_t s = 999990000; s <= 999999999; s += 997) p = pattern_random_old(s), print_options(s, &p, false);
+	for (uint32_t s = 0; s < 2000; s++) p = pattern_random_old(s), print_options(s, &p, FIRST);
+	for (uint32_t s = 999990000; s <= 999999999; s += 997) p = pattern_random_old(s), print_options(s, &p, FIRST);
 }
 
 static Rgba next_color(Rng *rng) {
@@ -170,8 +209,6 @@ static double side_length(const Chain *c, int side) {
 	return hypot(b.x - a.x, b.y - a.y);
 }
 
-enum Age { FIRST, V1, NOW };
-
 static void print_mesh_scene(enum Kind kind, enum Coloring coloring, enum Shape shape, uint32_t seed,
 	enum Age age, bool shares) {
 	Arena *arena = arena_new();
@@ -195,7 +232,7 @@ static void print_mesh_scene(enum Kind kind, enum Coloring coloring, enum Shape 
 	printf("%s %s %s %u %d %d %g", KINDS[kind].id, COLORINGS[coloring], SHAPES[shape], seed, cells,
 		line->chain_count, line->width);
 	print_color(line->color);
-	printf(" %s %g %g\n", line->round_cap ? "round" : "butt", line->dash, line->gap);
+	printf(" %s %g %g\n", CAPS[line->cap], line->dash, line->gap);
 	int step = old ? (cells + 49) / 50 : (cells + 39) / 40, skip = (line->chain_count + 19) / 20;
 	for (int i = 0; i < cells; i += step) {
 		Poly cell = scene.items[i].shape.v[0];
@@ -279,6 +316,30 @@ static void print_item(const Item *item) {
 		printf(" %.17g %.17g %.17g\n", item->center.x, item->center.y, item->radius);
 		return;
 	}
+	if (item->type == I_DOTS) {
+		for (int i = 0; i < item->spot_count; i++) {
+			sums.x += item->spots[i].x * (i % 7 + 1) / 1000;
+			sums.y += item->spots[i].y * (i % 7 + 1) / 1000;
+		}
+		printf("dots");
+		print_color(item->color);
+		printf(" %s %.17g %d %.17g %.17g\n", MARKS[item->mark], item->size, item->spot_count, sums.x, sums.y);
+		return;
+	}
+	if (item->type == I_SPECKS) {
+		double width = 0;
+		for (int i = 0; i < item->spot_count; i++) {
+			const Speck *speck = &item->specks[i];
+			sums.x += speck->from.x / 1000;
+			sums.y += speck->from.y / 1000;
+			sums.length += hypot(speck->to.x - speck->from.x, speck->to.y - speck->from.y);
+			width += speck->width;
+		}
+		printf("specks");
+		print_color(item->color);
+		printf(" %s %d %.17g %.17g %.17g %.17g\n", CAPS[item->cap], item->spot_count, sums.x, sums.y, width, sums.length);
+		return;
+	}
 	if (item->type == I_FILL) {
 		int points = 0, hollows = 0;
 		double area = 0;
@@ -293,7 +354,7 @@ static void print_item(const Item *item) {
 		print_color(item->color);
 		printf(" %g %d %d %d %.17g", item->opacity, item->shape.n, points, hollows, area);
 	} else {
-		printf("line %g %g %s %g %g %d", item->opacity, item->width, item->round_cap ? "round" : "butt",
+		printf("line %g %.17g %s %.17g %.17g %d", item->opacity, item->width, CAPS[item->cap],
 			item->dash, item->gap, item->tapers ? 3 : 0);
 		if (item->ramp_count) printf(" %g", item->ramp_angle);
 		else print_color(item->color);
@@ -306,19 +367,41 @@ static void print_item(const Item *item) {
 	printf(" %.17g %.17g %.17g\n", sums.length, sums.x, sums.y);
 }
 
+static const Layer *glow_before(const Scene *scene, int item) {
+	for (int i = 0; i < scene->layer_count; i++)
+		if (scene->layers[i].first == item && scene->layers[i].glow_radius > 0) return &scene->layers[i];
+	return NULL;
+}
+
+/* How many lines, and those but for what's between the first 16 and the last 6. A glow has one of its
+ * own, before what glows. */
+static void print_scene(const Scene *scene) {
+	int lines = 0, at = 0;
+	for (int k = 0; k < scene->count; k++) lines += glow_before(scene, k) ? 2 : 1;
+	printf(" %d\n", lines);
+	for (int k = 0; k < scene->count; k++) {
+		const Layer *glow = glow_before(scene, k);
+		if (glow && (at < 16 || at >= lines - 6)) printf("glow %.17g %.17g\n", glow->glow_radius, glow->glow_strength);
+		at += glow != NULL;
+		if (at < 16 || at >= lines - 6) print_item(&scene->items[k]);
+		at++;
+	}
+}
+
 static void dump_shapes(void) {
 	for (int i = 0; i < KIND_COUNT * 24; i++) {
-		enum Kind kind = KIND_ORDER[i / 24];
+		enum Kind kind = listed_kind(i / 24);
 		bool tall = i % 24 >= 12;
 		uint32_t seed = (uint32_t)(i % 12) + 1;
 		if (KINDS[kind].family == F_MESH) continue;
 		Arena *arena = arena_new();
 		Pattern p = pattern_random_of(seed, kind);
-		if (pattern_takes_outlines(&p)) p.has_lines = seed % 3 == 0;
+		/* To Linjal, bands with contour lines or without have no outlines. */
+		bool bands = kind == K_CONTOURS && p.variant != V_CONTOUR_LINES && !p.has_lines;
+		if (pattern_takes_outlines(&p) && !bands) p.has_lines = seed % 3 == 0;
 		Scene scene = scene_make(arena, &p, tall ? 1080 : 1920, tall ? 1920 : 1080);
-		printf("%s %g %g %u %d\n", KINDS[kind].id, scene.w, scene.h, seed, scene.count);
-		for (int k = 0; k < scene.count; k++)
-			if (k < 16 || k >= scene.count - 6) print_item(&scene.items[k]);
+		printf("%s %g %g %u", KINDS[kind].id, scene.w, scene.h, seed);
+		print_scene(&scene);
 		arena_free(arena);
 	}
 }
@@ -371,7 +454,7 @@ static void dump_link_read(void) {
 	printf("version %d\n", LINK_VERSION_FOLLOWED);
 	FILE *file = fopen("tests/ref/link-cases.txt", "r");
 	if (!file) return;
-	char json[1024], link[2048];
+	char json[4096], link[6000];
 	for (int i = 0; fgets(json, sizeof json, file);) {
 		json[strcspn(json, "\r\n")] = 0;
 		if (!json[0] || json[0] == '#') continue;
@@ -401,9 +484,8 @@ static void dump_link_read(void) {
 		}
 		Arena *arena = arena_new();
 		Scene scene = scene_make(arena, &p, 1920, 1080);
-		printf("%d %s %d\n", i++, kind->id, scene.count);
-		for (int k = 0; k < scene.count; k++)
-			if (k < 16 || k >= scene.count - 6) print_item(&scene.items[k]);
+		printf("%d %s", i++, kind->id);
+		print_scene(&scene);
 		arena_free(arena);
 	}
 	fclose(file);
@@ -428,7 +510,7 @@ int main(int argc, char **argv) {
 		const char *name;
 		void (*dump)(void);
 	} all[] = {{"num", dump_num}, {"options", dump_options}, {"old-options", dump_old_options}, {"colors", dump_colors}, {"cells", dump_cells}, {"sort", dump_sort},
-		{"mesh-scene", dump_mesh_scene}, {"old-mesh", dump_old_mesh}, {"shapes", dump_shapes}, {"v1-options", dump_v1_options},
+		{"mesh-scene", dump_mesh_scene}, {"old-mesh", dump_old_mesh}, {"shapes", dump_shapes}, {"v1-options", dump_v1_options}, {"v13-options", dump_v13_options},
 		{"v1-cells", dump_v1_cells}, {"v1-mesh-scene", dump_v1_mesh_scene}, {"link", dump_link}, {"link-read", dump_link_read}};
 	for (size_t i = 0; argc == 2 && i < sizeof all / sizeof *all; i++) {
 		if (strcmp(argv[1], all[i].name) == 0) {

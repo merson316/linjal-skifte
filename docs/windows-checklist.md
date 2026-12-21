@@ -41,6 +41,8 @@ signed: choose "More info", then "Run anyway".
 - [ ] After updating from an earlier version, the wallpaper stays as it was, and Previous still goes back.
 - [ ] Click a pattern or colours: the preview shows them, and nothing is ticked or unticked. Tick one:
       only the tick changes. "Use this as my wallpaper" puts the previewed pattern on the desktop.
+- [ ] After an update from 1.3 with every pattern ticked, Heat map and Dither are ticked, and marked New until
+      they're tried.
 - [ ] Another shows a new take on the preview's pattern; Random, any of the ticked ones.
 - [ ] Scroll the patterns with the wheel, by dragging the thin bar and with Tab. Nothing is clicked by
       scrolling, and the tick's corner looks right when the mouse is over it.

@@ -8,15 +8,19 @@ enum Kind {
 	K_TRIANGLES, K_SHARDS, K_SPLINTERS, K_SQUARES, K_HEXAGONS, K_STRIPES, K_RAYS,
 	K_WAVES, K_PEAKS, K_STEPS, K_BUBBLES, K_RINGS, K_DOTS, K_BLOBS, K_WASH,
 	K_CELLS, K_CUBES, K_BRICKS, K_HERRINGBONE, K_CHEVRONS, K_QUILT, K_PENROSE,
-	K_PLAID, K_SCALES, K_ARCHES, K_CONFETTI, K_CONTOURS, K_TRUCHET, K_FLOW, KIND_COUNT
+	K_PLAID, K_SCALES, K_ARCHES, K_CONFETTI, K_CONTOURS, K_TRUCHET, K_FLOW,
+	K_HEATMAP, K_DITHER, KIND_COUNT
 };
 #define OLD_KIND_COUNT (K_WASH + 1)
+#define V13_KIND_COUNT (K_FLOW + 1) /* in Skifte 1.1 to 1.3 */
 
 enum Family { F_MESH, F_LAYERS, F_STREWN, F_LINES, FAMILY_COUNT };
 enum Coloring { C_GRADIENT, C_PALETTE, C_FACETS, C_TILED };
 enum Shape { G_LINEAR, G_RADIAL, G_CONIC, G_SPIRAL };
 enum Line { L_SOLID, L_DASHED, L_DOTTED };
-enum Mark { M_MIXED, M_STRIP, M_CIRCLE, M_SQUARE, M_DIAMOND, M_TRIANGLE, M_HEXAGON, M_STAR, M_CROSS };
+enum Mark { M_MIXED, M_STRIP, M_CIRCLE, M_SQUARE, M_DIAMOND, M_TRIANGLE, M_HEXAGON, M_STAR, M_CROSS, M_RING };
+enum Ends { E_AUTO, E_ROUND, E_SQUARE, E_FLAT };
+enum Side { S_CENTER, S_INSIDE, S_OUTSIDE };
 
 /* A kind's own takes on itself, by their place in its list. */
 enum { V_BANDS, V_LINES };
@@ -27,17 +31,78 @@ enum { V_CORNERS, V_RAINBOWS, V_ROUND };
 enum { V_CONTOUR_LINES, V_CONTOUR_BANDS, V_CONTOUR_MAP };
 enum { V_ARCS, V_DIAGONALS, V_HALVES };
 enum { V_EVEN, V_TAPERED };
+enum { V_TRAILS, V_ARCS_OVER, V_ORBITS, V_STREETS };
+enum { V_CLOUDS, V_ORBS, V_BALLS, V_RIPPLES, V_SPIRAL, V_MARBLE, V_RIDGES, V_SEA, V_SWEEP };
 enum { V_UP, V_DOWN, V_CLASSIC }; /* the last as Skifte 1.0 had them: only its seeds give it */
 
 #define SET_COUNT 17
 #define OLD_SET_COUNT 12
 #define SET_RETIRED (SET_COUNT + 3) /* Woodland, which only old seeds still give */
 #define SET_LINK (SET_COUNT + 4)    /* the colours of a link that was opened */
-#define MOST_COLORS 5
+#define MOST_COLORS 12 /* in links; a set has 5 at most */
 
 typedef struct {
 	uint8_t r, g, b, a;
 } Rgba;
+
+/* What only a heat map goes by (HeatSchema in Linjal's schema.ts). Its lists are only in links: a
+ * seed gives one ground, one lot of specks, and no places. */
+#define ID_ROOM 25
+enum Ground { GROUND_NONE, GROUND_BANDS, GROUND_SQUARES, GROUND_HEXAGONS };
+enum Route { ROUTE_STRAIGHT, ROUTE_CURVED, ROUTE_WAVY, ROUTE_WANDERING };
+typedef struct {
+	char id[ID_ROOM];
+	enum Ground style;
+	double strength, steps, cell_size, cell_gap;
+} HeatGround;
+typedef struct {
+	char id[ID_ROOM];
+	double count, size, variation, spread, twinkle;
+} HeatSpecks;
+typedef struct {
+	char id[ID_ROOM];
+	double x, y, pull;
+} Hotspot;
+#define MOST_HOTSPOTS 24
+typedef struct {
+	char id[ID_ROOM];
+	uint8_t stops[MOST_HOTSPOTS], stop_count; /* the hotspots it goes through, by their place */
+	bool in_step;
+	enum Route route;
+	double bend, wave_count, path_count, fan, pulse_strength, pulse_count, pulse_speed, sway;
+} HeatConnection;
+#define MOST_LOTS 6
+#define MOST_CONNECTIONS 48
+typedef struct {
+	double path_count, bundling, linger, stray_share, reach, exposure, contrast, swell, glow_strength, glow_reach,
+		pulse_strength, pulse_count;
+	int ground_count, specks_count, point_count, connection_count;
+	HeatGround grounds[MOST_LOTS];
+	HeatSpecks specks[MOST_LOTS];
+	Hotspot points[MOST_HOTSPOTS];
+	HeatConnection connections[MOST_CONNECTIONS];
+} Heat;
+
+/* And what only a dither does. */
+enum Method { D_BAYER2, D_BAYER4, D_BAYER8, D_DOTS, D_LINES, D_CROSSHATCH, D_NOISE, D_SMOOTH, D_CRISP };
+typedef struct {
+	enum Method method;
+	bool inverts;
+	double strength, scale, brightness, contrast, warp, edge_fade, shrink, glitch, glow_strength, glow_reach;
+} Dither;
+
+/* What Linjal's links can say of any pattern, and seeds never do: as it is when nothing is said. */
+typedef struct {
+	bool has_line_color;
+	Rgba line_color;
+	double line_opacity, gap_scale, dash_scale, dash_offset; /* 1, 1, 1, 0 */
+	enum Ends ends;
+	enum Side side;
+	int heavy_every;     /* contours: 5 */
+	double shade_strength; /* 1 */
+	double color_offset, field_shift, field_reach, flow_shift; /* 0, 0, 0.25, 0 */
+} Finish;
+extern const Finish USUAL_FINISH;
 
 typedef struct {
 	enum Kind kind;
@@ -58,6 +123,9 @@ typedef struct {
 	int share_count;             /* as many as there are colours, or 0 if they're all alike */
 	int set; /* which colour set the colours are from */
 	uint32_t seed;
+	Finish finish;
+	Dither dither;
+	Heat heat;
 } Pattern;
 
 typedef struct {
@@ -69,9 +137,10 @@ typedef struct {
 	enum Family family;
 	Span sizes, counts;
 	int variant_count;
-	const char *variants[3];
+	const char *variants[9];
 	int mark_count;
 	enum Mark marks[7]; /* the first is its usual one */
+	bool later;         /* not in Skifte before 1.4 */
 } KindInfo;
 
 typedef struct {
@@ -94,14 +163,18 @@ Pattern pattern_random_of(uint32_t seed, enum Kind kind);
 /* What a seed gave before Linjal had more kinds. */
 Pattern pattern_random_old(uint32_t seed);
 
+/* What a seed gave in Skifte 1.1 to 1.3. For a kind, if there is one. */
+Pattern pattern_random_v13(uint32_t seed, const enum Kind *kind);
+
 /* What a seed gave in Skifte 1.0. For a kind, if there is one. */
 Pattern pattern_random_v1(uint32_t seed, const enum Kind *kind);
 
 /* A seed says above its 32 bits how many times what seeds give has changed since it was thrown, so
  * that a picture in use stays as it is. */
-#define SEED_V1 ((uint64_t)1 << 32)    /* from Skifte 1.0 */
-#define SEED_FIRST ((uint64_t)2 << 32) /* from before Linjal had more kinds */
-#define SEED_CHANGES 2                 /* one more each time, and one more for each of those above */
+#define SEED_V13 ((uint64_t)1 << 32)   /* from Skifte 1.1 to 1.3 */
+#define SEED_V1 ((uint64_t)2 << 32)    /* from Skifte 1.0 */
+#define SEED_FIRST ((uint64_t)3 << 32) /* from before Linjal had more kinds */
+#define SEED_CHANGES 3                 /* one more each time, and one more for each of those above */
 Pattern pattern_of(uint64_t seed);
 
 /* A colour's part of the whole, from 0 to 1. */
@@ -111,6 +184,10 @@ double pattern_share(const Pattern *pattern, int color);
 bool pattern_is_lines(const Pattern *pattern);
 /* Whether its filled shapes can have a line round them. */
 bool pattern_takes_outlines(const Pattern *pattern);
+
+/* A style as Linjal names it now, and whether its lines are on: its Contours have other names than
+ * Skifte's, whose bands with lines over them are V_CONTOUR_MAP. */
+const char *pattern_linjal_variant(const Pattern *pattern, bool *lines);
 
 /* Four colours made up from a seed that go together, dark first. */
 void pattern_made_up_colors(uint32_t seed, Rgba out[4]);

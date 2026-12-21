@@ -16,7 +16,7 @@ typedef struct {
 	const Pattern *p;
 	double w, h;
 	Scene scene;
-	int room;
+	int room, layer_room;
 	bool has_backdrop; /* the first item is what the others lie on */
 } Maker;
 
@@ -27,6 +27,9 @@ typedef struct {
 } Path;
 
 Item *add_item(Maker *m, enum ItemType type, Rgba color);
+/* What's added from here until the next, or the end, is one layer. */
+Layer *add_layer(Maker *m);
+void end_layer(Maker *m);
 void add_backdrop(Maker *m); /* the whole box in the first colour */
 
 void path_add(Maker *m, Path *path, Vec at);
@@ -51,6 +54,13 @@ void add_confetti(Maker *m);
 void add_truchet(Maker *m);
 void add_contours(Maker *m);
 void add_flow(Maker *m);
+void add_heatmap(Maker *m);
+void add_dither(Maker *m);
+
+/* The colour of lines a pattern draws of its own: the one chosen, if there is one. */
+static inline Rgba own_line(const Pattern *p, Rgba otherwise) {
+	return p->finish.has_line_color ? p->finish.line_color : otherwise;
+}
 
 static inline Vec center_at(const Maker *m) {
 	return (Vec){m->w * m->p->center_x, m->h * m->p->center_y};
@@ -71,8 +81,11 @@ static inline Rgba mark_ramp(const Pattern *p, double share) {
 /* A smooth field of noise, about 0 to 1 anywhere, with hills `scale` apart. */
 typedef struct {
 	double *values, scale, gain, whole;
+	Vec drift[4]; /* of each octave, in its own grid's squares */
 } Noise;
 Noise noise_make(Arena *arena, double seed, double scale, double roughness);
+/* Has each octave go round a circle of its own: as it was after a whole turn. */
+void noise_drift(Noise *noise, double turn, double reach);
 double noise_at(const Noise *noise, double x, double y);
 
 /* A line through places with fewer of them, none of those left out further than `tolerance` from
@@ -82,5 +95,16 @@ int line_simplify(Arena *arena, Vec *spots, int count, double tolerance);
 /* A smooth line through places, as Linjal's smoothLineParts: the two handles of the side from place
  * `i` to the next. */
 void line_handles(const Vec *spots, int count, bool closed, int i, Vec *out, Vec *into);
+
+/* Where a grid of samples over the box crosses a level. The outermost samples are a step outside it,
+ * and hold -1, so every line is closed; they're counted as on its edge. */
+typedef struct {
+	Vec *spots;
+	int n;
+	bool closed;
+} Contour;
+Contour *box_contours(Arena *arena, const double *values, int columns, int rows, double w, double h, double level,
+	int *count);
+bool contour_holds(const Contour *outline, Vec at);
 
 #endif

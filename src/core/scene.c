@@ -21,6 +21,27 @@ Item *add_item(Maker *m, enum ItemType type, Rgba color) {
 	return item;
 }
 
+Layer *add_layer(Maker *m) {
+	end_layer(m);
+	if (m->scene.layer_count == m->layer_room) {
+		int room = m->layer_room ? m->layer_room * 2 : 32;
+		Layer *grown = arena_alloc(m->arena, (size_t)room * sizeof(Layer));
+		for (int i = 0; i < m->scene.layer_count; i++) grown[i] = m->scene.layers[i];
+		m->scene.layers = grown;
+		m->layer_room = room;
+	}
+	Layer *layer = &m->scene.layers[m->scene.layer_count++];
+	*layer = (Layer){.first = m->scene.count, .count = -1, .opacity = 1};
+	return layer;
+}
+
+void end_layer(Maker *m) {
+	if (!m->scene.layer_count) return;
+	Layer *last = &m->scene.layers[m->scene.layer_count - 1];
+	if (last->count >= 0) return;
+	last->count = m->scene.count - last->first;
+}
+
 static Vec middle_of(Poly poly) {
 	Vec at = {0, 0};
 	for (int i = 0; i < poly.n; i++) {
@@ -134,21 +155,26 @@ static int *neighbourly(Maker *m, const Topology *topology, int cells) {
 }
 
 void set_stroke(Item *line, const Pattern *p, double width) {
+	const Finish *f = &p->finish;
 	line->width = width;
-	line->round_cap = p->line != L_DASHED;
+	line->cap = p->line == L_DASHED ? CAP_BUTT : CAP_ROUND;
 	if (p->line == L_DASHED) {
-		line->dash = width * 4;
-		line->gap = width * 3;
+		line->dash = width * 4 * f->dash_scale;
+		line->gap = width * 3 * f->gap_scale;
 	} else if (p->line == L_DOTTED) {
 		/* A dash too short to see, with round ends: a row of dots. */
 		line->dash = 0.01;
-		line->gap = width * 2.5;
+		line->gap = width * 2.5 * f->gap_scale;
 	}
+	if (f->ends != E_AUTO && p->line != L_DOTTED)
+		line->cap = f->ends == E_FLAT ? CAP_BUTT : f->ends == E_SQUARE ? CAP_SQUARE : CAP_ROUND;
+	line->dash_from = -f->dash_offset * (line->dash + line->gap);
+	line->opacity = f->line_opacity;
 }
 
 /* The colour of the lines between cells and round shapes: a darker shade of the first. */
 static Rgba outline_color(const Pattern *p) {
-	return color_mix(p->colors[0], (Rgba){0, 0, 0, 255}, 0.55);
+	return own_line(p, color_mix(p->colors[0], (Rgba){0, 0, 0, 255}, 0.55));
 }
 
 static void add_mesh(Maker *m) {
@@ -165,13 +191,15 @@ static void add_mesh(Maker *m) {
 		char key[32];
 		snprintf(key, sizeof key, "%.0f", rng_next(&names) * 4294967296.0);
 		double stray = hash_unit(key) - 0.5, shade = tiling.shade ? tiling.shade[i] : 0;
+		bool shaded = shade != 0;
+		shade *= p->finish.shade_strength;
 		Vec at = middle_of(topology.cells.v[i]);
 		Rgba color;
 		switch (p->coloring) {
 		case C_PALETTE: color = dealt(p, rng_next(&deal)); break;
 		case C_TILED: color = p->colors[tile[i]]; break;
 		case C_FACETS: color = facet_at(m, at, stray); break;
-		default: color = gradient_at(p, share_at(m, at) + (shade != 0 ? 0 : stray * cell_variation));
+		default: color = gradient_at(p, share_at(m, at) + (shaded ? 0 : stray * cell_variation));
 		}
 		if (shade != 0 && (p->coloring == C_PALETTE || p->coloring == C_GRADIENT))
 			color = color_shade(color, shade);
@@ -199,13 +227,20 @@ static void add_outlines(Maker *m) {
 	Scene filled = m->scene;
 	m->scene.items = NULL;
 	m->scene.count = m->room = 0;
+	/* To one side of its edge a line is twice as wide, and half of it doesn't show: outside it lies
+	 * under the shape, and inside only over it. */
+	enum Side side = m->p->finish.side;
 	for (int i = 0; i < filled.count; i++) {
-		*add_item(m, I_FILL, (Rgba){0}) = filled.items[i];
-		if (filled.items[i].type != I_FILL || (i == 0 && m->has_backdrop)) continue;
+		bool outlined = filled.items[i].type == I_FILL && !(i == 0 && m->has_backdrop);
+		if (!outlined || side != S_OUTSIDE) *add_item(m, I_FILL, (Rgba){0}) = filled.items[i];
+		if (!outlined) continue;
 		/* Arches that touch are one shape, with no line between them. */
 		int how = m->p->kind == K_ARCHES ? T_DROP_SHARED : 0;
 		Item *line = add_lines(m, filled.items[i].shape, how, outline_color(m->p), m->p->line_width);
-		line->opacity = filled.items[i].opacity;
+		line->opacity *= filled.items[i].opacity;
+		if (side != S_CENTER) line->width *= 2;
+		if (side == S_INSIDE) line->within = &filled.items[i].shape;
+		if (side == S_OUTSIDE) *add_item(m, I_FILL, (Rgba){0}) = filled.items[i];
 	}
 }
 
@@ -347,7 +382,7 @@ static void add_layers(Maker *m) {
 		if (lines) {
 			/* The top of each band alone. */
 			double share = layers == 1 ? 1 : (double)layer / (layers - 1);
-			add_lines(m, one_line(m, &path), T_OPEN, mark_ramp(p, share), p->line_width);
+			add_lines(m, one_line(m, &path), T_OPEN, own_line(p, mark_ramp(p, share)), p->line_width);
 			continue;
 		}
 		path_add(m, &path, (Vec){m->w, m->h});
@@ -501,6 +536,18 @@ static void add_wash(Maker *m) {
 	}
 }
 
+/* The colours turned by the finish's offset, each part of the way to the next one's: a whole turn
+ * through them is 1. All of a tiling's turn, and elsewhere all but the first, the ground. */
+static void turn_colors(Pattern *p) {
+	int first = KINDS[p->kind].family == F_MESH ? 0 : 1, count = p->color_count - first;
+	if (p->finish.color_offset == 0 || count < 2) return;
+	Rgba were[MOST_COLORS];
+	double steps = wrap(p->finish.color_offset) * count, whole = floor(steps);
+	for (int i = 0; i < count; i++) were[i] = p->colors[first + i];
+	for (int i = 0; i < count; i++)
+		p->colors[first + i] = color_mix(were[(i + (int)whole) % count], were[(i + (int)whole + 1) % count], steps - whole);
+}
+
 /* With a variant and marks that its kind has: its usual ones if it was given others. */
 static Pattern with_its_own(Pattern p) {
 	const KindInfo *kind = &KINDS[p.kind];
@@ -508,13 +555,14 @@ static Pattern with_its_own(Pattern p) {
 	for (int i = 0; i < kind->mark_count; i++) has_mark |= kind->marks[i] == p.mark;
 	if (!has_mark) p.mark = kind->marks[0];
 	if (p.variant < 0 || p.variant >= kind->variant_count) p.variant = 0;
+	turn_colors(&p);
 	return p;
 }
 
 Scene scene_make(Arena *arena, const Pattern *pattern, double w, double h) {
 	Pattern own = with_its_own(*pattern);
 	Maker m = {.arena = arena, .p = &own, .w = w, .h = h,
-		.scene = {w, h, {0x07, 0x08, 0x0b, 255}, NULL, 0}};
+		.scene = {.w = w, .h = h, .background = {0x07, 0x08, 0x0b, 255}}};
 	switch (own.kind) {
 	case K_WAVES:
 	case K_PEAKS:
@@ -531,8 +579,11 @@ Scene scene_make(Arena *arena, const Pattern *pattern, double w, double h) {
 	case K_CONTOURS: add_contours(&m); break;
 	case K_TRUCHET: add_truchet(&m); break;
 	case K_FLOW: add_flow(&m); break;
+	case K_HEATMAP: add_heatmap(&m); break;
+	case K_DITHER: add_dither(&m); break;
 	default: add_mesh(&m);
 	}
 	if (own.has_lines && pattern_takes_outlines(&own)) add_outlines(&m);
+	end_layer(&m);
 	return m.scene;
 }

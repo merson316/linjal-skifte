@@ -2,6 +2,7 @@
 
 #include <string.h>
 
+#include "color.h"
 #include "num.h"
 
 const int MINUTES[MINUTES_COUNT] = {1, 5, 15, 30, 60, 240, 720, 1440};
@@ -57,6 +58,11 @@ void settings_from_old(uint32_t *kinds, uint32_t *sets) {
 	/* Woodland, the second, has gone. */
 	if (*sets == ALL(OLD_SET_COUNT)) *sets = ALL(SET_COUNT);
 	else *sets = (*sets & 1) | (*sets & ALL(OLD_SET_COUNT)) >> 2 << 1;
+}
+
+uint32_t settings_more_kinds(uint32_t kinds, int known) {
+	if (known < 1 || known >= KIND_COUNT) return kinds;
+	return (kinds & ALL(known)) == ALL(known) ? ALL(KIND_COUNT) : kinds & ALL(known);
 }
 
 /* Whether a set is wanted, by its number. The one that has gone is while nothing's left out. */
@@ -115,6 +121,8 @@ static void give_colors(const Settings *s, uint64_t seed, Pattern *p, int choice
 	else
 		for (int i = 0; i < 4; i++)
 			p->colors[i] = of_number((choice == SET_OWN ? s->own_colors : s->accent_colors)[i]);
+	/* Light can't shine on paper. */
+	if (color_lightness(p->colors[0]) > 0.62) p->heat.glow_strength = 0;
 }
 
 Pattern settings_pick(const Settings *settings, uint64_t seed, uint64_t *used) {

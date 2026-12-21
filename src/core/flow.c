@@ -13,7 +13,7 @@ typedef struct Spot {
 
 typedef struct {
 	Maker *m;
-	Noise noise;
+	const Noise *noise;
 	double apart, step, base, swirl;
 	int columns, rows;
 	int *first; /* where every line's points are, in squares of `apart`, so nearness is asked of a few */
@@ -22,7 +22,7 @@ typedef struct {
 } Field;
 
 static double turn_at(const Field *f, Vec at) {
-	return f->base + (noise_at(&f->noise, at.x, at.y) - 0.5) * f->swirl;
+	return f->base + (noise_at(f->noise, at.x, at.y) - 0.5) * f->swirl;
 }
 
 static int square_of(const Field *f, Vec at) {
@@ -43,15 +43,30 @@ static bool is_in_box(const Field *f, Vec at) {
 	return at.x >= 0 && at.x <= f->m->w && at.y >= 0 && at.y <= f->m->h;
 }
 
+/* Half a step to see which way, then the whole step that way. */
+static Vec step_from(const Field *f, Vec at, int way) {
+	double turn = turn_at(f, at);
+	Vec half = {at.x + cos(turn) * f->step * 0.5 * way, at.y + sin(turn) * f->step * 0.5 * way};
+	turn = turn_at(f, half);
+	return (Vec){at.x + cos(turn) * f->step * way, at.y + sin(turn) * f->step * way};
+}
+
+/* As many steps again through land that has drifted, up to the box's edge. */
+static int retrace(const Field *f, Vec at, int way, Vec *spots, int count) {
+	int n = 0;
+	while (n < count) {
+		Vec next = step_from(f, at, way);
+		if (!is_in_box(f, next)) break;
+		spots[n++] = at = next;
+	}
+	return n;
+}
+
 /* On from a place one way or the other until something's in the way: how many points. */
 static int trace(const Field *f, Vec at, int way, Vec *spots, int most) {
 	int n = 0;
 	while (n < most) {
-		/* Half a step to see which way, then the whole step that way. */
-		double turn = turn_at(f, at);
-		Vec half = {at.x + cos(turn) * f->step * 0.5 * way, at.y + sin(turn) * f->step * 0.5 * way};
-		turn = turn_at(f, half);
-		Vec next = {at.x + cos(turn) * f->step * way, at.y + sin(turn) * f->step * way};
+		Vec next = step_from(f, at, way);
 		if (!is_in_box(f, next) || !is_clear(f, next, f->apart * 0.5)) break;
 		/* A line that curls back onto itself stops before it crosses. */
 		bool own = false;
@@ -104,7 +119,10 @@ void add_flow(Maker *m) {
 	Rng rng = rng_make(p->seed);
 	Field f = {.m = m, .apart = fmax(fmax(p->size, sqrt(m->w * m->h / 1800)), 4),
 		.base = p->angle * TAU / 360, .swirl = TAU * (0.15 + p->stray * 1.6)};
-	f.noise = noise_make(m->arena, p->seed + 11.0, f.apart * 7, 0.3);
+	Noise rest = noise_make(m->arena, p->seed + 11.0, f.apart * 7, 0.3), moved = rest;
+	double drift = p->finish.field_shift - js_round(p->finish.field_shift);
+	noise_drift(&moved, drift, p->finish.field_reach);
+	f.noise = &rest;
 	f.step = f.apart * 0.3;
 	f.columns = (int)(m->w / f.apart) + 3;
 	f.rows = (int)(m->h / f.apart) + 3;
@@ -114,6 +132,7 @@ void add_flow(Maker *m) {
 	Vec *back = arena_alloc(m->arena, (size_t)most * sizeof(Vec));
 	Vec *line = arena_alloc(m->arena, ((size_t)most * 2 + 1) * sizeof(Vec));
 	Polys lines = {0};
+	int(*laid)[3] = arena_alloc(m->arena, ((size_t)start_count + 1) * sizeof *laid); /* start, steps back and on */
 	for (int i = 0; i < start_count; i++) {
 		if (!is_in_box(&f, starts[i]) || !is_clear(&f, starts[i], f.apart * 0.9)) continue;
 		int behind = trace(&f, starts[i], -1, back, most), n = 0;
@@ -121,11 +140,25 @@ void add_flow(Maker *m) {
 		line[n++] = starts[i];
 		n += trace(&f, starts[i], 1, &line[n], most);
 		if (n < 5) continue;
+		memcpy(laid[lines.n], (int[]){i, behind, n - behind - 1}, sizeof *laid);
 		polys_add(m->arena, &lines, line, n);
 		take(&f, line, n);
 	}
+	/* The lines are laid out on the land at rest, and drift only bends them. */
+	f.noise = &moved;
+	for (int i = 0; drift != 0 && i < lines.n; i++) {
+		Vec start = starts[laid[i][0]];
+		int behind = retrace(&f, start, -1, back, laid[i][1]), n = 0;
+		while (n < behind) line[n] = back[behind - 1 - n], n++;
+		line[n++] = start;
+		n += retrace(&f, start, 1, &line[n], laid[i][2]);
+		lines.v[i] = (Poly){arena_alloc(m->arena, (size_t)n * sizeof(Vec)), n};
+		memcpy(lines.v[i].p, line, (size_t)n * sizeof(Vec));
+	}
 	Polys by_color[MOST_COLORS] = {{0}};
 	for (int i = 0; i < lines.n; i++) {
+		int color = (int)(rng_next(&rng) * marks);
+		if (lines.v[i].n < 2) continue;
 		Vec *spots = lines.v[i].p;
 		int n = line_simplify(m->arena, spots, lines.v[i].n, f.step * 0.08);
 		Path path = {0};
@@ -135,10 +168,10 @@ void add_flow(Maker *m) {
 			path_curve(m, &path, spots[k], out, into, spots[k + 1]);
 		}
 		path_add(m, &path, spots[n - 1]);
-		polys_add(m->arena, &by_color[(int)(rng_next(&rng) * marks)], path.p, path.n);
+		polys_add(m->arena, &by_color[color], path.p, path.n);
 	}
 	add_backdrop(m);
 	for (int i = 0; i < marks; i++)
 		if (by_color[i].n)
-			add_lines(m, by_color[i], T_OPEN, mark_colors(p)[i], p->line_width)->tapers = p->variant == V_TAPERED;
+			add_lines(m, by_color[i], T_OPEN, own_line(p, mark_colors(p)[i]), p->line_width)->tapers = p->variant == V_TAPERED;
 }

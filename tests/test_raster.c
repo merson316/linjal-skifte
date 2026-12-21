@@ -11,7 +11,7 @@ static uint8_t *pixel(uint8_t *pixels, int width, int x, int y) {
 }
 
 static Scene scene_of(Item *items, int count, double w, double h) {
-	return (Scene){w, h, BLACK, items, count};
+	return (Scene){.w = w, .h = h, .background = BLACK, .items = items, .count = count};
 }
 
 static Polys one(Poly *poly) { return (Polys){poly, 1, 1}; }
@@ -99,13 +99,13 @@ static void draws_line(Item line, uint8_t *out) {
 
 static void dashes_and_dots_lines(void) {
 	uint8_t *out = malloc(100 * 10 * 4);
-	draws_line((Item){.width = 4, .round_cap = true}, out);
+	draws_line((Item){.width = 4, .cap = CAP_ROUND}, out);
 	CHECK(pixel(out, 100, 50, 5)[0] == 255 && pixel(out, 100, 50, 2)[0] == 0);
 	CHECK(pixel(out, 100, 50, 3)[0] == 255 && pixel(out, 100, 50, 7)[0] == 0);
 	draws_line((Item){.width = 2, .dash = 8, .gap = 6}, out);
 	CHECK(pixel(out, 100, 4, 5)[0] == 255 && pixel(out, 100, 10, 5)[0] == 0);
 	CHECK(pixel(out, 100, 18, 5)[0] == 255 && pixel(out, 100, 24, 5)[0] == 0);
-	draws_line((Item){.width = 6, .dash = 0.01, .gap = 15, .round_cap = true}, out);
+	draws_line((Item){.width = 6, .dash = 0.01, .gap = 15, .cap = CAP_ROUND}, out);
 	CHECK(pixel(out, 100, 15, 5)[0] == 255 && pixel(out, 100, 22, 5)[0] == 0);
 	CHECK(pixel(out, 100, 17, 5)[0] > 200 && pixel(out, 100, 19, 5)[0] == 0);
 	/* Round: its corner is empty where a square's would be full. */
@@ -115,11 +115,11 @@ static void dashes_and_dots_lines(void) {
 
 static void tapers_and_colours_lines(void) {
 	uint8_t *out = malloc(100 * 10 * 4);
-	draws_line((Item){.width = 6, .tapers = true, .round_cap = true}, out);
+	draws_line((Item){.width = 6, .tapers = true, .cap = CAP_ROUND}, out);
 	CHECK(pixel(out, 100, 50, 3)[0] == 255 && pixel(out, 100, 10, 3)[0] == 0);
 	CHECK(pixel(out, 100, 90, 3)[0] == 0 && pixel(out, 100, 25, 5)[0] == 255);
 	/* Drawn once, however many pieces it's in. */
-	draws_line((Item){.width = 4, .opacity = 0.5, .dash = 3, .gap = 0.5, .round_cap = true}, out);
+	draws_line((Item){.width = 4, .opacity = 0.5, .dash = 3, .gap = 0.5, .cap = CAP_ROUND}, out);
 	for (int x = 2; x < 98; x++) CHECK(pixel(out, 100, x, 5)[0] <= 128);
 	draws_line((Item){.width = 4, .ramp = {RED, WHITE, BLACK}, .ramp_count = 3}, out);
 	CHECK_NEAR(pixel(out, 100, 0, 5)[2], 200, 2);
@@ -145,6 +145,77 @@ static void fades_a_patch_without_bands(void) {
 	free(out);
 }
 
+static void ends_lines_as_asked(void) {
+	uint8_t *out = malloc(100 * 10 * 4);
+	Vec p[] = {{20, 5}, {80, 5}};
+	Chain chain = {p, 2, false};
+	for (int cap = CAP_BUTT; cap <= CAP_SQUARE; cap++) {
+		Item line = {.type = I_LINE, .color = WHITE, .opacity = 1, .width = 6, .cap = (enum Cap)cap, .chains = &chain, .chain_count = 1};
+		Scene scene = scene_of(&line, 1, 100, 10);
+		CHECK(raster_draw(&scene, 100, 10, out));
+		CHECK((pixel(out, 100, 18, 5)[0] == 255) == (cap != CAP_BUTT) && (pixel(out, 100, 81, 5)[0] == 255) == (cap != CAP_BUTT));
+		CHECK((pixel(out, 100, 17, 2)[0] == 255) == (cap == CAP_SQUARE) && pixel(out, 100, 16, 5)[0] == 0);
+	}
+	/* Dashes that begin part of the way through one. */
+	draws_line((Item){.width = 2, .dash = 8, .gap = 6, .dash_from = 10}, out);
+	CHECK(pixel(out, 100, 1, 5)[0] == 0 && pixel(out, 100, 6, 5)[0] == 255 && pixel(out, 100, 14, 5)[0] == 0);
+	/* Only inside an outline. */
+	Vec q[] = {{0, 0}, {50, 0}, {50, 5}, {0, 5}};
+	Poly half = {q, 4};
+	Polys within = one(&half);
+	draws_line((Item){.width = 6, .within = &within}, out);
+	CHECK(pixel(out, 100, 40, 4)[0] == 255 && pixel(out, 100, 40, 5)[0] == 0 && pixel(out, 100, 60, 4)[0] == 0);
+	free(out);
+}
+
+static void draws_dots_and_specks(void) {
+	uint8_t *out = malloc(40 * 40 * 4);
+	const Vec spots[] = {{10, 10}, {30, 30}};
+	for (int i = 0; i < 5; i++) {
+		const enum Mark mark = (const enum Mark[]){M_SQUARE, M_CIRCLE, M_DIAMOND, M_CROSS, M_RING}[i];
+		Item dots = {.type = I_DOTS, .color = RED, .opacity = 1, .mark = mark, .size = 12, .spots = spots, .spot_count = 2};
+		Scene scene = scene_of(&dots, 1, 40, 40);
+		CHECK(raster_draw(&scene, 40, 40, out));
+		CHECK((pixel(out, 40, 30, 30)[2] > 190) == (mark != M_RING) && pixel(out, 40, 20, 20)[2] == 0);
+		CHECK(mark == M_RING || (pixel(out, 40, 25, 25)[2] > 100) == (mark == M_SQUARE)); /* its corner */
+		CHECK((pixel(out, 40, 15, 10)[2] > 100) == (mark != M_DIAMOND));
+	}
+	const Speck specks[] = {{{10, 20}, {20, 20}, 4}, {{30, 10}, {30.01, 10}, 8}};
+	Item item = {.type = I_SPECKS, .color = WHITE, .opacity = 1, .cap = CAP_ROUND, .specks = specks, .spot_count = 2};
+	Scene scene = scene_of(&item, 1, 40, 40);
+	CHECK(raster_draw(&scene, 40, 40, out));
+	CHECK(pixel(out, 40, 15, 20)[0] == 255 && pixel(out, 40, 15, 23)[0] == 0 && pixel(out, 40, 32, 10)[0] == 255);
+	free(out);
+}
+
+static void glows_and_fades_a_layer_as_one(void) {
+	enum { SIDE = 200 };
+	uint8_t *out = malloc(SIDE * SIDE * 4);
+	Vec p[] = {{80, 80}, {120, 80}, {120, 120}, {80, 120}}, q[] = {{90, 90}, {130, 90}, {130, 110}, {90, 110}};
+	Poly a = {p, 4}, b = {q, 4};
+	Item items[] = {{.type = I_FILL, .color = RED, .opacity = 1, .shape = one(&a)}, {.type = I_FILL, .color = RED, .opacity = 1, .shape = one(&b)}};
+	Layer layer = {0, 2, 0.5, 0, 0};
+	Scene scene = scene_of(items, 2, SIDE, SIDE);
+	scene.layers = &layer;
+	scene.layer_count = 1;
+	CHECK(raster_draw(&scene, SIDE, SIDE, out));
+	/* No stronger where they overlap. */
+	CHECK_NEAR(pixel(out, SIDE, 85, 85)[2], 100, 1);
+	CHECK_NEAR(pixel(out, SIDE, 100, 100)[2], 100, 1);
+	CHECK(pixel(out, SIDE, 70, 100)[2] == 0);
+	layer = (Layer){0, 2, 1, 40, 1};
+	for (int two = 0; two < 2; two++) {
+		/* A blur of 20: half as bright at a long side, and gone some way off. The same with two colours. */
+		if (two) items[1].color = (Rgba){200, 30, 8, 255};
+		CHECK(raster_draw(&scene, SIDE, SIDE, out));
+		CHECK(pixel(out, SIDE, 100, 100)[2] == 200);
+		int near = pixel(out, SIDE, 100, 70)[2], far = pixel(out, SIDE, 100, 40)[2];
+		CHECK(near > 40 && near < 70 && far > 0 && far < 12 && pixel(out, SIDE, 100, 5)[2] <= 1);
+		CHECK_NEAR(pixel(out, SIDE, 100, 70)[2], pixel(out, SIDE, 100, 129)[2], 2);
+	}
+	free(out);
+}
+
 static void refuses_sizes_out_of_range(void) {
 	Pattern p = pattern_random(1);
 	uint8_t out[4];
@@ -162,6 +233,9 @@ int main(void) {
 	tapers_and_colours_lines();
 	dashes_and_dots_lines();
 	fades_a_patch_without_bands();
+	ends_lines_as_asked();
+	draws_dots_and_specks();
+	glows_and_fades_a_layer_as_one();
 	refuses_sizes_out_of_range();
 	CHECK_DONE();
 }

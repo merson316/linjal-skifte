@@ -4,6 +4,7 @@
 #include <string.h>
 
 #include "check.h"
+#include "core/own.h"
 #include "core/settings.h"
 
 static const char *const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
@@ -59,10 +60,10 @@ static void reads_linjals(void) {
 	/* Only the pattern is needed; what's missing is as Linjal has it at first. */
 	link_of("{\"pattern\":{\"kind\":\"flow\",\"colors\":[\"#000000\",\"#ffffff\"]}}", false, link);
 	CHECK(link_read(link, &p) && p.kind == K_FLOW && p.color_count == 2 && p.size > 0 && p.count > 0);
-	/* Too many colours keep the first. */
+	/* More colours than any set has, as Linjal's moving examples. */
 	link_of("{\"pattern\":{\"kind\":\"waves\",\"colors\":[\"#000000\",\"#111111\",\"#222222\",\"#333333\","
 		"\"#444444\",\"#555555\",\"#666666\"],\"colorShares\":[1,2,3,4,5,6,7]}}", false, link);
-	CHECK(link_read(link, &p) && p.color_count == MOST_COLORS && p.colors[4].r == 0x44 && p.share_count == MOST_COLORS);
+	CHECK(link_read(link, &p) && p.color_count == 7 && p.colors[6].r == 0x66 && p.share_count == 7);
 }
 
 static void refuses_others(void) {
@@ -113,12 +114,12 @@ static void copies_large_shares(void) {
 	Pattern p;
 	link_of("{\"pattern\":{\"kind\":\"scales\",\"colors\":[\"#000000\",\"#111111\",\"#222222\",\"#333333\","
 		"\"#444444\"],\"colorShares\":[99.5,99.5,99.5,0.5,49.75]}}", false, link);
-	CHECK(link_read(link, &p) && p.share_count == MOST_COLORS && p.shares[0] == 250 && p.shares[3] == 1 &&
+	CHECK(link_read(link, &p) && p.share_count == 5 && p.shares[0] == 250 && p.shares[3] == 1 &&
 		p.shares[4] == 125);
 	CHECK(link_make(&p, 100, 1920, 1080, again) && strstr(again, "linjal.app/patterns#"));
 	Pattern q;
-	CHECK(link_read(again, &q) && q.share_count == MOST_COLORS);
-	for (int i = 0; i < MOST_COLORS; i++) CHECK(q.shares[i] == p.shares[i]);
+	CHECK(link_read(again, &q) && q.share_count == 5);
+	for (int i = 0; i < 5; i++) CHECK(q.shares[i] == p.shares[i]);
 }
 
 /* A link of the JSON given, as Linjal makes them. */
@@ -147,9 +148,26 @@ static void reads_each_version(void) {
 		"\"grid\":{\"kindsAsOf\":3,\"ownTiles\":{}}}", &p) == LINK_READ && p.kind == K_WAVES);
 	CHECK(read_json("{\"v\":3,\"pattern\":{\"kind\":\"contours\",\"variant\":\"outlined\","
 		"\"colors\":[\"#000000\",\"#ffffff\"]}}", &p) == LINK_READ && p.variant == V_CONTOUR_BANDS && !p.has_lines);
-	CHECK(read_json("{\"v\":3,\"pattern\":{\"kind\":\"heatmap\",\"heat\":{\"points\":[]},\"colors\":[\"#000000\"]}}", &p) == LINK_NEWER);
-	CHECK(read_json("{\"v\":3,\"pattern\":{\"kind\":\"dither\",\"colors\":[\"#000000\"]}}", &p) == LINK_NEWER);
-	CHECK(read_json("{\"v\":3,\"pattern\":{\"kind\":\"dots\",\"markShape\":\"ring\",\"colors\":[\"#000000\"]}}", &p) == LINK_NEWER);
+	CHECK(read_json("{\"v\":3,\"pattern\":{\"kind\":\"heatmap\",\"variant\":\"arcs\",\"heat\":{\"pathCount\":7,\"grounds\":[],\"points\":["
+		"{\"id\":\"p1\",\"x\":0.25},{\"id\":\"p2\",\"pull\":0}],\"connections\":[{\"id\":\"c4\",\"pointIds\":[\"p2\",\"gone\",\"p1\"],"
+		"\"route\":\"wavy\",\"isInStep\":true}]},\"colors\":[\"#000000\"]}}", &p) == LINK_READ);
+	CHECK(p.kind == K_HEATMAP && p.variant == V_ARCS_OVER && p.heat.path_count == 7 && p.heat.ground_count == 0);
+	CHECK(p.heat.specks_count == 1 && p.heat.point_count == 2 && p.heat.points[0].x == 0.25 && p.heat.points[0].pull == 0.7);
+	CHECK(p.heat.connection_count == 1 && p.heat.connections[0].stop_count == 2 && p.heat.connections[0].stops[0] == 1);
+	CHECK(p.heat.connections[0].in_step && p.heat.connections[0].route == ROUTE_WAVY && p.heat.connections[0].path_count == 14);
+	CHECK(read_json("{\"v\":3,\"pattern\":{\"kind\":\"dither\",\"markShape\":\"ring\",\"dither\":{\"method\":\"crisp\",\"inverts\":true},"
+		"\"colors\":[\"#000000\"]}}", &p) == LINK_READ && p.dither.method == D_CRISP && p.dither.inverts && p.mark == M_RING);
+	/* What Linjal wouldn't take, and what may come later. */
+	CHECK(read_json("{\"v\":3,\"pattern\":{\"kind\":\"heatmap\",\"heat\":{\"pathCount\":4000}}}", &p) == LINK_NOT);
+	CHECK(read_json("{\"v\":3,\"pattern\":{\"kind\":\"heatmap\",\"heat\":{\"points\":[{\"x\":0.5}]}}}", &p) == LINK_NOT);
+	CHECK(read_json("{\"v\":3,\"pattern\":{\"kind\":\"heatmap\",\"heat\":{\"points\":[{\"id\":\"a\\\"b\"}]}}}", &p) == LINK_NOT);
+	CHECK(read_json("{\"v\":3,\"pattern\":{\"kind\":\"heatmap\",\"heat\":{\"grounds\":[{\"id\":\"g1\",\"style\":\"fog\"}]}}}", &p) == LINK_NEWER);
+	CHECK(read_json("{\"v\":3,\"pattern\":{\"kind\":\"dither\",\"dither\":{\"method\":\"bayer16\"}}}", &p) == LINK_NEWER);
+	/* Lines as they're finished; before version 2 a colour was only for those between shapes. */
+	CHECK(read_json("{\"v\":2,\"pattern\":{\"kind\":\"flow\",\"lineColor\":\"#ff0000\",\"lineEnds\":\"flat\",\"lineOpacity\":0.5}}", &p) ==
+		LINK_READ && p.finish.has_line_color && p.finish.ends == E_FLAT && p.finish.line_opacity == 0.5);
+	CHECK(read_json("{\"v\":1,\"pattern\":{\"kind\":\"flow\",\"lineColor\":\"#ff0000\"}}", &p) == LINK_READ && !p.finish.has_line_color);
+	CHECK(read_json("{\"v\":1,\"pattern\":{\"kind\":\"squares\",\"lineColor\":\"#ff0000\"}}", &p) == LINK_READ && p.finish.has_line_color);
 	/* A pattern that moves is read as it is when still. */
 	CHECK(read_json("{\"v\":2,\"pattern\":{\"kind\":\"waves\",\"colors\":[\"#000000\"]},\"motion\":{\"duration\":4,"
 		"\"tracks\":[{\"property\":\"angle\",\"keys\":[{\"id\":\"a\",\"time\":0,\"value\":0}]}]}}", &p) == LINK_READ);
@@ -163,6 +181,36 @@ static void reads_each_version(void) {
 	CHECK(read_json("{\"v\":\"two\",\"pattern\":{\"kind\":\"waves\",\"colors\":[\"#000000\"]}}", &p) == LINK_NOT);
 	CHECK(read_json("{\"v\":2,\"pattern\":{\"kind\":7,\"colors\":[\"#000000\"]}}", &p) == LINK_NOT);
 	CHECK(link_read_how("https://linjal.app/patterns#!!!!", &p) == LINK_NOT);
+}
+
+/* As long as they get: all the hotspots and connections there can be. */
+static void copies_a_full_heat_map(void) {
+	static char link[LINK_ROOM], again[LINK_ROOM];
+	Pattern p = pattern_random_of(3, K_HEATMAP), q;
+	for (int i = 0; i < 12; i++) {
+		p.heat.points[i] = hotspot_default();
+		snprintf(p.heat.points[i].id, ID_ROOM, "p%d", i + 1);
+		p.heat.points[i].x = i / 13.0;
+	}
+	p.heat.point_count = 12;
+	for (int i = 0; i < 24; i++) {
+		p.heat.connections[i] = connection_default();
+		snprintf(p.heat.connections[i].id, ID_ROOM, "c%d", i + 1);
+		p.heat.connections[i].stop_count = 2;
+		p.heat.connections[i].stops[0] = (uint8_t)(i % 12);
+		p.heat.connections[i].stops[1] = (uint8_t)((i + 5) % 12);
+	}
+	p.heat.connection_count = 24;
+	CHECK(link_make(&p, 100, 1920, 1080, link) && link_read(link, &q) && q.heat.connection_count == 24);
+	CHECK(link_make(&q, 100, 1920, 1080, again) && strcmp(link, again) == 0);
+	/* And too long is refused, not cut short. */
+	for (int i = 0; i < MOST_CONNECTIONS; i++) {
+		p.heat.connections[i] = p.heat.connections[i % 24];
+		p.heat.connections[i].stop_count = MOST_HOTSPOTS;
+		memset(p.heat.connections[i].id, 'a', ID_ROOM - 1);
+	}
+	p.heat.connection_count = MOST_CONNECTIONS;
+	CHECK(!link_make(&p, 100, 1920, 1080, link));
 }
 
 /* Every link Linjal made for the fixtures reads, with nothing taken as newer. */
@@ -187,6 +235,7 @@ static void reads_every_fixture(void) {
 int main(void) {
 	reads_each_version();
 	reads_every_fixture();
+	copies_a_full_heat_map();
 	copies_large_shares();
 	reads_short_links();
 	reads_its_own();

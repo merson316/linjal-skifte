@@ -7,6 +7,7 @@
 Rgba color_hsv(double h, double s, double v); /* hue in degrees, the rest 0 to 1 */
 Rgba color_mix(Rgba from, Rgba to, double t);
 Rgba color_shade(Rgba color, double amount); /* -1 darkest to 1 lightest, same hue */
+double color_lightness(Rgba color); /* 0 to 1 */
 Rgba color_ramp(const Rgba *colors, int count, double share);
 
 #endif

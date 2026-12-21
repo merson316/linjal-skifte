@@ -5,6 +5,7 @@
 
 #include "color.h"
 #include "num.h"
+#include "own.h"
 
 #define LAYERED 2, {"bands", "lines"}
 #define NO_VARIANTS 0, {0}
@@ -50,12 +51,17 @@ const KindInfo KINDS[KIND_COUNT] = {
 	[K_TRUCHET] = {"Truchet", "truchet", F_LINES, {20, 70}, USUAL_COUNTS,
 		3, {"arcs", "lines", "triangles"}, NO_MARKS},
 	[K_FLOW] = {"Flow", "flow", F_LINES, {10, 36}, USUAL_COUNTS, 2, {"even", "tapered"}, NO_MARKS},
+	[K_HEATMAP] = {"Heat map", "heatmap", F_LINES, {16, 70}, {3, 9}, 4, {"trails", "arcs", "orbits", "streets"},
+		3, {M_CIRCLE, M_SQUARE, M_STRIP}, .later = true},
+	[K_DITHER] = {"Dither", "dither", F_STREWN, {6, 16}, {2, 7},
+		9, {"clouds", "orbs", "balls", "ripples", "spiral", "marble", "ridges", "waves", "sweep"},
+		5, {M_SQUARE, M_CIRCLE, M_DIAMOND, M_CROSS, M_RING}, .later = true},
 };
 
 const enum Kind KIND_ORDER[KIND_COUNT] = {K_TRIANGLES, K_SHARDS, K_SPLINTERS, K_CELLS, K_SQUARES,
 	K_HEXAGONS, K_CUBES, K_BRICKS, K_HERRINGBONE, K_CHEVRONS, K_QUILT, K_PENROSE, K_STRIPES, K_RAYS,
 	K_WAVES, K_PEAKS, K_STEPS, K_RINGS, K_PLAID, K_SCALES, K_ARCHES, K_WASH,
-	K_BUBBLES, K_DOTS, K_BLOBS, K_CONFETTI, K_CONTOURS, K_TRUCHET, K_FLOW};
+	K_BUBBLES, K_DOTS, K_BLOBS, K_CONFETTI, K_DITHER, K_CONTOURS, K_TRUCHET, K_FLOW, K_HEATMAP};
 
 const ColorSet SETS[SET_COUNT] = {
 	{"Dusk", 4, {0x1d1b4b, 0x7a3cff, 0xff3d81, 0xffc53d}},
@@ -102,7 +108,7 @@ static void take_colors(Pattern *p, const ColorSet *set, bool reversed, bool few
 
 bool pattern_is_lines(const Pattern *p) {
 	switch (p->kind) {
-	case K_FLOW: return true;
+	case K_FLOW: case K_HEATMAP: return true;
 	case K_TRUCHET: return p->variant != V_HALVES;
 	case K_CONTOURS: return p->variant == V_CONTOUR_LINES;
 	case K_WAVES: case K_PEAKS: case K_STEPS: return p->variant == V_LINES;
@@ -111,23 +117,41 @@ bool pattern_is_lines(const Pattern *p) {
 }
 
 bool pattern_takes_outlines(const Pattern *p) {
-	return KINDS[p->kind].family != F_MESH && p->kind != K_WASH && !pattern_is_lines(p);
+	return KINDS[p->kind].family != F_MESH && p->kind != K_WASH && p->kind != K_DITHER && !pattern_is_lines(p);
 }
 
+const char *pattern_linjal_variant(const Pattern *p, bool *lines) {
+	const KindInfo *kind = &KINDS[p->kind];
+	*lines = p->has_lines;
+	if (!kind->variant_count) return "";
+	if (p->kind == K_CONTOURS && p->variant == V_CONTOUR_MAP && !p->has_lines) {
+		*lines = true;
+		return "bands";
+	}
+	if (p->kind == K_CONTOURS && p->variant == V_CONTOUR_BANDS && p->has_lines) return "outlined";
+	return kind->variants[p->variant];
+}
+
+/* When a seed was thrown. */
+enum Age { AGE_V1, AGE_V13, AGE_NOW };
+
 /* A family first, then a kind in it, so the many tilings don't crowd out the few kinds of lines. */
-static enum Kind pick_kind(Rng *rng) {
+static enum Kind pick_kind(Rng *rng, enum Age age) {
 	enum Family family = (enum Family)pick(rng, FAMILY_COUNT);
 	int first = 0, count = 0;
 	while (KINDS[KIND_ORDER[first]].family != family) first++;
-	while (first + count < KIND_COUNT && KINDS[KIND_ORDER[first + count]].family == family) count++;
+	while (first + count < KIND_COUNT && KINDS[KIND_ORDER[first + count]].family == family &&
+		!(age != AGE_NOW && KINDS[KIND_ORDER[first + count]].later))
+		count++;
 	return KIND_ORDER[first + pick(rng, count)];
 }
 
-static Pattern throw_all(uint32_t seed, const enum Kind *wanted, bool v1) {
+static Pattern throw_all(uint32_t seed, const enum Kind *wanted, enum Age age) {
 	/* The draws are in Linjal's order: each one moves the next along. */
 	Rng rng = rng_make((double)seed * 2654435761.0 + 17);
-	Pattern p = {0};
-	p.kind = pick_kind(&rng);
+	Pattern p = {.finish = USUAL_FINISH};
+	bool v1 = age == AGE_V1;
+	p.kind = pick_kind(&rng, age);
 	if (wanted) p.kind = *wanted;
 	const KindInfo *kind = &KINDS[p.kind];
 	p.set = pick(&rng, SET_COUNT);
@@ -167,22 +191,24 @@ static Pattern throw_all(uint32_t seed, const enum Kind *wanted, bool v1) {
 	}
 	if (p.kind == K_RAYS && rng_next(&rng) < 0.45)
 		p.twist = js_round((rng_next(&rng) - 0.5) * 30) / 10 + 0.0;
-	if ((p.kind == K_ARCHES || p.kind == K_CONTOURS) && rng_next(&rng) < 0.3)
+	if ((p.kind == K_ARCHES || p.kind == K_CONTOURS || p.kind == K_DITHER) && rng_next(&rng) < 0.3)
 		p.gap = share(&rng, 0.04, 0.25);
 	p.seed = (uint32_t)between(&rng, 1, 9999);
 	/* Now and then some of the colours take more than the rest. */
-	if (v1 || rng_next(&rng) >= 0.25) return p;
-	p.share_count = p.color_count;
+	if (!v1 && rng_next(&rng) < 0.25) p.share_count = p.color_count;
 	for (int i = 0; i < p.share_count; i++)
 		p.shares[i] = (const uint8_t[]){1, 1, 1, 3, 5}[pick(&rng, 5)];
+	own_throw(&p, &rng);
 	return p;
 }
 
-Pattern pattern_random(uint32_t seed) { return throw_all(seed, NULL, false); }
+Pattern pattern_random(uint32_t seed) { return throw_all(seed, NULL, AGE_NOW); }
 
-Pattern pattern_random_of(uint32_t seed, enum Kind kind) { return throw_all(seed, &kind, false); }
+Pattern pattern_random_of(uint32_t seed, enum Kind kind) { return throw_all(seed, &kind, AGE_NOW); }
 
-Pattern pattern_random_v1(uint32_t seed, const enum Kind *kind) { return throw_all(seed, kind, true); }
+Pattern pattern_random_v1(uint32_t seed, const enum Kind *kind) { return throw_all(seed, kind, AGE_V1); }
+
+Pattern pattern_random_v13(uint32_t seed, const enum Kind *kind) { return throw_all(seed, kind, AGE_V13); }
 
 double pattern_share(const Pattern *p, int color) {
 	if (!p->share_count) return 1.0 / p->color_count;
@@ -196,7 +222,7 @@ static int old_set(int number) { return number == 0 ? 0 : number == 1 ? SET_RETI
 
 Pattern pattern_random_old(uint32_t seed) {
 	Rng rng = rng_make((double)seed * 2654435761.0 + 17);
-	Pattern p = {.center_x = 0.5, .center_y = 0.5, .old = true};
+	Pattern p = {.center_x = 0.5, .center_y = 0.5, .old = true, .finish = USUAL_FINISH};
 	p.kind = (enum Kind)pick(&rng, OLD_KIND_COUNT);
 	const KindInfo *kind = &KINDS[p.kind];
 	p.mark = kind->marks[0];
@@ -221,7 +247,8 @@ Pattern pattern_random_old(uint32_t seed) {
 
 Pattern pattern_of(uint64_t seed) {
 	seed &= ((uint64_t)1 << 48) - 1; /* what's above is for the settings */
-	if (seed < SEED_V1) return pattern_random((uint32_t)seed);
+	if (seed < SEED_V13) return pattern_random((uint32_t)seed);
+	if (seed < SEED_V1) return pattern_random_v13((uint32_t)seed, NULL);
 	if (seed < SEED_FIRST) return pattern_random_v1((uint32_t)seed, NULL);
 	Pattern p = pattern_random_old((uint32_t)seed);
 	/* Dots took no notice of it, and grew as they now do by half. */

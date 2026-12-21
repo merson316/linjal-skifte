@@ -77,6 +77,7 @@ Settings store_load(void) {
 	uint32_t sets = (uint32_t)get_number(SETTINGS, MAIN, L"colours", (1 << OLD_SET_COUNT) - 1);
 	settings_from_old(&kinds, &sets);
 	s.kinds = (uint32_t)get_number(SETTINGS, MAIN, L"kinds", kinds);
+	s.kinds = settings_more_kinds(s.kinds, (int)get_number(SETTINGS, MAIN, L"kinds-known", V13_KIND_COUNT));
 	s.sets = (uint32_t)get_number(SETTINGS, MAIN, L"sets", sets);
 	s.made_up = get_number(SETTINGS, MAIN, L"made-up", s.made_up) != 0;
 	s.own = get_number(SETTINGS, MAIN, L"own", s.own) != 0;
@@ -108,6 +109,7 @@ bool store_save(const Settings *s) {
 	return put_number(SETTINGS, MAIN, L"minutes", s->wallpaper_minutes) &&
 		put_number(SETTINGS, MAIN, L"seconds", s->saver_seconds) &&
 		put_number(SETTINGS, MAIN, L"kinds", s->kinds) &&
+		put_number(SETTINGS, MAIN, L"kinds-known", KIND_COUNT) &&
 		put_number(SETTINGS, MAIN, L"sets", s->sets) &&
 		put_number(SETTINGS, MAIN, L"made-up", s->made_up) &&
 		put_number(SETTINGS, MAIN, L"own", s->own) &&

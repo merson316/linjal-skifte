@@ -5,7 +5,7 @@
 
 #include "core/link.h"
 
-#define ANSWER_MOST 8192
+#define ANSWER_MOST LINK_ROOM
 #define WAIT_MS 8000
 
 typedef HINTERNET(WINAPI *Open)(LPCWSTR, DWORD, LPCWSTR, LPCWSTR, DWORD);

@@ -5,7 +5,7 @@
 
 #include "pattern.h"
 
-#define LINK_ROOM 1300
+#define LINK_ROOM 16200 /* most are under 2,000; a heat map with many places drawn between is longer */
 
 /* A link that opens a pattern on Linjal's own page. The pattern is in the link itself, after the #,
  * which browsers don't send to the site, so nothing is kept anywhere and the link doesn't expire.
@@ -16,7 +16,7 @@ bool link_make(const Pattern *pattern, int percent, int screen_w, int screen_h, 
 /* Linjal's links say which version of its patterns they were made for ("v"), and Linjal draws each
  * as that version did. Skifte draws as the version in tests/ref/PIN does, and reads links up to a
  * newer one by taking each later version's change back (docs/following-linjal.md). */
-#define LINK_VERSION_FOLLOWED 1 /* Linjal's at tests/ref/PIN; Skifte's own links say it */
+#define LINK_VERSION_FOLLOWED 3 /* Linjal's at tests/ref/PIN; Skifte's own links say it */
 #define LINK_VERSION_READ 3     /* the newest that Skifte reads */
 
 /* Newer: a later version, or a kind, style or other name that Skifte doesn't know, which it

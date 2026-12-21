@@ -9,7 +9,7 @@ UNITS := $(patsubst tests/test_%.c,%,$(wildcard tests/test_*.c))
 MINGW := x86_64-w64-mingw32
 WIN := $(wildcard src/win/*.c)
 WINFLAGS := $(WARN) -Os -municode -mwindows -DUNICODE -D_UNICODE -D_WIN32_WINNT=0x0A00 \
-	-ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables
+	-ffunction-sections -fno-asynchronous-unwind-tables
 
 .PHONY: win test fixtures clean $(FIXTURES:%=check-%) $(UNITS:%=unit-%)
 test: $(FIXTURES:%=check-%) $(UNITS:%=unit-%)

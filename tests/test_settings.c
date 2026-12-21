@@ -159,7 +159,7 @@ static void keeps_old_seeds(void) {
 	int kept = 0;
 	for (uint32_t seed = 0; seed < 500; seed++) {
 		Pattern p = settings_pick(&s, SEED_FIRST | seed, &used);
-		CHECK(p.set == 3 && (p.kind == K_RINGS || p.kind == K_PENROSE) && p.old == (used >> 32 == 2));
+		CHECK(p.set == 3 && (p.kind == K_RINGS || p.kind == K_PENROSE) && p.old == (used >> 32 == 3));
 		kept += p.old;
 	}
 	CHECK(kept > 0 && kept < 20);
@@ -364,6 +364,10 @@ static void takes_over_old_choices(void) {
 	kinds = sets = 0;
 	settings_from_old(&kinds, &sets);
 	CHECK(!kinds && !sets);
+	/* All the 29 of Skifte 1.3 takes in what's new, and fewer doesn't. */
+	CHECK(settings_more_kinds((1u << V13_KIND_COUNT) - 1, V13_KIND_COUNT) == (1u << KIND_COUNT) - 1);
+	CHECK(settings_more_kinds(1u << K_RINGS | 1, V13_KIND_COUNT) == (1u << K_RINGS | 1));
+	CHECK(settings_more_kinds((1u << V13_KIND_COUNT) - 1, KIND_COUNT) == (1u << V13_KIND_COUNT) - 1); /* turned off since */
 }
 
 static void reads_seeds_as_kept(void) {

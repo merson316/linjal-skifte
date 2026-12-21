@@ -12,7 +12,16 @@ enum ItemType {
 	I_MESH_CELL, /* the same, side by side with the cells before and after it */
 	I_LINE,      /* chains stroked with a colour */
 	I_RADIAL,    /* a colour over everything, fading out from a place */
+	I_DOTS,      /* many marks alike, in a colour */
+	I_SPECKS,    /* many short lines of a colour, each with a width of its own */
 };
+
+enum Cap { CAP_BUTT, CAP_ROUND, CAP_SQUARE };
+
+typedef struct {
+	Vec from, to;
+	double width;
+} Speck;
 
 typedef struct {
 	enum ItemType type;
@@ -22,20 +31,36 @@ typedef struct {
 	const Chain *chains;
 	int chain_count;
 	double width, dash, gap; /* dash 0 is a solid line */
+	double dash_from;        /* how far into a dash and its gap a line starts */
 	bool tapers;             /* from nothing at each end to its width in the middle */
 	Rgba ramp[MOST_COLORS];  /* colours along an angle in place of the one, if there are any */
 	int ramp_count;
 	double ramp_angle;
-	bool round_cap;
+	enum Cap cap;
+	const Polys *within;     /* a line only shows inside these outlines, if there are any */
+	enum Mark mark;
+	double size; /* of dots, across */
+	const Vec *spots;
+	const Speck *specks;
+	int spot_count; /* of either */
 	Vec center;
 	double radius;
 } Item;
+
+/* Items drawn together as one: faded as one, and with a glow behind all of them. */
+typedef struct {
+	int first, count;
+	double opacity;
+	double glow_radius, glow_strength; /* a radius of 0 is none */
+} Layer;
 
 typedef struct {
 	double w, h;
 	Rgba background;
 	Item *items; /* the lowest first */
 	int count;
+	Layer *layers; /* of some of them, in their order */
+	int layer_count;
 } Scene;
 
 /* A pattern as flat shapes, laid out in a box from 0,0 to w,h. */

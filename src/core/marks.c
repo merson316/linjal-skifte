@@ -234,6 +234,7 @@ void add_truchet(Maker *m) {
 	Item *item = add_lines(m, lines, T_OPEN, mark_colors(p)[0], p->line_width);
 	if (marks < 2) return;
 	for (int i = 0; i < marks; i++) item->ramp[i] = mark_colors(p)[i];
-	item->ramp_count = marks;
+	item->color = own_line(p, item->color);
+	item->ramp_count = p->finish.has_line_color ? 0 : marks;
 	item->ramp_angle = p->angle;
 }

@@ -11,12 +11,20 @@
 
 Noise noise_make(Arena *arena, double seed, double scale, double roughness) {
 	Noise noise = {arena_alloc(arena, SIDE * SIDE * sizeof(double)), fmax(scale, 1),
-		0.25 + roughness * 0.35, 0};
+		0.25 + roughness * 0.35, 0, {{0, 0}}};
 	Rng rng = rng_make(seed * 92821 + 3);
 	for (int i = 0; i < SIDE * SIDE; i++) noise.values[i] = rng_next(&rng);
 	double gain = 1;
 	for (int i = 0; i < OCTAVES; i++, gain *= noise.gain) noise.whole += gain;
 	return noise;
+}
+
+void noise_drift(Noise *noise, double turn, double reach) {
+	static const int paces[OCTAVES] = {1, -1, 2, -3};
+	for (int i = 0; i < OCTAVES && turn != 0; i++) {
+		double start = i * 1.9, angle = TAU * turn * paces[i] + start;
+		noise->drift[i] = (Vec){reach * (cos(angle) - cos(start)), reach * (sin(angle) - sin(start))};
+	}
 }
 
 static double smooth(double t) { return t * t * t * (t * (t * 6 - 15) + 10); }
@@ -35,7 +43,7 @@ double noise_at(const Noise *noise, double x, double y) {
 	double sum = 0, gain = 1, fine = 1 / noise->scale;
 	/* Each octave is moved a little so their grids don't line up. */
 	for (int i = 0; i < OCTAVES; i++, gain *= noise->gain, fine *= 2)
-		sum += noise_once(noise, x * fine + i * 31.7, y * fine - i * 17.3) * gain;
+		sum += noise_once(noise, x * fine + i * 31.7 + noise->drift[i].x, y * fine - i * 17.3 + noise->drift[i].y) * gain;
 	return sum / noise->whole;
 }
 
@@ -93,15 +101,10 @@ void line_handles(const Vec *spots, int count, bool closed, int i, Vec *out, Vec
 
 typedef struct {
 	int columns, rows, pad; /* squares; samples are one more each way */
-	double *values;
+	const double *values;
 	double w, h;
+	bool clamps; /* samples outside the box are taken to be on its edge */
 } Grid;
-
-typedef struct {
-	Vec *spots;
-	int n;
-	bool closed;
-} Contour;
 
 typedef struct {
 	const Grid *grid;
@@ -112,8 +115,8 @@ typedef struct {
 } Crossings;
 
 static Vec place_of(const Grid *g, int c, int r) {
-	return (Vec){(c - g->pad) * g->w / (g->columns - g->pad * 2),
-		(r - g->pad) * g->h / (g->rows - g->pad * 2)};
+	Vec at = {(c - g->pad) * g->w / (g->columns - g->pad * 2), (r - g->pad) * g->h / (g->rows - g->pad * 2)};
+	return g->clamps ? (Vec){fmin(fmax(at.x, 0), g->w), fmin(fmax(at.y, 0), g->h)} : at;
 }
 
 static int side_across(const Grid *g, int c, int r) { return r * (g->columns + 1) + c; }
@@ -207,7 +210,13 @@ static Contour *contours_at(Arena *arena, const Grid *g, double level, int *coun
 	return lines;
 }
 
-static bool is_inside(const Contour *outline, Vec at) {
+Contour *box_contours(Arena *arena, const double *values, int columns, int rows, double w, double h, double level,
+	int *count) {
+	Grid grid = {columns, rows, 1, values, w, h, true};
+	return contours_at(arena, &grid, level, count);
+}
+
+bool contour_holds(const Contour *outline, Vec at) {
 	bool inside = false;
 	for (int i = 0, j = outline->n - 1; i < outline->n; j = i++) {
 		Vec a = outline->spots[i], b = outline->spots[j];
@@ -239,24 +248,26 @@ static Grid land(Maker *m, double step, int pad) {
 		.rows = (int)fmax(ceil(m->h / step), 1) + pad * 2, .pad = pad, .w = m->w, .h = m->h};
 	int stride = g.columns + 1, samples = stride * (g.rows + 1);
 	double low = INFINITY, high = -INFINITY, relief = 0.6 + p->height * 1.6, lowland = fmin(p->gap, 0.4);
-	g.values = arena_alloc(m->arena, (size_t)samples * sizeof(double));
+	double *values = arena_alloc(m->arena, (size_t)samples * sizeof(double));
+	g.values = values;
+	noise_drift(&noise, p->finish.field_shift, p->finish.field_reach);
 	for (int i = 0; i < samples; i++) {
 		int c = i % stride, r = i / stride;
 		/* A band is closed round the box's edge: what's a step outside it counts as lowest. */
 		if (c < pad || r < pad || c > g.columns - pad || r > g.rows - pad) {
-			g.values[i] = NAN;
+			values[i] = NAN;
 			continue;
 		}
 		Vec at = place_of(&g, c, r);
-		g.values[i] = noise_at(&noise, at.x, at.y);
-		low = fmin(low, g.values[i]);
-		high = fmax(high, g.values[i]);
+		values[i] = noise_at(&noise, at.x, at.y);
+		low = fmin(low, values[i]);
+		high = fmax(high, values[i]);
 	}
 	/* Spread over what the field reaches here, so every level shows. */
 	double range = high - low != 0 ? high - low : 1;
 	for (int i = 0; i < samples; i++)
-		g.values[i] = isnan(g.values[i]) ? -1 :
-			fmax(pow((g.values[i] - low) / range, relief) - lowland, 0) / (1 - lowland);
+		values[i] = isnan(values[i]) ? -1 :
+			fmax(pow((values[i] - low) / range, relief) - lowland, 0) / (1 - lowland);
 	return g;
 }
 
@@ -282,7 +293,7 @@ static void add_height(Maker *m, const Contour *lines, int count, Rgba color) {
 	Item *item = add_item(m, I_FILL, color);
 	for (int i = 0; i < count; i++) {
 		int around = 0;
-		for (int k = 0; k < count; k++) around += k != i && is_inside(&lines[k], lines[i].spots[0]);
+		for (int k = 0; k < count; k++) around += k != i && contour_holds(&lines[k], lines[i].spots[0]);
 		Path path = {0};
 		for (int k = 0; k < lines[i].n - !lines[i].closed; k++) path_contour(m, &path, &lines[i], k);
 		if (!lines[i].closed) path_add(m, &path, lines[i].spots[lines[i].n - 1]);
@@ -296,45 +307,66 @@ static void add_height(Maker *m, const Contour *lines, int count, Rgba color) {
 	}
 }
 
-/* Contours over hills made of noise: the lines alone, every fifth heavier; the land at each height a
+/* The lines round a level. Those round a band leave out the box's edge, where it's closed round. */
+static Item *add_level(Maker *m, const Contour *lines, int count, Rgba color, bool banded, bool heavy) {
+	Polys drawn = {0};
+	for (int i = 0; i < count; i++) {
+		Path path = {0};
+		for (int k = 0; k < lines[i].n - !lines[i].closed; k++) {
+			Vec a = lines[i].spots[k], b = lines[i].spots[(k + 1) % lines[i].n];
+			bool hidden = banded && on_edge(m, a) && on_edge(m, b);
+			if (!hidden) path_contour(m, &path, &lines[i], k);
+			if (!hidden && k + 1 < lines[i].n - !lines[i].closed) continue;
+			if (!hidden) path_add(m, &path, b);
+			else if (path.n) path_add(m, &path, a);
+			if (path.n) polys_add(m->arena, &drawn, path.p, path.n);
+			path = (Path){0};
+		}
+	}
+	return add_lines(m, drawn, T_OPEN, color, m->p->line_width * (heavy ? 2.2 : 1));
+}
+
+/* Contours over hills made of noise: the lines alone, every so many heavier; the land at each height a
  * band of its own colour; or a map, bands with their lines drawn over them. */
 void add_contours(Maker *m) {
 	const Pattern *p = m->p;
-	const int levels = p->count < 1 ? 1 : p->count < 40 ? p->count : 40;
+	const int every = p->finish.heavy_every, levels = p->count < 1 ? 1 : p->count < 40 ? p->count : 40;
 	bool bands = p->variant != V_CONTOUR_LINES, map = p->variant == V_CONTOUR_MAP;
+	/* With outlines as well, as old links have it, the colour chosen and the side are for those. */
+	bool plain = !map || !p->has_lines;
+	enum Side side = map && plain ? p->finish.side : S_CENTER;
 	double step = fmax(fmax(fmin(p->size / 5, 12), sqrt(m->w * m->h / 16000)), 1.5);
 	Grid grid = land(m, step, bands ? 1 : 0);
 	add_backdrop(m);
-	/* A map's lines go over all its bands, so none is covered by the band above. */
-	for (int part = 0; part < (map ? 2 : 1); part++) {
+	/* A map's lines go over all its bands, so none is covered by the band above; to one side of the
+	 * edge, each goes by its own band. */
+	for (int part = 0; part < (map && side == S_CENTER ? 2 : 1); part++) {
 		for (int level = 0; level < levels; level++) {
 			int count;
 			Contour *lines = lines_of(m, &grid, (level + 1.0) / (levels + 1), step, &count);
 			if (!count) continue;
-			Rgba color = bands ? color_ramp(p->colors, p->color_count, (level + 1.0) / levels) :
-				mark_ramp(p, levels == 1 ? 1 : (double)level / (levels - 1));
-			if (bands && part == 0) {
-				add_height(m, lines, count, color);
+			bool heavy = every > 0 && (level + 1) % every == 0 && levels >= every;
+			if (!bands) {
+				add_level(m, lines, count, own_line(p, mark_ramp(p, levels == 1 ? 1 : (double)level / (levels - 1))),
+					false, heavy);
 				continue;
 			}
-			bool heavy = (level + 1) % 5 == 0 && levels >= 5;
-			if (map) color = color_mix(color, (Rgba){0, 0, 0, 255}, heavy ? 0.5 : 0.32);
-			Polys drawn = {0};
-			for (int i = 0; i < count; i++) {
-				Path path = {0};
-				for (int k = 0; k < lines[i].n - !lines[i].closed; k++) {
-					Vec a = lines[i].spots[k], b = lines[i].spots[(k + 1) % lines[i].n];
-					/* Not along the box's edge, where a band is closed round. */
-					bool hidden = map && on_edge(m, a) && on_edge(m, b);
-					if (!hidden) path_contour(m, &path, &lines[i], k);
-					if (!hidden && k + 1 < lines[i].n - !lines[i].closed) continue;
-					if (!hidden) path_add(m, &path, b);
-					else if (path.n) path_add(m, &path, a);
-					if (path.n) polys_add(m->arena, &drawn, path.p, path.n);
-					path = (Path){0};
-				}
+			Rgba color = color_ramp(p->colors, p->color_count, (level + 1.0) / levels);
+			Rgba ink = color_mix(color, (Rgba){0, 0, 0, 255}, heavy ? 0.5 : 0.32);
+			if (plain) ink = own_line(p, ink);
+			if (part == 1) {
+				add_level(m, lines, count, ink, true, heavy);
+				continue;
 			}
-			add_lines(m, drawn, T_OPEN, color, p->line_width * (heavy ? 2.2 : 1));
+			if (map && side == S_OUTSIDE) add_level(m, lines, count, ink, true, heavy)->width *= 2;
+			add_height(m, lines, count, color);
+			if (map && side == S_INSIDE) {
+				Polys *within = arena_alloc(m->arena, sizeof *within);
+				*within = m->scene.items[m->scene.count - 1].shape;
+				Item *line = add_level(m, lines, count, ink, true, heavy);
+				line->width *= 2;
+				line->within = within;
+			}
 		}
 	}
 }

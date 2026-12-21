@@ -68,6 +68,8 @@ Rgba color_shade(Rgba color, double amount) {
 	return of_lab((Lab){clamp(c.l + amount, 0, 1), c.a * chroma, c.b * chroma}, color.a);
 }
 
+double color_lightness(Rgba color) { return to_lab(color).l; }
+
 Rgba color_ramp(const Rgba *colors, int count, double share) {
 	if (count == 1) return colors[0];
 	double at = clamp(share, 0, 1) * (count - 1);
