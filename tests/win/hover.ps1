@@ -3,7 +3,7 @@ $pictures = Join-Path (Get-Location) 'pictures'; $null = New-Item -ItemType Dire
 $env:LOCALAPPDATA = Join-Path $env:USERPROFILE 'hover'
 $data = Join-Path $env:LOCALAPPDATA 'Skifte'; $null = New-Item -ItemType Directory $data -Force
 Add-Type -AssemblyName System.Drawing
-Add-Type -ReferencedAssemblies System.Drawing, System.Drawing.Common, System.Drawing.Primitives, System.Collections, System.Private.Windows.GdiPlus @'
+Add-Type -ReferencedAssemblies System.Drawing @'
 using System; using System.Drawing; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Diagnostics; using System.Threading;
 public static class N {
   [StructLayout(LayoutKind.Sequential)] public struct R { public int L, T, Ri, B; }
@@ -25,6 +25,7 @@ public static class N {
       int w = BitConverter.ToInt32(b, 108), h = BitConverter.ToInt32(b, 112); if (all.IndexOf(w + "x" + h) < 0) all += w + "x" + h + " ";
       if (w <= 2600 && w * h > most) { most = w * h; best = b; } }
     return ChangeDisplaySettingsA(best, 0) + " of " + all; }
+  static bool Same(byte[] a, byte[] b) { for (int i = 0; i < a.Length; i++) if (a[i] != b[i]) return false; return true; }
   // frames for a while, those that differ, side by side
   public static string Film(Rectangle at, int ms, Action act, string file) {
     var frames = new List<Bitmap>(); var times = new List<long>(); var w = Stopwatch.StartNew(); byte[] last = null; int taken = 0;
@@ -34,7 +35,7 @@ public static class N {
       taken++;
       var d = b.LockBits(new Rectangle(0,0,b.Width,b.Height), System.Drawing.Imaging.ImageLockMode.ReadOnly, System.Drawing.Imaging.PixelFormat.Format32bppRgb);
       var now = new byte[d.Stride * d.Height]; Marshal.Copy(d.Scan0, now, 0, now.Length); b.UnlockBits(d);
-      if (last == null || !now.AsSpan().SequenceEqual(last)) { frames.Add(b); times.Add(w.ElapsedMilliseconds); last = now; } else b.Dispose();
+      if (last == null || !Same(now, last)) { frames.Add(b); times.Add(w.ElapsedMilliseconds); last = now; } else b.Dispose();
       if (!did) { did = true; act(); }
     }
     int n = Math.Min(frames.Count, 24), cols = 4;

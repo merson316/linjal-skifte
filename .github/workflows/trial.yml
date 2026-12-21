@@ -20,7 +20,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with: {name: exe, path: build}
       - run: tests\win\hover.ps1 "$PWD\build\Skifte.exe"
-        shell: pwsh
+        shell: powershell
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: hover, path: pictures}
