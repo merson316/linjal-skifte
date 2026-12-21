@@ -97,6 +97,7 @@ Settings store_load(void) {
 	s.night_dims = get_number(SETTINGS, MAIN, L"night-dims", s.night_dims) != 0;
 	s.hotkey = get_number(SETTINGS, MAIN, L"hotkey", s.hotkey) != 0;
 	s.favourites = (int)get_number(SETTINGS, MAIN, L"favourites", s.favourites);
+	s.updates = get_number(SETTINGS, MAIN, L"updates", s.updates) != 0;
 	settings_fix(&s);
 	return s;
 }
@@ -123,7 +124,8 @@ bool store_save(const Settings *s) {
 		put_number(SETTINGS, MAIN, L"span", s->span) &&
 		put_number(SETTINGS, MAIN, L"night-dims", s->night_dims) &&
 		put_number(SETTINGS, MAIN, L"hotkey", s->hotkey) &&
-		put_number(SETTINGS, MAIN, L"favourites", s->favourites);
+		put_number(SETTINGS, MAIN, L"favourites", s->favourites) &&
+		put_number(SETTINGS, MAIN, L"updates", s->updates);
 }
 
 int64_t store_now(void) {

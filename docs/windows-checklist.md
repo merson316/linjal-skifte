@@ -46,6 +46,9 @@ signed: choose "More info", then "Run anyway".
       scrolling, and the tick's corner looks right when the mouse is over it.
 - [ ] Copy a short link (linjal.app/p/…) on Linjal, and choose Open a copied Linjal link. Its pattern
       shows. Unplug the network and try another: a message says linjal.app couldn't be reached.
+- [ ] In `%LOCALAPPDATA%\Skifte\state.ini`, put `update=99.0` under `[state]`. The tray's menu has "Get Skifte
+      99.0", and so does the bottom left of the settings. Both open the releases page. With "Tell me about
+      new versions" off and saved, both are gone.
 - [ ] The line about Linjal at the bottom left opens its page on GitHub.
 - [ ] Change Windows between light and dark while it's open. It follows.
 - [ ] With Tab, the arrows and Space everything can be reached and chosen, and you see where you are.

@@ -8,6 +8,8 @@
  *   --link                           copies links to it
  *   --favourite                      adds it to the favourites, or takes it away
  *   --open-link                      shows the pattern of a link on the clipboard
+ *   --look-for-update                asks GitHub for the newest version, and says if it's newer
+ *   --get-update                     opens the page to get it from
  *   --lock                           another picture for the lock screen, or the old one back
  *   --settings, /c, /c:window        settings
  *   --self-test part                 checks itself (tests/win/smoke.ps1)
@@ -31,6 +33,7 @@
 #include "self_test.h"
 #include "store.h"
 #include "tray.h"
+#include "update.h"
 
 static int render_file(wchar_t **words) {
 	int w = _wtoi(words[1]), h = _wtoi(words[2]);
@@ -109,6 +112,14 @@ static int open_link(void) {
 	return EXIT_DONE;
 }
 
+static int look_for_update(void) {
+	bool fresh;
+	SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS);
+	if (!update_look(APP_VERSION, &fresh)) return EXIT_OFFLINE;
+	if (fresh) tell_tray(TOLD_UPDATE, 0);
+	return EXIT_DONE;
+}
+
 static bool is(const wchar_t *word, const wchar_t *name) { return lstrcmpiW(word, name) == 0; }
 
 /* A window given as "/p 123" or "/p:123"; NULL if it's none. */
@@ -144,6 +155,8 @@ static int run(HINSTANCE instance, int count, wchar_t **words) {
 	if (is(words[0], L"--link") && count == 1) return copy_links();
 	if (is(words[0], L"--favourite") && count == 1) return favourite();
 	if (is(words[0], L"--open-link") && count == 1) return open_link();
+	if (is(words[0], L"--look-for-update") && count == 1) return look_for_update();
+	if (is(words[0], L"--get-update") && count == 1) return update_open_page() ? EXIT_DONE : EXIT_FAILED;
 	if (is(words[0], L"--saver-file") && count == 2 && (is(words[1], L"on") || is(words[1], L"off")))
 		return install_saver_file(is(words[1], L"on")) ? EXIT_DONE : EXIT_FAILED;
 	if (is_switch(words[0], L'c')) return dialog_run(instance, window_of(count, words));

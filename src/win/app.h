@@ -36,6 +36,8 @@
 #define IDC_OPEN_LINK 126
 #define IDC_HEART 127
 #define IDC_LIKE 128 /* Another: like the preview; IDC_ANOTHER is Random */
+#define IDC_UPDATES 129
+#define IDC_UPDATE 130 /* gets the new version */
 #define IDC_KINDS 200 /* and on, the tick of each */
 #define IDC_SETS 300  /* the same, then the made up colours, the user's own and the accent's */
 #define IDC_OWN 330   /* the four colours */

@@ -10,6 +10,7 @@
 #include "install.h"
 #include "lock.h"
 #include "store.h"
+#include "update.h"
 #include "core/link.h"
 
 #define EXPECT(x) \
@@ -34,7 +35,7 @@ static int settings(void) {
 	mine.look = (Look){150, 60, 20};
 	mine.fade_ms = 3000;
 	mine.span = mine.night_dims = true;
-	mine.hotkey = false;
+	mine.hotkey = mine.updates = false;
 	mine.favourites = FAVOURITES_ONLY;
 	EXPECT(store_save(&mine) && store_exists());
 	got = store_load();
@@ -310,8 +311,31 @@ static int lock_screen(void) {
 	return 0;
 }
 
+/* Asks GitHub. */
+static int update(void) {
+	bool fresh;
+	char version[VERSION_ROOM];
+	int64_t now = store_now();
+	EXPECT(!update_known(version));
+	EXPECT(!update_due(now) && !update_due(now + 6 * 86400)); /* not at first */
+	EXPECT(update_due(now + 8 * 86400) && !update_due(now + 8 * 86400));
+	EXPECT(update_look("1.0", &fresh) && fresh);
+	EXPECT(update_look("1.0", &fresh) && !fresh); /* said once */
+	EXPECT(!update_due(now + 6 * 86400));
+	EXPECT(!update_known(version) || version_is_newer(version, APP_VERSION));
+	EXPECT(store_set(L"state", L"update", L"99.0") && update_known(version) && strcmp(version, "99.0") == 0);
+	Settings settings = store_load();
+	settings.updates = false;
+	EXPECT(store_save(&settings) && !update_known(version));
+	EXPECT(store_set(L"state", L"update", L"soon"));
+	settings.updates = true;
+	EXPECT(store_save(&settings) && !update_known(version));
+	return 0;
+}
+
 int self_test(const wchar_t *part) {
 	if (lstrcmpiW(part, L"lock-screen") == 0) return lock_screen();
+	if (lstrcmpiW(part, L"update") == 0) return update();
 	if (lstrcmpiW(part, L"settings") == 0) return settings();
 	if (lstrcmpiW(part, L"old-files") == 0) return old_files();
 	if (lstrcmpiW(part, L"settings-usual") == 0) return usual();

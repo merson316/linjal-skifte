@@ -63,6 +63,16 @@ Check ((Run '--self-test', 'old-files') -eq 0) 'takes over the choices and patte
 Check ((Get-Content (Join-Path $data 'settings.ini')) -contains 'patterns=32767') 'leaves its choices for its screensaver'
 Remove-Item $data -Recurse -Force
 
+Write-Host '--- new versions'
+$null = New-Item -ItemType Directory $data -Force
+$code = Run '--self-test', 'update'
+Check ($code -eq 0) "finds the newest version on GitHub, and says so once ($code)"
+Remove-Item $data -Recurse -Force
+$code = Run '--look-for-update'
+$state = Get-Content (Join-Path $data 'state.ini') -ErrorAction SilentlyContinue
+Check ($code -eq 0 -and "$($state -match '^update=')" -match '^update=\d+\.\d+') "looks for one ($code, $($state -match '^update'))"
+Remove-Item $data -Recurse -Force
+
 Write-Host '--- wallpaper'
 Add-Type @'
 using System; using System.Runtime.InteropServices; using System.Text;
@@ -443,6 +453,8 @@ Start-Sleep 1
 $null = [Native]::PostMessage((Tray), 0x312, 1, 0)
 Check ($hotkey -eq '' -and (Until { (Changed) -gt $last } 20)) 'takes Win+Alt+N for the next wallpaper'
 Check ((Run '--favourite') -eq 0) 'makes a favourite while the tray runs'
+Check ("$((Get-Content (Join-Path $data 'state.ini')) -match '^update-looked=')" -ne '') 'the tray notes when to look for a new version'
+$null = [Native]::WritePrivateProfileString('state', 'update', '99.0', (Join-Path $data 'state.ini'))
 Set-Dark 1
 $null = Start-Process $exe
 $null = Until { (Dialog) -ne 0 } 10

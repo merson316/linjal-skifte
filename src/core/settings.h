@@ -50,6 +50,7 @@ typedef struct {
 	bool night_dims; /* dimmer from NIGHT_STARTS to NIGHT_ENDS */
 	bool hotkey;     /* Win+Alt+N for the next wallpaper */
 	int favourites;  /* how often they come back */
+	bool updates;    /* looks for a new version once a week, and says so */
 } Settings;
 
 enum { FAVOURITES_NEVER, FAVOURITES_SOMETIMES, FAVOURITES_OFTEN, FAVOURITES_ONLY, FAVOURITES_CHOICES };

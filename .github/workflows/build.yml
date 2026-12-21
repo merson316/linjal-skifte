@@ -40,8 +40,14 @@ jobs:
         run: tests\win\smoke.ps1 build\Skifte.exe
         shell: pwsh
         continue-on-error: ${{ github.ref != 'refs/heads/main' }}
-      - if: steps.smoke.outcome == 'failure'
-        run: echo "::warning::The checks on Windows failed. See the log of smoke.ps1."
+      # Last, as it changes the display.
+      - id: scales
+        if: always()
+        run: tests\win\scales.ps1 "$PWD\build\Skifte.exe"
+        shell: powershell
+        continue-on-error: ${{ github.ref != 'refs/heads/main' }}
+      - if: steps.smoke.outcome == 'failure' || steps.scales.outcome == 'failure'
+        run: echo "::warning::The checks on Windows failed. See the logs of smoke.ps1 and scales.ps1."
       - uses: actions/upload-artifact@v4
         if: always()
         with:

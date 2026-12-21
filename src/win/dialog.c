@@ -16,6 +16,7 @@
 #include "store.h"
 #include "tray.h"
 #include "ui.h"
+#include "update.h"
 
 #define PICTURE (WM_APP + 1) /* one is drawn: its number, and the pixels to keep or free */
 #define PREVIEW KIND_COUNT   /* its number; the kinds' own come first */
@@ -362,6 +363,7 @@ static void fill(void) {
 	dialog.monitors = s->span ? ACROSS_ALL : s->one_for_all ? ALL_ALIKE : EACH_OWN;
 	tick(IDC_NIGHT, s->night_dims);
 	tick(IDC_HOTKEY, s->hotkey);
+	tick(IDC_UPDATES, s->updates);
 	name_choice(IDC_MONITORS);
 	name_choice(IDC_FAVOURITES);
 	tick(IDC_BATTERY, s->battery_waits);
@@ -677,7 +679,7 @@ static void draw_control(HDC dc, const Control *control, State state) {
 	case T_BUTTON:
 	case T_MAIN: draw_button(&canvas, control, state); break;
 	case T_LINK:
-		canvas_text(&canvas, control->text, area, control->id == IDC_LINJAL ? dialog.small : dialog.body,
+		canvas_text(&canvas, control->text, area, control->id == IDC_LINJAL || control->id == IDC_UPDATE ? dialog.small : dialog.body,
 			state.hot ? p->accent_hot : p->accent,
 			DT_CENTER | ONE_LINE);
 		break;
@@ -792,7 +794,7 @@ static void paint(void) {
 		draw_preview(&c);
 		canvas_text(&c, PAGES[dialog.page].name, (RECT){px(LEFT), px(16), px(LEFT + 260), px(54)},
 			dialog.title, p->text, ONE_LINE);
-		canvas_text(&c, APP_NAME L" " APP_VERSION, (RECT){px(12), px(HEIGHT - 32), px(RAIL - 12), px(HEIGHT - 12)},
+		if (!control_of(IDC_UPDATE)) canvas_text(&c, APP_NAME L" " APP_VERSION, (RECT){px(12), px(HEIGHT - 32), px(RAIL - 12), px(HEIGHT - 12)},
 			dialog.small, p->faint, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 		if (dialog.page == P_ADVANCED) draw_slider_cards(&c);
 		if (dialog.page == P_GALLERY) draw_gallery_words(&c);
@@ -1008,6 +1010,13 @@ static void add_all(void) {
 	add(IDC_LINJAL, T_LINK, P_ALWAYS, 12, HEIGHT - 60, RAIL - 24, 28,
 		L"Patterns from Linjal by Leon San Jos\x00e9 Larsson", NULL);
 
+	char version[VERSION_ROOM];
+	if (update_known(version)) {
+		static wchar_t get[64];
+		_snwprintf(get, ARRAYSIZE(get), APP_NAME L" " APP_VERSION L"  \x00b7  Get %hs", version);
+		add(IDC_UPDATE, T_LINK, P_ALWAYS, 12, HEIGHT - 32, RAIL - 24, 20, get, NULL);
+	}
+
 	const int right = LEFT + ACROSS;
 	/* The pages that scroll, a group at a time; Tab goes to each tile, then its tick. */
 	dialog.scroller = CreateWindowExW(WS_EX_CONTROLPARENT, SCROLL_CLASS, NULL, WS_CHILD | WS_CLIPCHILDREN,
@@ -1079,15 +1088,20 @@ static void add_all(void) {
 	add(IDC_OPEN_LINK, T_ACTION, P_GALLERY, LEFT, 412, ACROSS, CARD_H, L"Open a copied Linjal link",
 		L"Shows its pattern in the preview");
 
+	/* Seven, so a little closer together. */
+	const int step = CARD_H + 4;
 	add_slider(IDC_LOOK_SIZE, 72, L"Pattern size", L"Finer or larger shapes", SIZE_LEAST, SIZE_MOST);
-	add_slider(IDC_BRIGHTNESS, 140, L"Brightness", L"Dimmer is easier on the eyes", BRIGHTNESS_LEAST, BRIGHTNESS_MOST);
-	add_slider(IDC_STRENGTH, 208, L"Colour strength", L"From grey to vivid", STRENGTH_LEAST, STRENGTH_MOST);
+	add_slider(IDC_BRIGHTNESS, 72 + step, L"Brightness", L"Dimmer is easier on the eyes", BRIGHTNESS_LEAST,
+		BRIGHTNESS_MOST);
+	add_slider(IDC_STRENGTH, 72 + 2 * step, L"Colour strength", L"From grey to vivid", STRENGTH_LEAST, STRENGTH_MOST);
 	add(IDC_USUAL, T_LINK, P_ADVANCED, right - 80, 22, 80, 28, L"Defaults", NULL);
-	add(IDC_NIGHT, T_SWITCH, P_ADVANCED, LEFT, 276, ACROSS, CARD_H, L"Dimmer at night",
+	add(IDC_NIGHT, T_SWITCH, P_ADVANCED, LEFT, 72 + 3 * step, ACROSS, CARD_H, L"Dimmer at night",
 		L"From 8 pm to 7 am");
-	add(IDC_SHAPE, T_CHOICE, P_ADVANCED, LEFT, 344, ACROSS, CARD_H, L"Saved picture shape",
+	add(IDC_SHAPE, T_CHOICE, P_ADVANCED, LEFT, 72 + 4 * step, ACROSS, CARD_H, L"Saved picture shape",
 		L"How Save this picture draws it, in 8K");
-	add(IDC_REMOVE, T_ACTION, P_ADVANCED, LEFT, 412, ACROSS, CARD_H, L"Remove Skifte...",
+	add(IDC_UPDATES, T_SWITCH, P_ADVANCED, LEFT, 72 + 5 * step, ACROSS, CARD_H, L"Tell me about new versions",
+		L"Looks on GitHub once a week");
+	add(IDC_REMOVE, T_ACTION, P_ADVANCED, LEFT, 72 + 6 * step, ACROSS, CARD_H, L"Remove Skifte...",
 		L"Puts your earlier wallpaper back");
 
 	add(IDOK, T_MAIN, P_ALWAYS, right - 228, HEIGHT - 50, 110, 32, L"Save", NULL);
@@ -1395,6 +1409,7 @@ static bool ticked(int id, bool on) {
 		if (id == IDC_NIGHT) s->night_dims = on;
 		else if (id == IDC_HOTKEY) s->hotkey = on;
 		else if (id == IDC_LOCK) s->lock_screen = on;
+		else if (id == IDC_UPDATES) s->updates = on;
 		else if (id == IDC_BATTERY) s->battery_waits = on;
 		else if (id == IDC_STARTUP) dialog.startup = on;
 		else if (id == IDC_SAVER) dialog.saver = on;
@@ -1561,6 +1576,7 @@ static void command(int id) {
 	case IDC_LINJAL:
 		ShellExecuteW(dialog.window, L"open", L"https://github.com/leonlarsson/linjal", NULL, NULL, SW_SHOWNORMAL);
 		return;
+	case IDC_UPDATE: update_open_page(); return;
 	case IDC_MINUTES:
 	case IDC_SECONDS:
 	case IDC_SHAPE:

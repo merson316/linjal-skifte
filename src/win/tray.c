@@ -12,6 +12,7 @@
 #include "install.h"
 #include "store.h"
 #include "ui.h"
+#include "update.h"
 
 #define TRAY_ICON (WM_APP + 4)
 #define RENDER_MOST_MS 60000 /* then it's taken to have hung */
@@ -21,7 +22,7 @@ enum { TIMER_CHANGE = 1, TIMER_SETTLE, TIMER_ACCENT, TIMER_NIGHT };
 #define HOTKEY_NEXT 1
 enum {
 	MENU_NEXT = 1, MENU_PREVIOUS, MENU_SAVE, MENU_LINK, MENU_FAVOURITE, MENU_OPEN_LINK, MENU_PAUSE,
-	MENU_SETTINGS, MENU_QUIT,
+	MENU_SETTINGS, MENU_UPDATE, MENU_QUIT,
 	MENU_MINUTES = 100, /* and on, one for each of MINUTES */
 };
 
@@ -41,6 +42,7 @@ static struct {
 	uint64_t seed;     /* the pattern asked for, if has_seed */
 	int night;         /* whether it was night when last looked: 1 if so, 0 if not, -1 not yet */
 	bool has_seed;
+	bool told_update; /* the last note was of a new version: a click on it opens its page */
 } tray;
 
 HANDLE start_self(const wchar_t *words) {
@@ -74,11 +76,19 @@ static void tell(const wchar_t *title, const wchar_t *text) {
 }
 
 static void tell_copied(int count) {
+	tray.told_update = false;
 	if (count > 1) tell(L"Links copied", L"One for each of your monitors' patterns. They open on linjal.app.");
 	else tell(L"Link copied", L"It opens this pattern on linjal.app.");
 }
 
 static void told(int what) {
+	char version[VERSION_ROOM];
+	tray.told_update = what == TOLD_UPDATE && update_known(version);
+	if (tray.told_update) {
+		wchar_t title[64];
+		_snwprintf(title, ARRAYSIZE(title), L"Skifte %hs is out", version);
+		tell(title, L"Click here to get it, or choose it later from this icon's menu.");
+	}
 	if (what == TOLD_ADDED) tell(L"Added to your favourites", L"They come back now and then, as the settings say.");
 	if (what == TOLD_REMOVED) tell(L"Taken out of your favourites", L"It won't come back by itself.");
 	if (what == TOLD_NO_FAVOURITE) tell(L"Nothing to add", L"There's no pattern of Skifte's on the desktop.");
@@ -154,6 +164,17 @@ static int64_t clock_offset(void) {
 	return ahead / 10000000;
 }
 
+static void start_and_forget(const wchar_t *words) {
+	HANDLE process = start_self(words);
+	if (process) CloseHandle(process);
+}
+
+/* Once a week, when something else has woken the tray anyway: no timer of its own. */
+static void look_for_update(void) {
+	if (tray.settings.updates && !tray.locked && !desktop_is_busy() && update_due(store_now()))
+		start_and_forget(L"--look-for-update");
+}
+
 /* Works out what's next, after anything that could change it. */
 static void plan(void) {
 	KillTimer(tray.window, TIMER_CHANGE);
@@ -172,6 +193,7 @@ static void plan(void) {
 		tray.redraw = false;
 		render(RENDER_SAME);
 	}
+	look_for_update();
 	int64_t now = store_now(), last = store_last_change(), anchor = schedule_anchor(last, now);
 	if (anchor != last) store_set_last_change(anchor);
 	Moment moment = {.last_change = anchor, .now = now, .offset = clock_offset(),
@@ -255,6 +277,12 @@ static void show_menu(void) {
 	}
 	AppendMenuW(menu, MF_POPUP, (UINT_PTR)every, L"Change &every");
 	add_item(menu, MENU_PAUSE, paused ? L"&Resume" : L"&Pause", paused ? 0xe768 : 0xe769, icons, dark, false);
+	char version[VERSION_ROOM];
+	wchar_t get[48];
+	if (update_known(version)) {
+		_snwprintf(get, ARRAYSIZE(get), L"&Get Skifte %hs", version);
+		add_item(menu, MENU_UPDATE, get, 0xe896, icons, dark, false);
+	}
 	add_item(menu, MENU_SETTINGS, L"&Settings...", 0xe713, icons, dark, false);
 	AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
 	add_item(menu, MENU_QUIT, L"&Quit", 0xe7e8, icons, dark, false);
@@ -283,11 +311,6 @@ static void set_from_menu(int item) {
 	show_icon(NIM_MODIFY);
 }
 
-static void start_and_forget(const wchar_t *words) {
-	HANDLE process = start_self(words);
-	if (process) CloseHandle(process);
-}
-
 static void choose(int item) {
 	switch (item) {
 	case MENU_NEXT: ask(RENDER_NEXT, NULL); break;
@@ -297,6 +320,7 @@ static void choose(int item) {
 	case MENU_FAVOURITE: start_and_forget(L"--favourite"); break;
 	case MENU_OPEN_LINK: start_and_forget(L"--open-link"); break;
 	case MENU_SETTINGS: start_and_forget(L"--settings"); break;
+	case MENU_UPDATE: start_and_forget(L"--get-update"); break;
 	case MENU_QUIT: quit(); return;
 	case MENU_PAUSE: set_from_menu(item); break;
 	default:
@@ -336,6 +360,7 @@ static LRESULT CALLBACK on_message(HWND window, UINT message, WPARAM w, LPARAM l
 	case TRAY_ICON:
 		if (l == WM_LBUTTONDBLCLK) choose(MENU_NEXT);
 		else if (l == WM_RBUTTONUP) show_menu();
+		else if (l == NIN_BALLOONUSERCLICK && tray.told_update) choose(MENU_UPDATE);
 		return 0;
 	case WM_COMMAND: choose(LOWORD(w)); return 0;
 	case TRAY_RELOAD: reload(); return 0;
