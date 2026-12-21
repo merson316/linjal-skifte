@@ -1462,7 +1462,7 @@ static void open_copied_link(void) {
 	SetCursor(was);
 	if (copied == COPIED_LINK) preview(seed);
 	else if (copied == COPIED_GONE)
-		say(dialog.window, L"That link has expired: Linjal no longer keeps its pattern.", MB_ICONINFORMATION);
+		say(dialog.window, L"That link has expired, or doesn't exist: linjal.app has no pattern for it.", MB_ICONINFORMATION);
 	else if (copied == COPIED_OFFLINE)
 		say(dialog.window, L"Couldn't reach linjal.app, where a short link's pattern is kept. Try again when "
 			L"you're online.", MB_ICONINFORMATION);

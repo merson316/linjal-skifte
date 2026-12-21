@@ -84,7 +84,7 @@ static void told(int what) {
 	if (what == TOLD_NO_FAVOURITE) tell(L"Nothing to add", L"There's no pattern of Skifte's on the desktop.");
 	if (what == TOLD_NO_LINK)
 		tell(L"No Linjal link copied", L"Copy a link to a pattern on linjal.app, then choose this again.");
-	if (what == TOLD_LINK_GONE) tell(L"That link has expired", L"Linjal no longer keeps its pattern.");
+	if (what == TOLD_LINK_GONE) tell(L"That link has expired, or doesn't exist", L"linjal.app has no pattern for it.");
 	if (what == TOLD_OFFLINE)
 		tell(L"Couldn't reach linjal.app", L"A short link's pattern is kept there. Try again when you're online.");
 }

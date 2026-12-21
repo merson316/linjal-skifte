@@ -7,7 +7,8 @@
 enum Fetch { FETCH_DONE, FETCH_GONE, FETCH_FAILED };
 
 /* The long link of a short link's id (link_short_id), from linjal.app. Gone if the server doesn't
- * have it (it expired, or was stopped); failed if it couldn't be asked, or answered something else. */
+ * have it: expired, stopped or never made, which Linjal can't tell apart. Failed if it couldn't be
+ * asked, or answered something else. */
 enum Fetch fetch_short_link(const char *id, char *link, size_t room);
 
 #endif
