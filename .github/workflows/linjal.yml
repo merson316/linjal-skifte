@@ -21,12 +21,28 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 26
+      # Linjal's main, then Leon's own open pull requests that touch the code Skifte is ported from,
+      # so that a change is seen before it's on linjal.app. Only his: their code runs here. The
+      # GitHub API is asked without a token, which none of this code needs.
       - id: drift
         run: |
           code=0
           tests/ref/drift.sh || code=$?
           [ "$code" -le 1 ] || exit "$code"
-          echo "changed=$code" >> "$GITHUB_OUTPUT"
+          changed=$code
+          [ "$changed" = 1 ] || : > build/drift.md
+          api=https://api.github.com/repos/leonlarsson/linjal/pulls
+          for n in $(curl -fsS "$api?state=open&per_page=50" | jq -r '.[] | select(.user.login == "leonlarsson") | .number'); do
+            curl -fsS "$api/$n/files?per_page=100" | jq -r '.[].filename' |
+              grep -qE '^src/(doc/(pattern|displayList|facets|paint|topology)|editor/patternLink|lib/(color|math)|render/drawCanvas)' || continue
+            pr=0
+            REPORT=$PWD/build/drift-$n.md tests/ref/drift.sh "pull/$n" || pr=$?
+            if [ "$pr" = 1 ]; then
+              { echo; cat "build/drift-$n.md"; } >> build/drift.md
+              changed=1
+            fi
+          done
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
       - if: steps.drift.outputs.changed == '1'
         uses: actions/upload-artifact@v4
         with:

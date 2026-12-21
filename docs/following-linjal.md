@@ -4,8 +4,31 @@ Skifte's patterns are a port of Linjal's, as they were at the commit in `tests/r
 `tests/fixtures` are that commit's own output, and `make test` compares Skifte with them.
 
 Every Monday `.github/workflows/linjal.yml` makes the same output with the newest Linjal
-(`tests/ref/drift.sh`, which also runs by hand). If something differs, it opens an issue, or brings
-the open one up to date. Changes to Linjal's editor and website don't show up there.
+(`tests/ref/drift.sh`, which also runs by hand), and with each of Leon's open pull requests that
+touches the code Skifte is ported from (`tests/ref/drift.sh pull/<number>`). If something differs, it
+opens an issue, or brings the open one up to date. Changes to Linjal's editor and website don't show
+up there.
+
+## Link versions
+
+Linjal's links say which version of its patterns they were made for (`"v"`), and Linjal draws each
+as that version did, by taking it up one version at a time. Skifte draws as the Linjal in `PIN`
+does (`LINK_VERSION_FOLLOWED` in `src/core/link.h`), writes that version in its own links, and
+reads links up to `LINK_VERSION_READ`, taking each newer version's change back in `pattern_from`.
+A link that's newer than that, or names a kind, style or other name Skifte doesn't know, is refused
+with a message that a newer Skifte will open it, never drawn as a guess.
+
+`tests/ref/link-cases.txt` holds links of each version. `link-read.mjs` has Linjal read and draw
+them, and `make test` has Skifte do the same. Its first line is the newest version Linjal makes, so
+when Linjal adds one, the weekly check says so (`link-read`: other output). Then:
+
+1. Read Linjal's new step in `src/editor/patternLink.ts` (`STEPS`).
+2. Take it back in `pattern_from`, raise `LINK_VERSION_READ`, and add links of the new version to
+   `link-cases.txt`, for every setting the step changes.
+3. To check them before the pin moves, run `link-read.mjs` on the newer Linjal and compare it with a
+   `build/dump link-read` built with `LINK_VERSION_FOLLOWED` set to the new version.
+4. When the pin moves past it, raise `LINK_VERSION_FOLLOWED` and turn the step around: the pattern
+   code now draws the new version's settings, and older links are taken up to it.
 
 ## What to do with a change
 
