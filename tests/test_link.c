@@ -163,6 +163,8 @@ static void reads_each_version(void) {
 	CHECK(read_json("{\"v\":3,\"pattern\":{\"kind\":\"heatmap\",\"heat\":{\"points\":[{\"id\":\"a\\\"b\"}]}}}", &p) == LINK_NOT);
 	CHECK(read_json("{\"v\":3,\"pattern\":{\"kind\":\"heatmap\",\"heat\":{\"grounds\":[{\"id\":\"g1\",\"style\":\"fog\"}]}}}", &p) == LINK_NEWER);
 	CHECK(read_json("{\"v\":3,\"pattern\":{\"kind\":\"dither\",\"dither\":{\"method\":\"bayer16\"}}}", &p) == LINK_NEWER);
+	/* Larger than any picture is as large as one: drawing it must end. */
+	CHECK(read_json("{\"v\":3,\"pattern\":{\"kind\":\"heatmap\",\"size\":1000000000}}", &p) == LINK_READ && p.size == 4096);
 	/* Lines as they're finished; before version 2 a colour was only for those between shapes. */
 	CHECK(read_json("{\"v\":2,\"pattern\":{\"kind\":\"flow\",\"lineColor\":\"#ff0000\",\"lineEnds\":\"flat\",\"lineOpacity\":0.5}}", &p) ==
 		LINK_READ && p.finish.has_line_color && p.finish.ends == E_FLAT && p.finish.line_opacity == 0.5);

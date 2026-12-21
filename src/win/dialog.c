@@ -134,12 +134,12 @@ static struct {
 	HANDLE thread, wake;
 	bool quit, preview_wanted;
 	int kinds_drawn, gallery_drawn;
-	Pattern gallery[GALLERY_COUNT];
+	Pattern *gallery; /* as many as in_gallery: large, and only for this window */
 	bool in_gallery[GALLERY_COUNT];
 	Pattern pattern;
 	int size;
 	SIZE screen, preview, tile, pick;
-} artist; /* all zero at first, or all of it would be in the program's file */
+} artist;
 
 /* A seed for each kind that makes a picture which shows well in a tile. */
 static const uint32_t SEEDS[KIND_COUNT] = {2, 4, 7, 10, 3, 14, 11, 14, 7, 12, 10, 10, 2, 10, 10,
@@ -199,6 +199,8 @@ static DWORD WINAPI draw_pictures(void *window) {
 static void start_artist(void) {
 	artist.kinds_drawn = KIND_COUNT; /* nothing is wanted yet */
 	artist.gallery_drawn = GALLERY_COUNT;
+	artist.gallery = calloc(GALLERY_COUNT, sizeof *artist.gallery);
+	if (!artist.gallery) exit(EXIT_FAILED);
 	InitializeCriticalSection(&artist.lock);
 	artist.wake = CreateEventW(NULL, FALSE, FALSE, NULL);
 	artist.thread = CreateThread(NULL, 0, draw_pictures, dialog.window, 0, NULL);

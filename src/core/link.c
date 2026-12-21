@@ -435,6 +435,8 @@ static enum LinkRead pattern_from(const Members *m, int version, Pattern *p) {
 	/* Finer or more than this would take too long to draw: Linjal's own tiles stop at 6. A dither's
 	 * specks are held to a number of their own. */
 	if (kind != K_DITHER) p->size = p->size < 6 ? 6 : p->size;
+	/* And much larger than the picture there's nothing to see, but all the way there to work out. */
+	if (p->size > SIDE_MOST) p->size = SIDE_MOST;
 	p->count = count > 500 ? 500 : (int)count;
 	p->center_x = center[0];
 	p->center_y = center[1];
