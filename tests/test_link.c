@@ -107,7 +107,22 @@ static void reads_short_links(void) {
 	CHECK(!link_from_short(strchr(made, '#') + 1, link, 40)); /* no room */
 }
 
+static void copies_large_shares(void) {
+	/* Shares as a link from Linjal gives them, as large as they go, copied again. */
+	char link[LINK_ROOM], again[LINK_ROOM];
+	Pattern p;
+	link_of("{\"pattern\":{\"kind\":\"scales\",\"colors\":[\"#000000\",\"#111111\",\"#222222\",\"#333333\","
+		"\"#444444\"],\"colorShares\":[99.5,99.5,99.5,0.5,49.75]}}", false, link);
+	CHECK(link_read(link, &p) && p.share_count == MOST_COLORS && p.shares[0] == 250 && p.shares[3] == 1 &&
+		p.shares[4] == 125);
+	CHECK(link_make(&p, 100, 1920, 1080, again) && strstr(again, "linjal.app/patterns#"));
+	Pattern q;
+	CHECK(link_read(again, &q) && q.share_count == MOST_COLORS);
+	for (int i = 0; i < MOST_COLORS; i++) CHECK(q.shares[i] == p.shares[i]);
+}
+
 int main(void) {
+	copies_large_shares();
 	reads_short_links();
 	reads_its_own();
 	reads_linjals();

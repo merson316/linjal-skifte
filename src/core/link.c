@@ -344,12 +344,20 @@ bool link_make(const Pattern *pattern, int percent, int screen_w, int screen_h, 
 	Pattern p = layout_of(pattern, percent, screen_w, screen_h, &w, &h);
 	/* A screen that's too wide for the page keeps its shape, and shows less of the pattern. */
 	double longer = w > h ? w : h, fit = longer > SIDE_MOST ? SIDE_MOST / longer : 1;
-	char colors[64] = "", shares[2 * MOST_COLORS + 1] = "", json[900];
+	char colors[64] = "", shares[16 * MOST_COLORS] = "", json[900];
 	for (int i = 0, at = 0; i < p.color_count; i++)
 		at += snprintf(&colors[at], sizeof colors - (size_t)at, "%s\"#%02x%02x%02x\"", i ? "," : "",
 			p.colors[i].r, p.colors[i].g, p.colors[i].b);
-	for (int i = 0, at = 0; i < p.share_count; i++)
-		at += snprintf(&shares[at], sizeof shares - (size_t)at, i ? ",%d" : "%d", p.shares[i]);
+	/* Linjal's shares go to 100: larger ones, from a link's, are written as parts of 100. */
+	int most = 0;
+	for (int i = 0; i < p.share_count; i++) most = p.shares[i] > most ? p.shares[i] : most;
+	for (int i = 0, at = 0; i < p.share_count; i++) {
+		int wrote = most > 100 ? snprintf(&shares[at], sizeof shares - (size_t)at, i ? ",%.10g" : "%.10g",
+				p.shares[i] * 100.0 / most)
+			: snprintf(&shares[at], sizeof shares - (size_t)at, i ? ",%d" : "%d", p.shares[i]);
+		if (wrote < 0 || (size_t)wrote >= sizeof shares - (size_t)at) return false;
+		at += wrote;
+	}
 	const KindInfo *kind = &KINDS[p.kind];
 	int length = snprintf(json, sizeof json, "{\"v\":1,\"pattern\":{\"kind\":\"%s\",\"size\":%.10g,\"stray\":%.10g,"
 		"\"count\":%d,\"height\":%.10g,\"angle\":%.10g,\"coloring\":\"%s\",\"gradientShape\":\"%s\","
