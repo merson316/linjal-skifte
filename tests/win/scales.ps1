@@ -128,13 +128,13 @@ foreach ($scale in 100, 125, 150, 175) {
     $photo.Dispose()
     $scroller = [Screen]::FindWindowEx((Dialog), 0, 'SkifteScroll', [NullString]::Value)
     $view = [Screen]::Of($scroller)
-    # All the tiles, a screen of them from the top and then from the bottom.
+    # All the tiles, from the top down to the bottom.
     $seen = @{}
     $blank = @()
-    foreach ($turn in 120, -120) {
-        $null = [Screen]::SetCursorPos($view.X + 4, $view.Bottom - 4)
-        1..20 | ForEach-Object { [Screen]::mouse_event(0x800, 0, 0, $turn, 0) }
-        Start-Sleep 1
+    $null = [Screen]::SetCursorPos($view.X + 4, $view.Bottom - 4)
+    foreach ($turn in 0..6) {
+        if ($turn) { 1..3 | ForEach-Object { [Screen]::mouse_event(0x800, 0, 0, -120, 0) } }
+        Start-Sleep -Milliseconds 700
         foreach ($kind in 0..30) {
             $tile = [Screen]::Of([Screen]::GetDlgItem($scroller, 600 + $kind))
             if ($tile.Bottom -gt $view.Bottom -or $tile.Top -lt $view.Top -or $seen[$kind]) { continue }
@@ -142,13 +142,13 @@ foreach ($scale in 100, 125, 150, 175) {
             $middle = New-Object Drawing.Rectangle ($tile.X + $tile.Width / 4), ($tile.Y + $tile.Height / 4), ($tile.Width / 2), ($tile.Height / 3)
             if ([Screen]::Colors($middle) -lt 2) { $blank += $kind }
         }
-        if ($turn -lt 0) {
+        if ($turn -eq 6) {
             $photo = [Screen]::Take($window)
             $photo.Save("$pictures\scrolled-$scale.png")
             $photo.Dispose()
         }
     }
-    Check ($seen[29] -and $seen[30] -and $seen.Count -ge 24 -and $blank.Count -eq 0) "its $($seen.Count) tiles have pictures at $scale% (blank: $blank)"
+    Check ($seen.Count -eq 31 -and $blank.Count -eq 0) "its $($seen.Count) tiles have pictures at $scale% (blank: $blank)"
     1..20 | ForEach-Object { [Screen]::mouse_event(0x800, 0, 0, 120, 0) }
     Start-Sleep 1
     $null = [Screen]::SetCursorPos(1, 1)
