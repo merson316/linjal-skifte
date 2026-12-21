@@ -1,6 +1,7 @@
 #ifndef LINK_H
 #define LINK_H
 #include <stdbool.h>
+#include <stddef.h>
 
 #include "pattern.h"
 
@@ -14,5 +15,13 @@ bool link_make(const Pattern *pattern, int percent, int screen_w, int screen_h, 
 
 /* The pattern in such a link, from Skifte or Linjal's page, with words around it or not. */
 bool link_read(const char *link, Pattern *pattern);
+
+/* A short link to a pattern, linjal.app/p/<id>, keeps the pattern on Linjal's server: its id in
+ * the text given, if there's one. */
+#define LINK_SHORT_ID 12
+bool link_short_id(const char *text, char id[LINK_SHORT_ID + 1]);
+
+/* The long link of what the server answers for a short link's id. */
+bool link_from_short(const char *answer, char *link, size_t room);
 
 #endif

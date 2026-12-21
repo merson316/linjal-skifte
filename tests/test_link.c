@@ -87,7 +87,28 @@ static void refuses_others(void) {
 	CHECK(link_read(around, &p) && p.kind == q.kind);
 }
 
+static void reads_short_links(void) {
+	char id[LINK_SHORT_ID + 1], link[LINK_ROOM];
+	CHECK(link_short_id("Look: https://linjal.app/p/ls89MxtxORdg thanks", id) && strcmp(id, "ls89MxtxORdg") == 0);
+	CHECK(link_short_id("linjal.app/p/a-_012345678\r\n", id) && strcmp(id, "a-_012345678") == 0);
+	CHECK(!link_short_id("https://linjal.app/p/ls89MxtxORd", id));     /* too short */
+	CHECK(!link_short_id("https://linjal.app/p/ls89MxtxORdgX", id));   /* too long */
+	CHECK(!link_short_id("https://linjal.app/d/ls89MxtxORdg", id));    /* a document */
+	CHECK(!link_short_id("https://example.com/p/ls89MxtxORdg", id));
+	CHECK(!link_short_id("https://linjal.app/patterns#eyJ9", id));
+	/* What Linjal's server answers: the end of the long link. */
+	Pattern q = pattern_of(9), p;
+	char made[LINK_ROOM], answer[LINK_ROOM + 8];
+	CHECK(link_make(&q, 100, 1920, 1080, made));
+	snprintf(answer, sizeof answer, "%s\n", strchr(made, '#') + 1);
+	CHECK(link_from_short(answer, link, sizeof link) && strcmp(link, made) == 0 && link_read(link, &p) && p.kind == q.kind);
+	CHECK(!link_from_short("", link, sizeof link));
+	CHECK(!link_from_short("<html>Not found</html>", link, sizeof link));
+	CHECK(!link_from_short(strchr(made, '#') + 1, link, 40)); /* no room */
+}
+
 int main(void) {
+	reads_short_links();
 	reads_its_own();
 	reads_linjals();
 	refuses_others();

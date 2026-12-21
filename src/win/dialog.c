@@ -1457,7 +1457,15 @@ static void gallery_menu(HWND window) {
 
 static void open_copied_link(void) {
 	uint64_t seed;
-	if (desktop_link_copied(&seed)) preview(seed);
+	HCURSOR was = SetCursor(LoadCursorW(NULL, IDC_WAIT));
+	enum Copied copied = desktop_link_copied(&seed);
+	SetCursor(was);
+	if (copied == COPIED_LINK) preview(seed);
+	else if (copied == COPIED_GONE)
+		say(dialog.window, L"That link has expired: Linjal no longer keeps its pattern.", MB_ICONINFORMATION);
+	else if (copied == COPIED_OFFLINE)
+		say(dialog.window, L"Couldn't reach linjal.app, where a short link's pattern is kept. Try again when "
+			L"you're online.", MB_ICONINFORMATION);
 	else say(dialog.window, L"There's no link to a Linjal pattern on the clipboard. Copy one on linjal.app, "
 		L"then try again.", MB_ICONINFORMATION);
 }

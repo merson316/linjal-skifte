@@ -3,7 +3,7 @@
 Ultra-light abstract wallpapers and a matching screensaver for Windows 10 and 11.
 
 Skifte draws a new random pattern on a schedule, at the exact resolution of each monitor. It is one
-small program with nothing to install, uses no measurable CPU while it waits, and makes no network connections.
+small program with nothing to install, uses no measurable CPU while it waits, and makes no network connections, except once when you open a short Linjal link.
 
 ![Six of Skifte's patterns: waves, contours, colour wash, flow lines, triangles and peaks](docs/images/wallpapers.png)
 
@@ -23,7 +23,7 @@ small program with nothing to install, uses no measurable CPU while it waits, an
 - **Screensaver and lock screen:** both optional, with patterns of their own.
 - **Save and share:** save a wallpaper in 8K, or copy a link that opens it on
   [Linjal](https://linjal.app/patterns), where it can be edited. Links copied from Linjal open in
-  Skifte too.
+  Skifte too, short ones included: Skifte asks linjal.app for the pattern once, then keeps it.
 - **Easy to undo:** Remove restores your earlier wallpaper, lock screen picture and screensaver.
 
 ![The settings window](docs/images/settings.png)
@@ -57,7 +57,7 @@ Measured on GitHub's Windows runner by [`tests/win/smoke.ps1`](tests/win/smoke.p
 | Memory while waiting (private) | 1.7 MB |
 | CPU while waiting | 0 ms in 20 s |
 | Drawing and saving a 3840 x 2160 wallpaper | about 0.2 to 0.5 s |
-| Program size | 319 KB |
+| Program size | 321 KB |
 
 ## Building
 

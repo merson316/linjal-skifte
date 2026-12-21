@@ -311,6 +311,33 @@ bool link_read(const char *link, Pattern *pattern) {
 	return pattern_from(&inner, member(&top, "v", &v), pattern);
 }
 
+bool link_short_id(const char *text, char id[LINK_SHORT_ID + 1]) {
+	for (const char *at = strstr(text, "linjal.app/p/"); at; at = strstr(at + 1, "linjal.app/p/")) {
+		const char *start = at + strlen("linjal.app/p/");
+		int length = 0;
+		while (letter_value(start[length]) >= 0) length++;
+		if (length != LINK_SHORT_ID) continue;
+		memcpy(id, start, LINK_SHORT_ID);
+		id[LINK_SHORT_ID] = 0;
+		return true;
+	}
+	return false;
+}
+
+bool link_from_short(const char *answer, char *link, size_t room) {
+	while (*answer == ' ' || *answer == '\t' || *answer == '\r' || *answer == '\n') answer++;
+	size_t length = 0;
+	while (letter_value(answer[length]) >= 0) length++;
+	for (const char *rest = answer + length; *rest; rest++)
+		if (*rest != ' ' && *rest != '\t' && *rest != '\r' && *rest != '\n') return false;
+	if (!length || strlen(PAGE) + length >= room) return false;
+	memcpy(link, PAGE, strlen(PAGE));
+	memcpy(link + strlen(PAGE), answer, length);
+	link[strlen(PAGE) + length] = 0;
+	Pattern unused;
+	return link_read(link, &unused);
+}
+
 bool link_make(const Pattern *pattern, int percent, int screen_w, int screen_h, char link[LINK_ROOM]) {
 	if (screen_w < 1 || screen_h < 1 || percent < 1) return false;
 	double w, h;

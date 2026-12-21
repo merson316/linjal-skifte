@@ -96,9 +96,10 @@ static int favourite(void) {
 
 static int open_link(void) {
 	uint64_t seed;
-	if (!desktop_link_copied(&seed)) {
-		tell_tray(TOLD_NO_LINK, 0);
-		return EXIT_FAILED;
+	enum Copied copied = desktop_link_copied(&seed);
+	if (copied != COPIED_LINK) {
+		tell_tray(copied == COPIED_GONE ? TOLD_LINK_GONE : copied == COPIED_OFFLINE ? TOLD_OFFLINE : TOLD_NO_LINK, 0);
+		return copied == COPIED_NONE ? EXIT_FAILED : copied == COPIED_GONE ? EXIT_LINK_GONE : EXIT_OFFLINE;
 	}
 	HWND tray = FindWindowW(TRAY_CLASS, NULL);
 	if (tray) PostMessageW(tray, TRAY_NEXT, 1, (LPARAM)seed);

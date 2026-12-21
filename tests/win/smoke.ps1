@@ -177,6 +177,13 @@ else {
     Check ($code -eq 0 -and (Pattern "$(Get-Clipboard)") -eq (Pattern $wanted)) 'and shows it'
     Set-Clipboard 'nothing'
     Check ((Run '--open-link') -eq 1) 'refuses a clipboard without a link'
+    Set-Clipboard 'Look: https://linjal.app/p/ls89MxtxORdg thanks' # a permanent share of Linjal's
+    $code = Run '--open-link'
+    $kept = "$(Get-Content (Join-Path $data 'link-2.txt') -ErrorAction SilentlyContinue)"
+    Check ($code -eq 0 -and $kept -like 'https://linjal.app/patterns#eyJ*' -and (Pattern $kept) -like '*"kind":"flow"*') "opens a short link, and keeps its long one (exit $code)"
+    Set-Clipboard 'https://linjal.app/p/AAAAAAAAAAAA'
+    $code = Run '--open-link'
+    Check ($code -eq 3) "says when a short link has expired (exit $code)"
     $null = Run '--render', 'previous'
     $saved = Join-Path ([Environment]::GetFolderPath('MyPictures')) 'Skifte'
     $took = (Measure-Command { $script:code = Run '--save' }).TotalSeconds
