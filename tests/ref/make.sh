@@ -46,7 +46,7 @@ const gathered: typeof joinedUp = (parts, joinsShared) => {
 END
 for file in ${*:-*.mjs}; do
 	name=${file%.mjs}
-	cp "$file" "$ref/skifte/$file"
+	cp "$file" ./*.js "$ref/skifte/"
 	(cd "$ref" && npx --yes esbuild@0.25 "skifte/$file" --bundle --platform=node --format=esm \
 		--log-level=warning --outfile="skifte/out/$name.mjs" && node "skifte/out/$name.mjs") \
 		> "$out/$name.txt"

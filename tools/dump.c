@@ -1,6 +1,7 @@
 /* Prints what the pattern engine makes, in the form of the files in tests/fixtures. */
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "core/link.h"
@@ -364,6 +365,50 @@ static void dump_sort(void) {
 	}
 }
 
+/* What link-read.mjs prints for tests/ref/link-cases.txt: how Skifte reads and draws each link. */
+static void dump_link_read(void) {
+	static const char LETTERS[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+	printf("version %d\n", LINK_VERSION_FOLLOWED);
+	FILE *file = fopen("tests/ref/link-cases.txt", "r");
+	if (!file) return;
+	char json[1024], link[2048];
+	for (int i = 0; fgets(json, sizeof json, file);) {
+		json[strcspn(json, "\r\n")] = 0;
+		if (!json[0] || json[0] == '#') continue;
+		const char *v = strstr(json, "\"v\":");
+		int version = v ? atoi(v + 4) : 0;
+		if (version > LINK_VERSION_FOLLOWED) {
+			printf("%d newer\n", i++);
+			continue;
+		}
+		size_t at = (size_t)sprintf(link, "https://linjal.app/patterns#"), length = strlen(json);
+		for (size_t k = 0; k < length; k += 3) {
+			uint32_t bits = (uint32_t)(uint8_t)json[k] << 16;
+			if (k + 1 < length) bits |= (uint32_t)(uint8_t)json[k + 1] << 8;
+			if (k + 2 < length) bits |= (uint8_t)json[k + 2];
+			for (size_t n = 0; n < (length - k > 2 ? 4 : length - k + 1); n++) link[at++] = LETTERS[bits >> (18 - 6 * n) & 63];
+		}
+		link[at] = 0;
+		Pattern p;
+		if (link_read_how(link, &p) != LINK_READ) {
+			printf("%d none\n", i++);
+			continue;
+		}
+		const KindInfo *kind = &KINDS[p.kind];
+		if (kind->family == F_MESH) {
+			printf("%d %s %s\n", i++, kind->id, kind->variant_count ? kind->variants[p.variant] : "");
+			continue;
+		}
+		Arena *arena = arena_new();
+		Scene scene = scene_make(arena, &p, 1920, 1080);
+		printf("%d %s %d\n", i++, kind->id, scene.count);
+		for (int k = 0; k < scene.count; k++)
+			if (k < 16 || k >= scene.count - 6) print_item(&scene.items[k]);
+		arena_free(arena);
+	}
+	fclose(file);
+}
+
 static void dump_link(void) {
 	const int screens[][3] = {{1920, 1080, 100}, {3840, 2160, 100}, {2256, 1504, 100}, {1080, 1920, 100},
 		{1366, 768, 100}, {1920, 1080, 50}, {5120, 1440, 50}};
@@ -384,7 +429,7 @@ int main(int argc, char **argv) {
 		void (*dump)(void);
 	} all[] = {{"num", dump_num}, {"options", dump_options}, {"old-options", dump_old_options}, {"colors", dump_colors}, {"cells", dump_cells}, {"sort", dump_sort},
 		{"mesh-scene", dump_mesh_scene}, {"old-mesh", dump_old_mesh}, {"shapes", dump_shapes}, {"v1-options", dump_v1_options},
-		{"v1-cells", dump_v1_cells}, {"v1-mesh-scene", dump_v1_mesh_scene}, {"link", dump_link}};
+		{"v1-cells", dump_v1_cells}, {"v1-mesh-scene", dump_v1_mesh_scene}, {"link", dump_link}, {"link-read", dump_link_read}};
 	for (size_t i = 0; argc == 2 && i < sizeof all / sizeof *all; i++) {
 		if (strcmp(argv[1], all[i].name) == 0) {
 			all[i].dump();

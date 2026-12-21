@@ -1,0 +1,22 @@
+# Links that Skifte must read as Linjal does, one JSON a line, of each version (link-read.mjs and tools/dump.c).
+# Version 0: no "v" and no colorShares. Its Chevrons are Classic, unless it names Up.
+{"pattern":{"coloring":"palette","kind":"chevrons","size":60,"count":5,"colors":["#1d1b4b","#7a3cff","#ff3d81","#ffc53d"],"seed":7},"width":1920,"height":1080}
+{"pattern":{"coloring":"palette","kind":"chevrons","variant":"up","size":60,"count":5,"colors":["#1d1b4b","#7a3cff","#ff3d81","#ffc53d"],"seed":7},"width":1920,"height":1080}
+# Version 1
+{"v":1,"pattern":{"coloring":"palette","kind":"chevrons","size":60,"count":5,"colors":["#1d1b4b","#7a3cff","#ff3d81","#ffc53d"],"seed":7,"colorShares":[]},"width":1920,"height":1080}
+{"v":1,"pattern":{"coloring":"palette","kind":"contours","variant":"lines","size":120,"count":11,"seed":6951,"colors":["#18062a","#0c33aa","#49ecec","#a5f8ba"],"lineWidth":4},"width":1920,"height":1080}
+{"v":1,"pattern":{"coloring":"palette","kind":"contours","variant":"bands","size":120,"count":11,"seed":6951,"colors":["#18062a","#0c33aa","#49ecec","#a5f8ba"],"lineWidth":4},"width":1920,"height":1080}
+{"v":1,"pattern":{"coloring":"palette","kind":"contours","variant":"bands","hasLines":true,"size":120,"count":11,"seed":6951,"colors":["#18062a","#0c33aa","#49ecec","#a5f8ba"],"lineWidth":4},"width":1920,"height":1080}
+{"v":1,"pattern":{"coloring":"palette","kind":"contours","variant":"map","size":120,"count":11,"seed":6951,"colors":["#18062a","#0c33aa","#49ecec","#a5f8ba"],"lineWidth":4},"width":1920,"height":1080}
+{"v":1,"pattern":{"coloring":"palette","kind":"contours","variant":"map","hasLines":true,"size":120,"count":11,"seed":6951,"colors":["#18062a","#0c33aa","#49ecec","#a5f8ba"],"lineWidth":4},"width":1920,"height":1080}
+{"v":1,"pattern":{"coloring":"palette","kind":"truchet","size":40,"colors":["#18062a","#0c33aa","#49ecec","#a5f8ba"],"lineWidth":6,"colorShares":[]},"width":1920,"height":1080}
+{"v":1,"pattern":{"coloring":"palette","kind":"waves","count":6,"colors":["#18062a","#0c33aa","#49ecec","#a5f8ba"],"colorShares":[3,1,1,2]},"width":1920,"height":1080}
+{"v":1,"pattern":{"coloring":"palette","kind":"squares","size":50,"hasLines":true,"lineWidth":3,"colors":["#18062a","#0c33aa","#49ecec","#a5f8ba"],"seed":3},"width":1920,"height":1080}
+# Version 2: Contours' Map is Bands with lines, and Bands with Outlines is Outlined.
+{"v":2,"pattern":{"coloring":"palette","kind":"contours","variant":"lines","size":120,"count":11,"seed":6951,"colors":["#18062a","#0c33aa","#49ecec","#a5f8ba"],"lineWidth":4},"width":1920,"height":1080}
+{"v":2,"pattern":{"coloring":"palette","kind":"contours","variant":"bands","size":120,"count":11,"seed":6951,"colors":["#18062a","#0c33aa","#49ecec","#a5f8ba"],"lineWidth":4},"width":1920,"height":1080}
+{"v":2,"pattern":{"coloring":"palette","kind":"contours","variant":"bands","hasLines":true,"size":120,"count":11,"seed":6951,"colors":["#18062a","#0c33aa","#49ecec","#a5f8ba"],"lineWidth":4},"width":1920,"height":1080}
+{"v":2,"pattern":{"coloring":"palette","kind":"contours","variant":"outlined","hasLines":true,"size":120,"count":11,"seed":6951,"colors":["#18062a","#0c33aa","#49ecec","#a5f8ba"],"lineWidth":4},"width":1920,"height":1080}
+{"v":2,"pattern":{"coloring":"palette","kind":"contours","variant":"map","hasLines":true,"size":120,"count":11,"seed":6951,"colors":["#18062a","#0c33aa","#49ecec","#a5f8ba"],"lineWidth":4},"width":1920,"height":1080}
+{"v":2,"pattern":{"coloring":"palette","kind":"truchet","size":40,"colors":["#18062a","#0c33aa","#49ecec","#a5f8ba"],"lineWidth":6,"colorShares":[]},"width":1920,"height":1080}
+{"v":2,"pattern":{"coloring":"palette","kind":"squares","size":50,"hasLines":true,"lineWidth":3,"colors":["#18062a","#0c33aa","#49ecec","#a5f8ba"],"seed":3},"width":1920,"height":1080}
