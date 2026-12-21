@@ -18,6 +18,10 @@ reads links up to `LINK_VERSION_READ`, taking each newer version's change back i
 A link that's newer than that, or names a kind, style or other name Skifte doesn't know, is refused
 with a message that a newer Skifte will open it, never drawn as a guess.
 
+Version 3 (Linjal's pull request #6) adds Heat map and Dither, and draws the other kinds as version 2
+does, so Skifte reads those. Links of the two new kinds are refused as newer until they're ported. A
+pattern that moves is opened as it is when still.
+
 `tests/ref/link-cases.txt` holds links of each version. `link-read.mjs` has Linjal read and draw
 them, and `make test` has Skifte do the same. Its first line is the newest version Linjal makes, so
 when Linjal adds one, the weekly check says so (`link-read`: other output). Then:

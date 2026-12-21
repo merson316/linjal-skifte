@@ -142,8 +142,19 @@ static void reads_each_version(void) {
 	/* Version 1's are as they were. */
 	CHECK(read_json("{\"v\":1,\"pattern\":{\"kind\":\"contours\",\"variant\":\"bands\",\"hasLines\":true,"
 		"\"colors\":[\"#000000\",\"#ffffff\"]}}", &p) == LINK_READ && p.variant == V_CONTOUR_BANDS && p.has_lines);
+	/* Version 3 added two kinds, and settings and a mark shape for them; the others draw as they did. */
+	CHECK(read_json("{\"v\":3,\"pattern\":{\"kind\":\"waves\",\"flowShift\":0,\"colors\":[\"#000000\"]},"
+		"\"grid\":{\"kindsAsOf\":3,\"ownTiles\":{}}}", &p) == LINK_READ && p.kind == K_WAVES);
+	CHECK(read_json("{\"v\":3,\"pattern\":{\"kind\":\"contours\",\"variant\":\"outlined\","
+		"\"colors\":[\"#000000\",\"#ffffff\"]}}", &p) == LINK_READ && p.variant == V_CONTOUR_BANDS && !p.has_lines);
+	CHECK(read_json("{\"v\":3,\"pattern\":{\"kind\":\"heatmap\",\"heat\":{\"points\":[]},\"colors\":[\"#000000\"]}}", &p) == LINK_NEWER);
+	CHECK(read_json("{\"v\":3,\"pattern\":{\"kind\":\"dither\",\"colors\":[\"#000000\"]}}", &p) == LINK_NEWER);
+	CHECK(read_json("{\"v\":3,\"pattern\":{\"kind\":\"dots\",\"markShape\":\"ring\",\"colors\":[\"#000000\"]}}", &p) == LINK_NEWER);
+	/* A pattern that moves is read as it is when still. */
+	CHECK(read_json("{\"v\":2,\"pattern\":{\"kind\":\"waves\",\"colors\":[\"#000000\"]},\"motion\":{\"duration\":4,"
+		"\"tracks\":[{\"property\":\"angle\",\"keys\":[{\"id\":\"a\",\"time\":0,\"value\":0}]}]}}", &p) == LINK_READ);
 	/* Newer than Skifte knows: a version, a kind, a style or another name it hasn't met. */
-	CHECK(read_json("{\"v\":3,\"pattern\":{\"kind\":\"waves\",\"colors\":[\"#000000\"]}}", &p) == LINK_NEWER);
+	CHECK(read_json("{\"v\":4,\"pattern\":{\"kind\":\"waves\",\"colors\":[\"#000000\"]}}", &p) == LINK_NEWER);
 	CHECK(read_json("{\"v\":2,\"pattern\":{\"kind\":\"spirals\",\"colors\":[\"#000000\"]}}", &p) == LINK_NEWER);
 	CHECK(read_json("{\"v\":2,\"pattern\":{\"kind\":\"waves\",\"variant\":\"zigzag\",\"colors\":[\"#000000\"]}}", &p) == LINK_NEWER);
 	CHECK(read_json("{\"v\":2,\"pattern\":{\"kind\":\"waves\",\"lineStyle\":\"wavy\",\"colors\":[\"#000000\"]}}", &p) == LINK_NEWER);

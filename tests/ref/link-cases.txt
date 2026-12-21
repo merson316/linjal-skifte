@@ -20,3 +20,12 @@
 {"v":2,"pattern":{"coloring":"palette","kind":"contours","variant":"map","hasLines":true,"size":120,"count":11,"seed":6951,"colors":["#18062a","#0c33aa","#49ecec","#a5f8ba"],"lineWidth":4},"width":1920,"height":1080}
 {"v":2,"pattern":{"coloring":"palette","kind":"truchet","size":40,"colors":["#18062a","#0c33aa","#49ecec","#a5f8ba"],"lineWidth":6,"colorShares":[]},"width":1920,"height":1080}
 {"v":2,"pattern":{"coloring":"palette","kind":"squares","size":50,"hasLines":true,"lineWidth":3,"colors":["#18062a","#0c33aa","#49ecec","#a5f8ba"],"seed":3},"width":1920,"height":1080}
+{"v":2,"pattern":{"coloring":"palette","kind":"contours","variant":"outlined","size":120,"count":11,"seed":6951,"lineWidth":4,"colors":["#18062a","#0c33aa","#49ecec","#a5f8ba"]},"width":1920,"height":1080}
+# Version 3 added Heat map and Dither (which Skifte doesn't have), and draws the others as version 2 does.
+{"v":3,"pattern":{"coloring":"palette","kind":"contours","variant":"bands","hasLines":true,"size":120,"count":11,"seed":6951,"lineWidth":4,"colors":["#18062a","#0c33aa","#49ecec","#a5f8ba"]},"width":1920,"height":1080}
+{"v":3,"pattern":{"coloring":"palette","kind":"contours","variant":"outlined","size":120,"count":11,"seed":6951,"lineWidth":4,"colors":["#18062a","#0c33aa","#49ecec","#a5f8ba"]},"width":1920,"height":1080}
+{"v":3,"pattern":{"coloring":"palette","kind":"contours","variant":"map","size":120,"count":11,"seed":6951,"lineWidth":4,"colors":["#18062a","#0c33aa","#49ecec","#a5f8ba"]},"width":1920,"height":1080}
+{"v":3,"pattern":{"coloring":"palette","kind":"flow","size":40,"seed":7,"lineWidth":6,"colors":["#18062a","#0c33aa","#49ecec","#a5f8ba"]},"width":1920,"height":1080}
+{"v":3,"pattern":{"coloring":"palette","kind":"dots","markShape":"star","size":60,"seed":7,"colors":["#18062a","#0c33aa","#49ecec","#a5f8ba"]},"width":1920,"height":1080}
+{"v":3,"pattern":{"coloring":"palette","kind":"confetti","size":40,"seed":9,"flowShift":0,"colors":["#18062a","#0c33aa","#49ecec","#a5f8ba"]},"width":1920,"height":1080}
+{"v":3,"pattern":{"coloring":"palette","kind":"squares","size":50,"seed":3,"hasLines":true,"lineWidth":3,"colors":["#18062a","#0c33aa","#49ecec","#a5f8ba"]},"width":1920,"height":1080}

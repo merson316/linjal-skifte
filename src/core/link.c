@@ -270,10 +270,9 @@ static enum LinkRead pattern_from(const Members *m, int version, Pattern *p) {
 	char variant[24] = "";
 	if (member(m, "variant", &r) && !read_string(&r, variant, sizeof variant)) return LINK_NOT;
 	/* Version 2's Contours: its Bands with lines is version 1's Map, and its Outlined version 1's
-	 * Bands with lines. Its Map, kept for older links, is version 1's. */
+	 * Bands, with lines or not. Its Map, kept for older links, is version 1's. */
 	if (version >= 2 && kind == K_CONTOURS && strcmp(variant, "outlined") == 0) {
 		strcpy(variant, "bands");
-		p->has_lines = true;
 	} else if (version >= 2 && kind == K_CONTOURS && strcmp(variant, "bands") == 0 && p->has_lines) {
 		strcpy(variant, "map");
 		p->has_lines = false;

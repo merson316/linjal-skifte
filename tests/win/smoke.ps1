@@ -431,10 +431,14 @@ $last = Changed
 Start-Sleep 1
 $null = [Native]::PostMessage((Dialog), 0x111, 111, 0)
 $null = Until { (Changed) -gt $last } 20
-Set-Clipboard 'nothing'
-$code = Run '--link'
-$text = ("$(Get-Clipboard)" -replace '^.*#', '').Replace('-', '+').Replace('_', '/')
-$json = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($text + '=' * ((4 - $text.Length % 4) % 4)))
+# That's when it starts to draw; the link is to the new pattern once it's on the desktop.
+$null = Until {
+    Set-Clipboard 'nothing'
+    $script:code = Run '--link'
+    $text = ("$(Get-Clipboard)" -replace '^.*#', '').Replace('-', '+').Replace('_', '/')
+    $script:json = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($text + '=' * ((4 - $text.Length % 4) % 4)))
+    $script:json -like '*"kind":"penrose"*'
+} 2
 Check ($code -eq 0 -and $json -like '*"kind":"penrose"*') 'a click on a pattern puts it in the preview'
 function Minutes { (Get-Content (Join-Path $data 'settings.ini')) -match '^minutes=' }
 $null = [Native]::PostMessage((Dialog), 0x112, 0xf020, 0)
