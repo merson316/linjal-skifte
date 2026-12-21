@@ -344,7 +344,7 @@ bool link_make(const Pattern *pattern, int percent, int screen_w, int screen_h, 
 	Pattern p = layout_of(pattern, percent, screen_w, screen_h, &w, &h);
 	/* A screen that's too wide for the page keeps its shape, and shows less of the pattern. */
 	double longer = w > h ? w : h, fit = longer > SIDE_MOST ? SIDE_MOST / longer : 1;
-	char colors[64] = "", shares[2 * MOST_COLORS + 1] = "", json[860];
+	char colors[64] = "", shares[2 * MOST_COLORS + 1] = "", json[900];
 	for (int i = 0, at = 0; i < p.color_count; i++)
 		at += snprintf(&colors[at], sizeof colors - (size_t)at, "%s\"#%02x%02x%02x\"", i ? "," : "",
 			p.colors[i].r, p.colors[i].g, p.colors[i].b);
@@ -355,7 +355,8 @@ bool link_make(const Pattern *pattern, int percent, int screen_w, int screen_h, 
 		"\"count\":%d,\"height\":%.10g,\"angle\":%.10g,\"coloring\":\"%s\",\"gradientShape\":\"%s\","
 		"\"hasLines\":%s,\"lineWidth\":%.10g,\"lineColor\":null,\"lineStyle\":\"%s\",\"colors\":[%s],"
 		"\"margin\":0,\"variant\":\"%s\",\"markShape\":\"%s\",\"center\":[%.10g,%.10g],\"twist\":%.10g,"
-		"\"cellGap\":%.10g,\"seed\":%u,\"colorShares\":[%s],\"shadeStrength\":1},"
+		"\"cellGap\":%.10g,\"seed\":%u,\"colorShares\":[%s],\"shadeStrength\":1,"
+		"\"marginPaint\":null,\"borders\":[]},"
 		"\"width\":%.0f,\"height\":%.0f}",
 		kind->id, p.size, p.stray, p.count, p.height, p.angle + 0.0, COLORINGS[p.coloring],
 		SHAPES[p.shape], p.has_lines ? "true" : "false", p.line_width, LINES[p.line], colors,

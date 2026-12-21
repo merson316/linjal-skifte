@@ -17,8 +17,11 @@ const show = (seed, settings) => {
 	if (goesByCount(settings)) settings.count *= more;
 	const link = patternToLink({ settings, width, height });
 	const read = patternFromLink(`#${link}`, { width: 1, height: 1 });
+	// Settings newer than Skifte's links (a margin's paint, borders), when they're nothing.
+	const plain = ({ marginPaint = null, borders = [], ...rest } = {}) =>
+		marginPaint === null && borders.length === 0 ? JSON.stringify(rest) : "";
 	if (!read || read.grid.enabled || read.width !== width || read.height !== height ||
-		JSON.stringify(read.settings) !== JSON.stringify(settings)) throw new Error(`seed ${seed}`);
+		!plain(read.settings) || plain(read.settings) !== plain(settings)) throw new Error(`seed ${seed}`);
 	console.log(seed, w, h, percent, link);
 };
 for (let seed = 0; seed < 400; seed++) show(seed, randomPattern(seed));
@@ -33,7 +36,8 @@ for (const line of before) {
 		colors: colors.map((c) => c.slice(0, 7)), margin: 0,
 		variant: kind === "chevrons" ? "classic" : variant === "-" ? "" : variant,
 		markShape, center: [Number(x), Number(y)], twist: Number(twist), cellGap: Number(cellGap),
-		seed: Number(its), colorShares: [], shadeStrength: 1 });
+		seed: Number(its), colorShares: [], shadeStrength: 1,
+		marginPaint: null, borders: [] });
 }
 // What an old seed gave, as today's page has it: the dots were as they are now when they grow by half.
 const old = readFileSync("../../tests/fixtures/old-options.txt", "utf8").split("\n").slice(0, 200);
@@ -46,5 +50,6 @@ for (const line of old) {
 		height: kind === "dots" ? 0.5 : Number(height), angle: Number(angle) + 0, coloring, gradientShape,
 		hasLines: hasLines === "1", lineWidth: Number(lineWidth), lineColor: null, lineStyle,
 		colors: colors.map((c) => c.slice(0, 7)), margin, variant: variants?.[0].value ?? "",
-		markShape: markShapes?.[0] ?? "mixed", center, twist, cellGap, seed: Number(its), colorShares: [], shadeStrength: 1 });
+		markShape: markShapes?.[0] ?? "mixed", center, twist, cellGap, seed: Number(its), colorShares: [], shadeStrength: 1,
+		marginPaint: null, borders: [] });
 }
