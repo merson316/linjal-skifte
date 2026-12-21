@@ -703,6 +703,12 @@ int desktop_favourite(void) {
 	return store_set_favourites(favourites, all) ? added : 0;
 }
 
+static enum Copied copied(const char *link, uint64_t *seed) {
+	Pattern unused;
+	if (link_read_how(link, &unused) == LINK_NEWER) return COPIED_NEWER;
+	return store_add_link(link, seed) ? COPIED_LINK : COPIED_NONE;
+}
+
 enum Copied desktop_link_copied(uint64_t *seed) {
 	HWND owner = CreateWindowExW(0, L"STATIC", NULL, 0, 0, 0, 0, 0, HWND_MESSAGE, NULL, NULL, NULL);
 	bool open = false;
@@ -732,13 +738,13 @@ enum Copied desktop_link_copied(uint64_t *seed) {
 		char *end = at;
 		while (*end && *end != ' ' && *end != '\r' && *end != '\n' && *end != '\t' && *end != '"') end++;
 		*end = 0;
-		return store_add_link(at, seed) ? COPIED_LINK : COPIED_NONE;
+		return copied(at, seed);
 	}
 	char id[LINK_SHORT_ID + 1];
 	if (!link_short_id(text, id)) return COPIED_NONE;
 	char link[LINK_TEXT_MOST + 1]; /* not kept: a static one makes the program bigger */
 	switch (fetch_short_link(id, link, sizeof link)) {
-	case FETCH_DONE: return store_add_link(link, seed) ? COPIED_LINK : COPIED_NONE;
+	case FETCH_DONE: return copied(link, seed);
 	case FETCH_GONE: return COPIED_GONE;
 	default: return COPIED_OFFLINE;
 	}

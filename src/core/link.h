@@ -13,8 +13,19 @@
  * False if it can't be made. */
 bool link_make(const Pattern *pattern, int percent, int screen_w, int screen_h, char link[LINK_ROOM]);
 
+/* Linjal's links say which version of its patterns they were made for ("v"), and Linjal draws each
+ * as that version did. Skifte draws as the version in tests/ref/PIN does, and reads links up to a
+ * newer one by taking each later version's change back (docs/following-linjal.md). */
+#define LINK_VERSION_FOLLOWED 1 /* Linjal's at tests/ref/PIN; Skifte's own links say it */
+#define LINK_VERSION_READ 2     /* the newest that Skifte reads */
+
+/* Newer: a later version, or a kind, style or other name that Skifte doesn't know, which it
+ * doesn't guess at. */
+enum LinkRead { LINK_READ, LINK_NOT, LINK_NEWER };
+
 /* The pattern in such a link, from Skifte or Linjal's page, with words around it or not. */
-bool link_read(const char *link, Pattern *pattern);
+enum LinkRead link_read_how(const char *link, Pattern *pattern);
+bool link_read(const char *link, Pattern *pattern); /* read, or not */
 
 /* A short link to a pattern, linjal.app/p/<id>, keeps the pattern on Linjal's server: its id in
  * the text given, if there's one. */

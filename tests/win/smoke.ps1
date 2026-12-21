@@ -184,6 +184,10 @@ else {
     Set-Clipboard 'https://linjal.app/p/AAAAAAAAAAAA'
     $code = Run '--open-link'
     Check ($code -eq 3) "says when a short link has expired (exit $code)"
+    $newer = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('{"v":99,"pattern":{"kind":"waves"}}')).TrimEnd('=').Replace('+', '-').Replace('/', '_')
+    Set-Clipboard "https://linjal.app/patterns#$newer"
+    $code = Run '--open-link'
+    Check ($code -eq 5 -and -not (Test-Path (Join-Path $data 'link-3.txt'))) "says when a link is newer than it knows, and keeps nothing (exit $code)"
     $null = Run '--render', 'previous'
     $saved = Join-Path ([Environment]::GetFolderPath('MyPictures')) 'Skifte'
     $took = (Measure-Command { $script:code = Run '--save' }).TotalSeconds

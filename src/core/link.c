@@ -162,17 +162,18 @@ static bool number_of(const Members *m, const char *name, double least, double m
 }
 
 /* One of the names, by its place; false if it's another. */
-static bool name_of(const Members *m, const char *name, const char *const *names, int count, int *value) {
+/* One of the names given: read, not a name, or one Skifte doesn't know (newer). */
+static enum LinkRead name_of(const Members *m, const char *name, const char *const *names, int count, int *value) {
 	Reader r;
 	char text[24];
-	if (!member(m, name, &r)) return true;
-	if (!read_string(&r, text, sizeof text)) return false;
+	if (!member(m, name, &r)) return LINK_READ;
+	if (!read_string(&r, text, sizeof text)) return LINK_NOT;
 	for (int i = 0; i < count; i++)
 		if (strcmp(text, names[i]) == 0) {
 			*value = i;
-			return true;
+			return LINK_READ;
 		}
-	return false;
+	return LINK_NEWER;
 }
 
 static bool color_of(const char *text, Rgba *color) {
@@ -229,7 +230,7 @@ static bool shares_of(const Members *m, Pattern *p, bool *any) {
 	return true;
 }
 
-static bool pattern_from(const Members *m, bool versioned, Pattern *p) {
+static enum LinkRead pattern_from(const Members *m, int version, Pattern *p) {
 	/* What Linjal takes when it isn't said (DEFAULT_PATTERN in its patterns.ts). */
 	*p = (Pattern){.kind = K_TRIANGLES, .size = 40, .stray = 0.5, .count = 5, .height = 0.5, .angle = 45,
 		.line_width = 1, .center_x = 0.5, .center_y = 0.5, .seed = 1, .set = SET_LINK, .color_count = 4,
@@ -239,32 +240,53 @@ static bool pattern_from(const Members *m, bool versioned, Pattern *p) {
 	for (int i = 0; i < KIND_COUNT; i++) kinds[i] = KINDS[i].id;
 	double count = 5, seed = 1, center[2] = {0.5, 0.5};
 	bool shared;
-	if (!name_of(m, "kind", kinds, KIND_COUNT, &kind) || !name_of(m, "coloring", COLORINGS, 4, &coloring) ||
-		!name_of(m, "gradientShape", SHAPES, 4, &shape) || !name_of(m, "lineStyle", LINES, 3, &line) ||
-		!name_of(m, "markShape", MARKS, 9, &mark) || !number_of(m, "size", 1, 1e9, &p->size) ||
+	const enum LinkRead names[] = {name_of(m, "kind", kinds, KIND_COUNT, &kind),
+		name_of(m, "coloring", COLORINGS, 4, &coloring), name_of(m, "gradientShape", SHAPES, 4, &shape),
+		name_of(m, "lineStyle", LINES, 3, &line), name_of(m, "markShape", MARKS, 9, &mark)};
+	bool newer = false;
+	for (size_t i = 0; i < sizeof names / sizeof *names; i++) {
+		if (names[i] == LINK_NOT) return LINK_NOT;
+		newer |= names[i] == LINK_NEWER;
+	}
+	if (newer) return LINK_NEWER;
+	if (!number_of(m, "size", 1, 1e9, &p->size) ||
 		!number_of(m, "stray", 0, 1, &p->stray) || !number_of(m, "count", 1, 1e9, &count) ||
 		!number_of(m, "height", 0, 1, &p->height) || !number_of(m, "angle", -1e9, 1e9, &p->angle) ||
 		!number_of(m, "lineWidth", 0.1, 40, &p->line_width) || !number_of(m, "twist", -2, 2, &p->twist) ||
 		!number_of(m, "cellGap", 0, 0.4, &p->gap) || !number_of(m, "seed", -1e15, 1e15, &seed) ||
 		!colors_of(m, p) || !shares_of(m, p, &shared) || count != (int64_t)count || seed != (int64_t)seed)
-		return false;
+		return LINK_NOT;
 	Reader r;
 	if (member(m, "center", &r) && !(next_is(&r, '[') && read_number(&r, &center[0]) && next_is(&r, ',') &&
 		read_number(&r, &center[1]) && next_is(&r, ']') && center[0] >= 0 && center[0] <= 1 &&
 		center[1] >= 0 && center[1] <= 1))
-		return false;
+		return LINK_NOT;
 	if (member(m, "hasLines", &r)) {
 		p->has_lines = read_word(&r, "true");
-		if (!p->has_lines && !read_word(&r, "false")) return false;
+		if (!p->has_lines && !read_word(&r, "false")) return LINK_NOT;
 	}
 	p->kind = (enum Kind)kind;
 	const KindInfo *info = &KINDS[kind];
 	char variant[24] = "";
-	if (member(m, "variant", &r) && !read_string(&r, variant, sizeof variant)) return false;
+	if (member(m, "variant", &r) && !read_string(&r, variant, sizeof variant)) return LINK_NOT;
+	/* Version 2's Contours: its Bands with lines is version 1's Map, and its Outlined version 1's
+	 * Bands with lines. Its Map, kept for older links, is version 1's. */
+	if (version >= 2 && kind == K_CONTOURS && strcmp(variant, "outlined") == 0) {
+		strcpy(variant, "bands");
+		p->has_lines = true;
+	} else if (version >= 2 && kind == K_CONTOURS && strcmp(variant, "bands") == 0 && p->has_lines) {
+		strcpy(variant, "map");
+		p->has_lines = false;
+	}
+	bool known = !variant[0];
 	for (int i = 0; i < info->variant_count; i++)
-		if (strcmp(variant, info->variants[i]) == 0) p->variant = i;
-	/* Linjal's first links had Chevrons as they were then. */
-	if (kind == K_CHEVRONS && !versioned && !shared && p->variant == 0 && strcmp(variant, "up") != 0)
+		if (strcmp(variant, info->variants[i]) == 0) {
+			p->variant = i;
+			known = true;
+		}
+	if (!known) return LINK_NEWER;
+	/* Version 0, Linjal's first links, had Chevrons as they were then. */
+	if (kind == K_CHEVRONS && version == 0 && !shared && p->variant == 0 && strcmp(variant, "up") != 0)
 		p->variant = V_CLASSIC;
 	p->coloring = (enum Coloring)coloring;
 	p->shape = (enum Shape)shape;
@@ -276,7 +298,7 @@ static bool pattern_from(const Members *m, bool versioned, Pattern *p) {
 	p->center_x = center[0];
 	p->center_y = center[1];
 	p->seed = (uint32_t)(int64_t)seed;
-	return true;
+	return LINK_READ;
 }
 
 static int letter_value(char c) {
@@ -286,9 +308,11 @@ static int letter_value(char c) {
 	return c == '-' || c == '+' ? 62 : c == '_' || c == '/' ? 63 : -1;
 }
 
-bool link_read(const char *link, Pattern *pattern) {
+bool link_read(const char *link, Pattern *pattern) { return link_read_how(link, pattern) == LINK_READ; }
+
+enum LinkRead link_read_how(const char *link, Pattern *pattern) {
 	const char *at = strstr(link, "linjal.app/patterns#");
-	if (!at) return false;
+	if (!at) return LINK_NOT;
 	at += strlen("linjal.app/patterns#");
 	static char json[JSON_MOST + 1];
 	size_t length = 0;
@@ -297,18 +321,22 @@ bool link_read(const char *link, Pattern *pattern) {
 	for (; letter_value(*at) >= 0; at++) {
 		bits = bits << 6 | (uint32_t)letter_value(*at);
 		if ((held += 6) >= 8) {
-			if (length == JSON_MOST) return false;
+			if (length == JSON_MOST) return LINK_NOT;
 			json[length++] = (char)(bits >> (held -= 8));
 		}
 	}
 	json[length] = 0;
-	if (strlen(json) != length) return false;
+	if (strlen(json) != length) return LINK_NOT;
 	Reader r = {json, 0};
 	Members top, inner;
-	if (!read_object(&r, &top)) return false;
-	Reader v, p;
-	if (!member(&top, "pattern", &p) || !read_object(&p, &inner)) return false;
-	return pattern_from(&inner, member(&top, "v", &v), pattern);
+	if (!read_object(&r, &top)) return LINK_NOT;
+	Reader p;
+	if (!member(&top, "pattern", &p) || !read_object(&p, &inner)) return LINK_NOT;
+	/* Without "v": version 0, or 1 if it has shares, which came with version 1 (pattern_from). */
+	double version = 0;
+	if (!number_of(&top, "v", 0, 1e6, &version) || version != (int)version) return LINK_NOT;
+	if (version > LINK_VERSION_READ) return LINK_NEWER;
+	return pattern_from(&inner, (int)version, pattern);
 }
 
 bool link_short_id(const char *text, char id[LINK_SHORT_ID + 1]) {
@@ -359,14 +387,14 @@ bool link_make(const Pattern *pattern, int percent, int screen_w, int screen_h, 
 		at += wrote;
 	}
 	const KindInfo *kind = &KINDS[p.kind];
-	int length = snprintf(json, sizeof json, "{\"v\":1,\"pattern\":{\"kind\":\"%s\",\"size\":%.10g,\"stray\":%.10g,"
+	int length = snprintf(json, sizeof json, "{\"v\":%d,\"pattern\":{\"kind\":\"%s\",\"size\":%.10g,\"stray\":%.10g,"
 		"\"count\":%d,\"height\":%.10g,\"angle\":%.10g,\"coloring\":\"%s\",\"gradientShape\":\"%s\","
 		"\"hasLines\":%s,\"lineWidth\":%.10g,\"lineColor\":null,\"lineStyle\":\"%s\",\"colors\":[%s],"
 		"\"margin\":0,\"variant\":\"%s\",\"markShape\":\"%s\",\"center\":[%.10g,%.10g],\"twist\":%.10g,"
 		"\"cellGap\":%.10g,\"seed\":%u,\"colorShares\":[%s],\"shadeStrength\":1,"
 		"\"marginPaint\":null,\"borders\":[]},"
 		"\"width\":%.0f,\"height\":%.0f}",
-		kind->id, p.size, p.stray, p.count, p.height, p.angle + 0.0, COLORINGS[p.coloring],
+		LINK_VERSION_FOLLOWED, kind->id, p.size, p.stray, p.count, p.height, p.angle + 0.0, COLORINGS[p.coloring],
 		SHAPES[p.shape], p.has_lines ? "true" : "false", p.line_width, LINES[p.line], colors,
 		kind->variant_count ? kind->variants[p.variant] : "", MARKS[p.mark], p.center_x, p.center_y,
 		p.twist + 0.0, p.gap, (unsigned)p.seed, shares, js_round(w * fit), js_round(h * fit));

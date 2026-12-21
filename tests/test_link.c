@@ -121,7 +121,61 @@ static void copies_large_shares(void) {
 	for (int i = 0; i < MOST_COLORS; i++) CHECK(q.shares[i] == p.shares[i]);
 }
 
+/* A link of the JSON given, as Linjal makes them. */
+static enum LinkRead read_json(const char *json, Pattern *p) {
+	char link[2048];
+	link_of(json, false, link);
+	return link_read_how(link, p);
+}
+
+static void reads_each_version(void) {
+	Pattern p;
+	/* Version 2's Contours: Bands with lines is version 1's Map, Outlined its Bands with lines. */
+	CHECK(read_json("{\"v\":2,\"pattern\":{\"kind\":\"contours\",\"variant\":\"bands\",\"hasLines\":true,"
+		"\"colors\":[\"#000000\",\"#ffffff\"]}}", &p) == LINK_READ && p.variant == V_CONTOUR_MAP && !p.has_lines);
+	CHECK(read_json("{\"v\":2,\"pattern\":{\"kind\":\"contours\",\"variant\":\"outlined\",\"hasLines\":true,"
+		"\"colors\":[\"#000000\",\"#ffffff\"]}}", &p) == LINK_READ && p.variant == V_CONTOUR_BANDS && p.has_lines);
+	CHECK(read_json("{\"v\":2,\"pattern\":{\"kind\":\"contours\",\"variant\":\"map\",\"hasLines\":true,"
+		"\"colors\":[\"#000000\",\"#ffffff\"]}}", &p) == LINK_READ && p.variant == V_CONTOUR_MAP && p.has_lines);
+	CHECK(read_json("{\"v\":2,\"pattern\":{\"kind\":\"contours\",\"variant\":\"bands\","
+		"\"colors\":[\"#000000\",\"#ffffff\"]}}", &p) == LINK_READ && p.variant == V_CONTOUR_BANDS && !p.has_lines);
+	/* Version 1's are as they were. */
+	CHECK(read_json("{\"v\":1,\"pattern\":{\"kind\":\"contours\",\"variant\":\"bands\",\"hasLines\":true,"
+		"\"colors\":[\"#000000\",\"#ffffff\"]}}", &p) == LINK_READ && p.variant == V_CONTOUR_BANDS && p.has_lines);
+	/* Newer than Skifte knows: a version, a kind, a style or another name it hasn't met. */
+	CHECK(read_json("{\"v\":3,\"pattern\":{\"kind\":\"waves\",\"colors\":[\"#000000\"]}}", &p) == LINK_NEWER);
+	CHECK(read_json("{\"v\":2,\"pattern\":{\"kind\":\"spirals\",\"colors\":[\"#000000\"]}}", &p) == LINK_NEWER);
+	CHECK(read_json("{\"v\":2,\"pattern\":{\"kind\":\"waves\",\"variant\":\"zigzag\",\"colors\":[\"#000000\"]}}", &p) == LINK_NEWER);
+	CHECK(read_json("{\"v\":2,\"pattern\":{\"kind\":\"waves\",\"lineStyle\":\"wavy\",\"colors\":[\"#000000\"]}}", &p) == LINK_NEWER);
+	CHECK(read_json("{\"v\":2,\"pattern\":{\"kind\":\"waves\",\"variant\":\"\",\"colors\":[\"#000000\"]}}", &p) == LINK_READ);
+	/* Not a link at all. */
+	CHECK(read_json("{\"v\":\"two\",\"pattern\":{\"kind\":\"waves\",\"colors\":[\"#000000\"]}}", &p) == LINK_NOT);
+	CHECK(read_json("{\"v\":2,\"pattern\":{\"kind\":7,\"colors\":[\"#000000\"]}}", &p) == LINK_NOT);
+	CHECK(link_read_how("https://linjal.app/patterns#!!!!", &p) == LINK_NOT);
+}
+
+/* Every link Linjal made for the fixtures reads, with nothing taken as newer. */
+static void reads_every_fixture(void) {
+	FILE *file = fopen("tests/fixtures/link.txt", "r");
+	CHECK(file != NULL);
+	if (!file) return;
+	char line[2048], link[2100];
+	int lines = 0;
+	while (fgets(line, sizeof line, file)) {
+		char *hash = strrchr(line, ' ');
+		if (!hash) continue;
+		snprintf(link, sizeof link, "https://linjal.app/patterns#%s", hash + 1);
+		Pattern p;
+		CHECK(link_read_how(link, &p) == LINK_READ);
+		lines++;
+	}
+	fclose(file);
+	CHECK(lines == 800);
+}
+
 int main(void) {
+	reads_each_version();
+	reads_every_fixture();
 	copies_large_shares();
 	reads_short_links();
 	reads_its_own();
