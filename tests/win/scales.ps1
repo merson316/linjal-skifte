@@ -128,16 +128,31 @@ foreach ($scale in 100, 125, 150, 175) {
     $photo.Dispose()
     $scroller = [Screen]::FindWindowEx((Dialog), 0, 'SkifteScroll', [NullString]::Value)
     $view = [Screen]::Of($scroller)
-    $seen = 0
+    # All the tiles, a screen of them from the top and then from the bottom.
+    $seen = @{}
     $blank = @()
-    foreach ($kind in 0..28) {
-        $tile = [Screen]::Of([Screen]::GetDlgItem($scroller, 600 + $kind))
-        if ($tile.Bottom -gt $view.Bottom) { continue }
-        $seen++
-        $middle = New-Object Drawing.Rectangle ($tile.X + $tile.Width / 4), ($tile.Y + $tile.Height / 4), ($tile.Width / 2), ($tile.Height / 3)
-        if ([Screen]::Colors($middle) -lt 2) { $blank += $kind }
+    foreach ($turn in 120, -120) {
+        $null = [Screen]::SetCursorPos($view.X + 4, $view.Bottom - 4)
+        1..20 | ForEach-Object { [Screen]::mouse_event(0x800, 0, 0, $turn, 0) }
+        Start-Sleep 1
+        foreach ($kind in 0..30) {
+            $tile = [Screen]::Of([Screen]::GetDlgItem($scroller, 600 + $kind))
+            if ($tile.Bottom -gt $view.Bottom -or $tile.Top -lt $view.Top -or $seen[$kind]) { continue }
+            $seen[$kind] = $true
+            $middle = New-Object Drawing.Rectangle ($tile.X + $tile.Width / 4), ($tile.Y + $tile.Height / 4), ($tile.Width / 2), ($tile.Height / 3)
+            if ([Screen]::Colors($middle) -lt 2) { $blank += $kind }
+        }
+        if ($turn -lt 0) {
+            $photo = [Screen]::Take($window)
+            $photo.Save("$pictures\scrolled-$scale.png")
+            $photo.Dispose()
+        }
     }
-    Check ($seen -ge 12 -and $blank.Count -eq 0) "its $seen tiles have pictures at $scale% (blank: $blank)"
+    Check ($seen[29] -and $seen[30] -and $seen.Count -ge 24 -and $blank.Count -eq 0) "its $($seen.Count) tiles have pictures at $scale% (blank: $blank)"
+    1..20 | ForEach-Object { [Screen]::mouse_event(0x800, 0, 0, 120, 0) }
+    Start-Sleep 1
+    $null = [Screen]::SetCursorPos(1, 1)
+    Start-Sleep 1
     foreach ($kind in 0, 1) {
         $tile = [Screen]::Of([Screen]::GetDlgItem($scroller, 600 + $kind))
         $tick = [Screen]::Of([Screen]::GetDlgItem($scroller, 200 + $kind))
