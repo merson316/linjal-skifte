@@ -87,7 +87,36 @@ static void goes_with_windows(void) {
 	CHECK(settings_try_good(&s, K_RINGS, 0, 5, 1920, 1080, &used).set == 0);
 }
 
+static void passes_over_seams(void) {
+	Settings s = settings_default();
+	s.kinds = 1u << K_HERRINGBONE | 1u << K_TRIANGLES | 1u << K_RAYS;
+	int before = 0, after = 0;
+	for (uint32_t i = 0; i < 300; i++) {
+		uint64_t used, none = 0;
+		Pattern plain = settings_pick_unlike(&s, i * 7919, &none, 0, &used);
+		before += pattern_has_seam(&plain);
+		Pattern p = settings_pick_good(&s, i * 7919, &none, 0, 1920, 1080, &used);
+		after += pattern_has_seam(&p);
+		p = settings_try_good(&s, K_HERRINGBONE, 2, i * 7919, 1920, 1080, &used);
+		after += pattern_has_seam(&p);
+	}
+	if (before < 10 || after) printf("seams: %d, then %d\n", before, after);
+	CHECK(before >= 10 && after == 0);
+	/* Only a sweep of a mesh's colours has one: a spiral goes there and back. */
+	Pattern p = pattern_random_of(3, K_HERRINGBONE);
+	p.coloring = C_GRADIENT, p.shape = G_CONIC;
+	CHECK(pattern_has_seam(&p));
+	p.shape = G_SPIRAL;
+	CHECK(!pattern_has_seam(&p));
+	p.shape = G_CONIC, p.coloring = C_PALETTE;
+	CHECK(!pattern_has_seam(&p));
+	p = pattern_random_of(3, K_WAVES);
+	p.coloring = C_GRADIENT, p.shape = G_CONIC;
+	CHECK(!pattern_has_seam(&p));
+}
+
 int main(void) {
+	passes_over_seams();
 	goes_with_windows();
 	tells_empty_ones();
 	passes_over_them();

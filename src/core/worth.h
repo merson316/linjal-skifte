@@ -19,4 +19,8 @@ Pattern settings_pick_good(const Settings *settings, uint64_t seed, const uint64
 Pattern settings_try_good(const Settings *settings, int kind, int set, uint64_t seed, int screen_w, int screen_h,
 	uint64_t *used);
 
+/* Whether its colours go once round the middle, so that the last meets the first in a hard line. A random
+ * pattern isn't one of these, but a seed, a favourite or a link may be. */
+bool pattern_has_seam(const Pattern *pattern);
+
 #endif

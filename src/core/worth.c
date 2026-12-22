@@ -11,6 +11,7 @@ enum { AREA = 192 * 108, ACROSS = 8, DOWN = 6, PASSES = 4, MODE_PASSES = 24 };
 /* Chosen by eye, from 12,400 patterns: about 1 in 200 is below one of these. */
 #define FAINTEST 5.0   /* how far colours are from their average, of 255 */
 #define FEWEST 7       /* of the 48 parts of the screen, how many have anything in them */
+#define SEAM 0.9       /* what a pattern with a seam is worth at most: another is tried, but it beats an empty one */
 #define SEEN 12        /* a difference in a colour that shows */
 
 /* How light a pattern may be on the whole to go with a dark Windows, and has to be with a light one: of
@@ -72,6 +73,10 @@ double pattern_suits(const Pattern *pattern, int percent, int screen_w, int scre
 	return suits(measure(pattern, percent, screen_w, screen_h).lightness, dark);
 }
 
+bool pattern_has_seam(const Pattern *p) {
+	return KINDS[p->kind].family == F_MESH && p->coloring == C_GRADIENT && p->shape == G_CONIC && p->color_count > 1;
+}
+
 typedef struct {
 	const Settings *settings;
 	const uint64_t *others; /* or NULL: then it's of this kind and set */
@@ -89,6 +94,7 @@ static Pattern pick_good(const Wish *wish, uint64_t seed, int w, int h, uint64_t
 			settings_try(wish->settings, wish->kind, wish->set, seed, &tried);
 		Measure m = measure(&p, wish->settings->look.size, w, h);
 		double worth = by_mode ? fmin(m.worth, suits(m.lightness, wish->settings->dark_now)) : m.worth;
+		if (pattern_has_seam(&p)) worth = fmin(worth, SEAM);
 		if (worth > most) {
 			most = worth;
 			best = p;

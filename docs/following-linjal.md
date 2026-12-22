@@ -48,6 +48,7 @@ with a twist, and only larger sizes or links without; all others are the same.
 about 20,000 pieces, and Dither with very many glows has softer ones. No seed gives any of these.
 
 **Patterns with next to nothing to see** are passed over when a random one is chosen (`src/core/worth.c`), about 1 in 200.
+So are mosaics whose colours sweep once round the middle, as the last colour meets the first in a hard line.
 How a seed or a link is drawn is the same as ever.
 
 **Splinters** in use from Skifte 1.4 and before keep the picture they had. Linjal shuffled the shards with a sort whose
