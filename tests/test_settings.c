@@ -372,6 +372,8 @@ static void takes_over_old_choices(void) {
 
 static void reads_seeds_as_kept(void) {
 	/* A bare number in a file is from before. */
+	/* A link's stands for its file, whichever version kept it: 1.3 wrote a 2 there. */
+	CHECK(seed_kept(seed_link(5) | (uint64_t)2 << 32) == seed_link(5) && seed_kept(seed_kept(seed_link(5))) == seed_link(5));
 	const uint64_t marked_by_v1 = (uint64_t)1 << 32;
 	CHECK(seed_kept(77) == (SEED_FIRST | 77) && seed_kept(SEED_FIRST | 77) == 77);
 	CHECK(seed_kept(marked_by_v1 | 77) == (SEED_V1 | 77) && seed_kept(SEED_V1 | 77) == (marked_by_v1 | 77));

@@ -92,6 +92,10 @@ public static class Native {
     public static extern bool PostMessage(IntPtr window, uint message, IntPtr a, IntPtr b);
     [DllImport("user32.dll")]
     public static extern bool IsIconic(IntPtr window);
+    [DllImport("user32.dll")]
+    public static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")]
+    public static extern IntPtr GetDlgItem(IntPtr window, int id);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
     public static extern bool WritePrivateProfileString(string section, string name, string value, string file);
     [DllImport("user32.dll")]
@@ -463,6 +467,18 @@ Set-Dark 1
 $null = Start-Process $exe
 $null = Until { (Dialog) -ne 0 } 10
 Pages 'dark'
+function Shows([int]$id) { [Native]::IsWindowVisible([Native]::GetDlgItem((Dialog), $id)) }
+$null = [Native]::PostMessage((Dialog), 0x111, 404, 0)
+Check ((Until { Shows 506 } 5) -and -not (Shows 507)) 'the gallery shows the favourite'
+$state = Join-Path $data 'state.ini'
+$first = "$((Get-Content $state) -match '^[0-9a-f]{16}=')"
+$null = [Native]::PostMessage((Tray), 0x8003, 0, 0)
+$null = Until { "$((Get-Content $state -ErrorAction SilentlyContinue) -match '^[0-9a-f]{16}=')" -ne $first } 20
+$null = Run '--favourite'
+Check (Until { Shows 507 } 5) 'and one that is added while it is open'
+Photo (Dialog) 'gallery.png'
+$null = Run '--favourite'
+Check (Until { -not (Shows 507) } 5) 'and not one that is taken away'
 $null = [Native]::PostMessage((Dialog), 0x111, 2, 0)
 $null = Until { (Dialog) -eq 0 } 10
 function Menu { [Native]::FindWindow('#32768', [NullString]::Value) }
