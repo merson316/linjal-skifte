@@ -108,7 +108,8 @@ bool store_add_link(const char *link, uint64_t *seed);
 Pattern store_pick(const Settings *settings, uint64_t seed, uint64_t *used);
 
 /* Lets a process that's started from the settings window go by what's chosen there, saved or not. */
-void store_share(const Settings *settings);
+bool store_share(const Settings *settings);
+void store_use_shared(unsigned long process); /* the one that shared them */
 /* What was shared, or else what's saved. */
 Settings store_shared(void);
 

@@ -757,26 +757,58 @@ Pattern store_pick(const Settings *settings, uint64_t seed, uint64_t *used) {
 	return settings_pick(settings, (uint32_t)seed, used);
 }
 
-/* By version, as another may have other settings. */
-static const wchar_t SHARED[] = L"Local\\SkifteChoices-" APP_VERSION;
+/* By version, as another may have other settings, and by the process that shares them. */
+static void name_shared(DWORD process, wchar_t name[64]) {
+	_snwprintf(name, 64, L"Local\\SkifteChoices-" APP_VERSION L"-%lu", (unsigned long)process);
+	name[63] = 0;
+}
 
-void store_share(const Settings *settings) {
+bool store_share(const Settings *settings) {
 	static HANDLE shared; /* until the process ends */
-	if (!shared)
-		shared = CreateFileMappingW(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0, sizeof *settings, SHARED);
+	if (!shared) {
+		wchar_t name[64];
+		name_shared(GetCurrentProcessId(), name);
+		HANDLE made = CreateFileMappingW(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0, sizeof *settings, name);
+		if (made && GetLastError() == ERROR_ALREADY_EXISTS) {
+			/* Another program's. */
+			CloseHandle(made);
+			made = NULL;
+		}
+		shared = made;
+	}
 	Settings *view = shared ? MapViewOfFile(shared, FILE_MAP_WRITE, 0, 0, sizeof *view) : NULL;
-	if (!view) return;
+	if (!view) return false;
 	*view = *settings;
 	UnmapViewOfFile(view);
+	return true;
+}
+
+static DWORD shared_by;
+
+void store_use_shared(unsigned long process) { shared_by = process; }
+
+/* Any program of the user's can write there: a bool may be neither true nor false. */
+static void fix_bool(bool *value) {
+	unsigned char byte;
+	memcpy(&byte, value, 1);
+	*value = byte != 0;
 }
 
 Settings store_shared(void) {
 	Settings settings = store_load();
-	HANDLE shared = OpenFileMappingW(FILE_MAP_READ, FALSE, SHARED);
-	const Settings *view = shared ? MapViewOfFile(shared, FILE_MAP_READ, 0, 0, sizeof *view) : NULL;
+	if (!shared_by) return settings;
+	wchar_t name[64];
+	name_shared(shared_by, name);
+	HANDLE shared = OpenFileMappingW(FILE_MAP_READ, FALSE, name);
+	const void *view = shared ? MapViewOfFile(shared, FILE_MAP_READ, 0, 0, sizeof settings) : NULL;
 	if (view) {
-		settings = *view;
+		memcpy(&settings, view, sizeof settings);
 		UnmapViewOfFile(view);
+		bool *bools[] = {&settings.made_up, &settings.accent, &settings.one_for_all, &settings.paused, &settings.span,
+			&settings.night_dims, &settings.updates, &settings.by_mode, &settings.dark_now, &settings.all_desktops,
+			&settings.saver_span};
+		for (int i = 0; i < (int)ARRAYSIZE(bools); i++) fix_bool(bools[i]);
+		settings_fix(&settings);
 	}
 	if (shared) CloseHandle(shared);
 	return settings;

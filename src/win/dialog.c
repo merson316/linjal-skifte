@@ -1974,9 +1974,9 @@ static HMENU picture_menu(bool in_preview, bool favourite) {
 /* By a process of its own, as from the tray's menu: a large picture takes a while. It's drawn as it's
  * shown here, with what isn't saved yet. */
 static void start_with(const wchar_t *word, uint64_t seed) {
-	wchar_t words[48];
-	store_share(&dialog.settings);
-	_snwprintf(words, ARRAYSIZE(words), L"%ls %I64u", word, (unsigned long long)seed);
+	wchar_t words[64];
+	DWORD shared_by = store_share(&dialog.settings) ? GetCurrentProcessId() : 0;
+	_snwprintf(words, ARRAYSIZE(words), L"%ls %I64u %lu", word, (unsigned long long)seed, (unsigned long)shared_by);
 	HANDLE process = start_self(words);
 	if (process) CloseHandle(process);
 }

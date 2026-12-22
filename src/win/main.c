@@ -193,9 +193,10 @@ static int run(HINSTANCE instance, int count, wchar_t **words) {
 	}
 	if (is(words[0], L"--self-test") && count == 2) return self_test(words[1]);
 	if (is(words[0], L"--settings") && count == 1) return dialog_run(instance, NULL);
-	/* Of what's on the desktop, or of a seed, as from the gallery. */
-	if ((is(words[0], L"--save") || is(words[0], L"--link") || is(words[0], L"--copy")) && count <= 2) {
-		uint64_t number = count == 2 ? _wcstoui64(words[1], NULL, 10) : 0, *seed = count == 2 ? &number : NULL;
+	/* Of what's on the desktop, or of a seed, as from the settings window, which shares what's chosen there. */
+	if ((is(words[0], L"--save") || is(words[0], L"--link") || is(words[0], L"--copy")) && count <= 3) {
+		uint64_t number = count >= 2 ? _wcstoui64(words[1], NULL, 10) : 0, *seed = count >= 2 ? &number : NULL;
+		if (count == 3) store_use_shared(wcstoul(words[2], NULL, 10));
 		return is(words[0], L"--save") ? save_pictures(seed) : is(words[0], L"--link") ? copy_links(seed) : copy_picture(seed);
 	}
 	if (is(words[0], L"--same-desktop") && count == 1) return same_desktop();
