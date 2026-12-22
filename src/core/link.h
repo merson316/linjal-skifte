@@ -17,7 +17,7 @@ bool link_make(const Pattern *pattern, int percent, int screen_w, int screen_h, 
  * as that version did. Skifte draws as the version in tests/ref/PIN does, and reads links up to a
  * newer one by taking each later version's change back (docs/following-linjal.md). */
 #define LINK_VERSION_FOLLOWED 3 /* Linjal's at tests/ref/PIN; Skifte's own links say it */
-#define LINK_VERSION_READ 3     /* the newest that Skifte reads */
+#define LINK_VERSION_READ 4     /* the newest that Skifte reads: 4 only added a kind */
 
 /* Newer: a later version, or a kind, style or other name that Skifte doesn't know, which it
  * doesn't guess at. Other: a grid of patterns, or one with more in it than Skifte takes. */

@@ -76,3 +76,9 @@
 {"v":3,"pattern":{"coloring":"palette","kind":"truchet","size":60,"count":4,"seed":5,"colors":["#ff8800"]},"width":1920,"height":1080}
 {"v":3,"pattern":{"coloring":"palette","kind":"flow","size":60,"count":4,"seed":5,"colors":["#ff8800"]},"width":1920,"height":1080}
 {"v":3,"pattern":{"coloring":"palette","kind":"dither","size":60,"count":4,"seed":5,"colors":["#ff8800"]},"width":1920,"height":1080}
+# Version 4 added Nu Industrial. All others draw as before.
+{"v":4,"pattern":{"coloring":"palette","kind":"contours","variant":"bands","hasLines":true,"size":120,"count":11,"seed":6951,"lineWidth":4,"colors":["#18062a","#0c33aa","#49ecec","#a5f8ba"]},"width":1920,"height":1080}
+{"v":4,"pattern":{"coloring":"palette","kind":"heatmap","variant":"trails","seed":11,"size":40,"count":5,"height":0.8,"lineWidth":1.5,"colors":["#18062a","#0c33aa","#49ecec","#a5f8ba"]},"width":1920,"height":1080}
+{"v":4,"pattern":{"coloring":"palette","kind":"dither","variant":"clouds","seed":31,"size":8,"count":2,"stray":0.0,"angle":0,"markShape":"square","cellGap":0,"flowShift":0,"fieldShift":0,"dither":{"method":"bayer2","warp":0,"glitch":0,"edgeFade":0.5,"shrink":0,"inverts":false,"glowStrength":0,"scale":0.6,"brightness":-0.2},"colors":["#18062a","#0c33aa","#49ecec","#a5f8ba"]},"width":1920,"height":1080}
+{"v":4,"pattern":{"coloring":"palette","kind":"truchet","seed":3,"size":50,"lineWidth":8,"lineColor":"#ff8800","colors":["#18062a","#0c33aa","#49ecec","#a5f8ba"]},"width":1920,"height":1080}
+{"v":4,"pattern":{"coloring":"palette","kind":"waves","variant":"lines","count":12,"seed":3,"lineColor":"#ff8800","colorOffset":0.3,"colors":["#18062a","#0c33aa","#49ecec","#a5f8ba"]},"width":1920,"height":1080}

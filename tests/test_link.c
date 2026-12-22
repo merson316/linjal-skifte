@@ -192,7 +192,13 @@ static void reads_each_version(void) {
 		p.left_out == LEFT_MARGIN);
 	CHECK(read_json("{\"v\":3,\"pattern\":{\"kind\":\"waves\",\"margin\":0,\"borders\":[]}}", &p) == LINK_READ && p.left_out == 0);
 	/* Newer than Skifte knows: a version, a kind, a style or another name it hasn't met. */
-	CHECK(read_json("{\"v\":4,\"pattern\":{\"kind\":\"waves\",\"colors\":[\"#000000\"]}}", &p) == LINK_NEWER);
+	CHECK(read_json("{\"v\":5,\"pattern\":{\"kind\":\"waves\",\"colors\":[\"#000000\"]}}", &p) == LINK_NEWER);
+	/* Version 4 only added Nu Industrial, which isn't in Skifte yet: the others are as they were. */
+	CHECK(read_json("{\"v\":4,\"pattern\":{\"kind\":\"nuIndustrial\",\"variant\":\"sheet\",\"colors\":[\"#000000\"]}}", &p) == LINK_NEWER);
+	CHECK(read_json("{\"v\":4,\"pattern\":{\"kind\":\"waves\",\"colors\":[\"#000000\"],\"nuIndustrial\":{\"fullness\":0.5}},"
+		"\"grid\":{\"enabled\":false,\"kindsAsOf\":4,\"ownTiles\":{}}}", &p) == LINK_READ && p.kind == K_WAVES);
+	CHECK(read_json("{\"v\":4,\"pattern\":{\"kind\":\"contours\",\"variant\":\"outlined\","
+		"\"colors\":[\"#000000\",\"#ffffff\"]}}", &p) == LINK_READ && p.variant == V_CONTOUR_BANDS && !p.has_lines);
 	CHECK(read_json("{\"v\":2,\"pattern\":{\"kind\":\"spirals\",\"colors\":[\"#000000\"]}}", &p) == LINK_NEWER);
 	CHECK(read_json("{\"v\":2,\"pattern\":{\"kind\":\"waves\",\"variant\":\"zigzag\",\"colors\":[\"#000000\"]}}", &p) == LINK_NEWER);
 	CHECK(read_json("{\"v\":2,\"pattern\":{\"kind\":\"waves\",\"lineStyle\":\"wavy\",\"colors\":[\"#000000\"]}}", &p) == LINK_NEWER);
