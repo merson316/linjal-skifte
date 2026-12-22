@@ -404,7 +404,8 @@ $null = $tray.Handle
 if (Until { (Tray) -ne 0 } 10) {
     Start-Sleep 5 # it may have been due already
     $last = Changed
-    Check ((Until { (Changed) -gt $last } 70) -and (Changed) % 60 -le 3) "changes by the clock ($((Changed) % 60) s past the minute)"
+    # One asked for late in a minute, as above, is followed by a whole one.
+    Check ((Until { (Changed) -gt $last } 100) -and (Changed) % 60 -le 3) "changes by the clock ($((Changed) % 60) s past the minute)"
     $null = [Native]::PostMessage((Tray), 0x8002, 0, 0)
 }
 if (-not $tray.WaitForExit(10000)) { $tray.Kill() }
@@ -412,6 +413,7 @@ if (-not $tray.WaitForExit(10000)) { $tray.Kill() }
 Write-Host '--- following Windows'
 function State([string]$name) { "$((Get-Content (Join-Path $data 'state.ini') -ErrorAction SilentlyContinue) -match "^$name=")" }
 function Seeds { "$((Get-Content (Join-Path $data 'state.ini') -ErrorAction SilentlyContinue) -match '^[0-9a-f]{16}=\d')" }
+function Thrown([string]$seed) { [uint64]$seed -band 0xffffffffffff } # without the colours, which are added once another comes
 function Key([int[]]$keys) {
     foreach ($key in $keys) { [Native]::keybd_event($key, 0, 0, 0) }
     foreach ($key in $keys) { [Native]::keybd_event($key, 0, 2, 0) }
@@ -441,7 +443,7 @@ $null = Until { (Seeds) -ne $last } 20
 Start-Sleep 5
 $seeds = (Seeds) -replace '^.*=', '' -split '[ ,]'
 $first = ($last -replace '^.*=', '' -split '[ ,]')[0]
-Check ($seeds[0] -ne $first -and $seeds[1] -eq $first) "a double click on its icon gives one new wallpaper ($seeds after $first)"
+Check ((Thrown $seeds[0]) -ne (Thrown $first) -and (Thrown $seeds[1]) -eq (Thrown $first)) "a double click on its icon gives one new wallpaper ($seeds after $first)"
 $last = Seeds
 Start-Sleep 1
 $null = [Native]::PostMessage((Tray), 0x8004, 0, 0x202)
