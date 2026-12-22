@@ -36,7 +36,6 @@ int desktop_copy_links(void);
 
 /* Adds what the monitors show to the favourites, or takes it away if it's there: how many were added,
  * less than 0 for those taken away, 0 if nothing could be, FAVOURITES_NO_ROOM if there are too many. */
-#define FAVOURITES_NO_ROOM 1000
 int desktop_favourite(void);
 
 enum Copied { COPIED_LINK, COPIED_NONE, COPIED_GONE, COPIED_OFFLINE, COPIED_NEWER, COPIED_OTHER };

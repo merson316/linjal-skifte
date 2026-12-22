@@ -42,10 +42,9 @@
 #define IDC_SETS 300  /* the same, then the made up colours, the user's own and the accent's */
 #define IDC_OWN 330   /* the four colours */
 #define IDC_PAGES 400
-#define IDC_RECENT 500 /* the pictures of the last few */
-#define IDC_FAVOURITE 510 /* and of the favourites */
 #define IDC_TRY_KINDS 600 /* the tiles, to try one in the preview */
 #define IDC_TRY_SETS 650
+#define IDC_RECENT 1000 /* the pictures of the last few, and then of the favourites */
 #define IDC_GROUP_ALL 700 /* Select all, for each group of tiles */
 #define IDC_GROUP_NONE 710 /* and Clear */
 

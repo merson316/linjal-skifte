@@ -713,8 +713,7 @@ int desktop_favourite(void) {
 	Settings settings = store_load();
 	wchar_t *monitors[MOST_MONITORS];
 	int count = monitors_of(desktop, monitors), shown = 0, known = 0;
-	uint64_t favourites[FAVOURITES_MOST + MOST_MONITORS], seeds[MOST_MONITORS];
-	int favourite_count = store_favourites(favourites);
+	uint64_t seeds[MOST_MONITORS];
 	for (int i = 0; i < count; i++) {
 		uint64_t seed, used;
 		if (is_attached(desktop, monitors[i]) && shows_ours(desktop, monitors[i]) && store_seed(monitors[i], &seed)) {
@@ -734,27 +733,7 @@ int desktop_favourite(void) {
 	IDesktopWallpaper_Release(desktop);
 	for (int i = 0; i < shown; i++) known += store_is_favourite(seeds[i]);
 	if (!shown) return 0;
-	if (known == shown) {
-		int kept = 0;
-		for (int i = 0; i < favourite_count; i++) {
-			bool gone = false;
-			for (int k = 0; k < shown; k++) gone |= favourites[i] == seeds[k];
-			if (!gone) favourites[kept++] = favourites[i];
-		}
-		return store_set_favourites(favourites, kept) ? -shown : 0;
-	}
-	if (favourite_count + shown - known > FAVOURITES_MOST) return FAVOURITES_NO_ROOM;
-	/* The newest first. */
-	memmove(&favourites[shown], favourites, (size_t)favourite_count * sizeof *favourites);
-	memcpy(favourites, seeds, (size_t)shown * sizeof *seeds);
-	int all = shown, added = 0;
-	for (int i = shown; i < shown + favourite_count; i++) {
-		bool again = false;
-		for (int k = 0; k < shown; k++) again |= favourites[i] == seeds[k];
-		if (!again) favourites[all++] = favourites[i];
-	}
-	for (int i = 0; i < shown; i++) added += !store_is_favourite(seeds[i]);
-	return store_set_favourites(favourites, all) ? added : 0;
+	return known == shown ? -store_change_favourites(seeds, shown, false) : store_change_favourites(seeds, shown, true);
 }
 
 static enum Copied copied(const char *link, uint64_t *seed) {

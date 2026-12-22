@@ -341,16 +341,84 @@ bool store_take_wanted(uint64_t *seed) {
 
 /* --- Favourites, and the patterns of links --- */
 
+static const wchar_t FAVOURITES[] = L"favourites.txt"; /* a seed on each line */
+#define FAVOURITES_ROOM (FAVOURITES_MOST * 22 + 1)
+
 int store_favourites(uint64_t seeds[FAVOURITES_MOST]) {
-	wchar_t text[PATH_ROOM];
-	get(STATE, L"state", L"favourites", text);
-	return seeds_up_to(text, seeds, FAVOURITES_MOST);
+	wchar_t path[PATH_ROOM], old[PATH_ROOM];
+	char text[FAVOURITES_ROOM];
+	DWORD length = 0;
+	HANDLE file = store_path(FAVOURITES, path) ? CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE,
+		NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL) : INVALID_HANDLE_VALUE;
+	if (file == INVALID_HANDLE_VALUE) {
+		/* Up to 1.4 they were a line in state.ini, with room for 12. */
+		get(STATE, L"state", L"favourites", old);
+		return seeds_up_to(old, seeds, FAVOURITES_MOST);
+	}
+	if (!ReadFile(file, text, sizeof text - 1, &length, NULL)) length = 0;
+	CloseHandle(file);
+	text[length] = 0;
+	int count = 0;
+	char *end;
+	for (const char *at = text; count < FAVOURITES_MOST; at = end) {
+		uint64_t seed = _strtoui64(at, &end, 10);
+		if (end == at) break;
+		seeds[count++] = seed_kept(seed);
+	}
+	return count;
 }
 
+/* Written beside it and then put in its place, so that none are lost if this is cut short. */
 bool store_set_favourites(const uint64_t *seeds, int count) {
-	wchar_t text[FAVOURITES_MOST * 22];
-	text_of_seeds(seeds, count < FAVOURITES_MOST ? count : FAVOURITES_MOST, text, ARRAYSIZE(text));
-	return put(STATE, L"state", L"favourites", text);
+	wchar_t path[PATH_ROOM], made[PATH_ROOM];
+	char text[FAVOURITES_ROOM];
+	int length = 0;
+	DWORD written;
+	if (count > FAVOURITES_MOST || !store_path(FAVOURITES, path) || !store_path(L"favourites.new", made)) return false;
+	for (int i = 0; i < count; i++)
+		length += snprintf(&text[length], sizeof text - (size_t)length, "%llu\r\n", (unsigned long long)seed_kept(seeds[i]));
+	HANDLE file = CreateFileW(made, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+	if (file == INVALID_HANDLE_VALUE) return false;
+	bool done = WriteFile(file, text, (DWORD)length, &written, NULL) && written == (DWORD)length;
+	CloseHandle(file);
+	/* Another process may be reading it just now. */
+	for (int tries = 0; done && !MoveFileExW(made, path, MOVEFILE_REPLACE_EXISTING); tries++) {
+		if (tries == 20) done = false;
+		else Sleep(25);
+	}
+	if (!done) DeleteFileW(made);
+	else put(STATE, L"state", L"favourites", NULL);
+	return done;
+}
+
+int store_change_favourites(const uint64_t *seeds, int count, bool on) {
+	/* The tray's menu and the settings may both be at it. */
+	HANDLE turn = CreateMutexW(NULL, FALSE, L"Local\\SkifteFavourites");
+	if (turn) WaitForSingleObject(turn, 5000);
+	uint64_t was[FAVOURITES_MOST], now[FAVOURITES_MOST];
+	int had = store_favourites(was), kept = 0, changed = 0;
+	bool room = true;
+	for (int i = 0; on && i < count; i++) {
+		bool known = false;
+		for (int k = 0; k < had; k++) known |= seeds_alike(was[k], seeds[i]);
+		for (int k = 0; k < kept; k++) known |= seeds_alike(now[k], seeds[i]);
+		if (known) continue;
+		if (had + kept >= FAVOURITES_MOST) room = false;
+		else now[kept++] = seeds[i]; /* the newest first */
+	}
+	changed = kept;
+	for (int i = 0; i < had; i++) {
+		bool gone = false;
+		for (int k = 0; !on && k < count; k++) gone |= seeds_alike(was[i], seeds[k]);
+		if (gone) changed++;
+		else if (room) now[kept++] = was[i];
+	}
+	int result = !room ? FAVOURITES_NO_ROOM : changed && !store_set_favourites(now, kept) ? 0 : changed;
+	if (turn) {
+		ReleaseMutex(turn);
+		CloseHandle(turn);
+	}
+	return result;
 }
 
 #define ALL_KINDS ((((uint64_t)1 << (KIND_COUNT - 1)) << 1) - 1)

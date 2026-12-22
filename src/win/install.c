@@ -226,7 +226,7 @@ enum Restore install_remove(enum Restore *lock_screen) {
 	install_startup_set(false);
 	install_saver_set(false);
 	desktop_forget();
-	const wchar_t *const files[] = {L"settings.ini", L"state.ini", COPY, L"lock-before.img", L"lock.png"};
+	const wchar_t *const files[] = {L"settings.ini", L"state.ini", COPY, L"lock-before.img", L"lock.png", L"favourites.txt", L"favourites.new"};
 	wchar_t path[PATH_ROOM];
 	for (int i = 0; i < (int)ARRAYSIZE(files); i++)
 		if (store_path(files[i], path)) DeleteFileW(path);

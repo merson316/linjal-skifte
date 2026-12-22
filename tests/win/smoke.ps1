@@ -178,7 +178,7 @@ else {
     $link = "$(Get-Clipboard)"
     $wanted = ((Get-Content (Join-Path $PSScriptRoot '..\fixtures\link.txt')) -match '^42 ')[0] -split ' ' | Select-Object -Last 1 # the others are older seeds'
     Check ($code -eq 0 -and $link -like 'https://linjal.app/patterns#*' -and (Pattern $link) -eq (Pattern $wanted)) 'copies a link to it'
-    function Favourites { "$((Get-Content (Join-Path $data 'state.ini')) -match '^favourites=')" -replace '^favourites=', '' }
+    function Favourites { "$(Get-Content (Join-Path $data 'favourites.txt') -ErrorAction SilentlyContinue)" }
     Check ((Run '--favourite') -eq 0 -and (Favourites) -ne '') "adds it to the favourites ($(Favourites))"
     Check ((Run '--favourite') -eq 0 -and (Favourites) -eq '') 'and takes it away again'
     $null = Run '--render', 'next'
@@ -481,16 +481,42 @@ $null = Until { (Dialog) -ne 0 } 10
 Pages 'dark'
 function Shows([int]$id) { [Native]::IsWindowVisible([Native]::GetDlgItem((Dialog), $id)) }
 $null = [Native]::PostMessage((Dialog), 0x111, 404, 0)
-Check ((Until { Shows 506 } 5) -and -not (Shows 507)) 'the gallery shows the favourite'
+Check ((Until { Shows 1006 } 5) -and -not (Shows 1007)) 'the gallery shows the favourite'
 $state = Join-Path $data 'state.ini'
 $first = "$((Get-Content $state) -match '^[0-9a-f]{16}=')"
 $null = [Native]::PostMessage((Tray), 0x8003, 0, 0)
 $null = Until { "$((Get-Content $state -ErrorAction SilentlyContinue) -match '^[0-9a-f]{16}=')" -ne $first } 20
 $null = Run '--favourite'
-Check (Until { Shows 507 } 5) 'and one that is added while it is open'
+Check (Until { Shows 1007 } 5) 'and one that is added while it is open'
 Photo (Dialog) 'gallery.png'
+# More than fit the page: it scrolls, and draws those that come into view.
+$list = Join-Path $data 'favourites.txt'
+$kept = Get-Content $list
+$null = [Native]::PostMessage((Dialog), 0x111, 2, 0)
+$null = Until { (Dialog) -eq 0 } 10
+Set-Content $list (@($kept) + (1..98 | ForEach-Object { 844424930131968 + 281474976710656 * ($_ % 17) + $_ }))
+$null = Start-Process $exe
+$null = Until { (Dialog) -ne 0 } 10
+Start-Sleep 1
+$null = [Native]::PostMessage((Dialog), 0x111, 404, 0)
+Check ((Until { Shows 1105 } 5) -and -not (Shows 1106)) 'shows a hundred favourites'
+Start-Sleep 1
+Photo (Dialog) 'favourites.png'
+1..60 | ForEach-Object { $null = [Native]::PostMessage((Dialog), 0x20a, -7864320, 0) }
+Start-Sleep 2
+Photo (Dialog) 'favourites-end.png'
 $null = Run '--favourite'
-Check (Until { -not (Shows 507) } 5) 'and not one that is taken away'
+$null = Run '--favourite'
+Check (@(Get-Content $list).Count -eq 100) 'and keeps them all when one is added and taken away'
+Set-Content $list $kept
+$null = [Native]::PostMessage((Dialog), 0x111, 2, 0)
+$null = Until { (Dialog) -eq 0 } 10
+$null = Start-Process $exe
+$null = Until { (Dialog) -ne 0 } 10
+$null = [Native]::PostMessage((Dialog), 0x111, 404, 0)
+$null = Until { Shows 1007 } 5
+$null = Run '--favourite'
+Check (Until { -not (Shows 1007) } 5) 'and not one that is taken away'
 $null = [Native]::PostMessage((Dialog), 0x111, 2, 0)
 $null = Until { (Dialog) -eq 0 } 10
 function Menu { [Native]::FindWindow('#32768', [NullString]::Value) }

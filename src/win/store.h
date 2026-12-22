@@ -55,11 +55,16 @@ uint64_t store_new_seed(void);
 int store_history(const wchar_t *monitor, uint64_t seeds[HISTORY_MOST]);
 int store_any_history(uint64_t seeds[HISTORY_MOST]); /* of the monitor with the most */
 
-/* The favourites: seeds that give their patterns whatever is chosen, the newest first. */
-#define FAVOURITES_MOST 12
-#define FAVOURITES_FULL L"There's room for 12 favourites. Take one out first: right-click it in the settings' gallery."
+/* The favourites: seeds that give their patterns whatever is chosen, the newest first. The most there
+ * can be is only so that there's an end to them. */
+#define FAVOURITES_MOST 300
+#define FAVOURITES_FULL L"There's room for 300 favourites. Take some out first: right-click them in the settings' gallery."
 int store_favourites(uint64_t seeds[FAVOURITES_MOST]);
 bool store_set_favourites(const uint64_t *seeds, int count);
+/* Adds those that aren't there yet, or takes them away: how many. None are added if there isn't room
+ * for all, which is FAVOURITES_NO_ROOM. */
+#define FAVOURITES_NO_ROOM 1000
+int store_change_favourites(const uint64_t *seeds, int count, bool on);
 bool store_is_favourite(uint64_t seed);
 void store_set_attached(wchar_t *const *monitors, int count); /* those that are there now */
 bool store_shown_are_favourites(void); /* what the monitors show, by what's kept */

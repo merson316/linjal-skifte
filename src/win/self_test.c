@@ -113,6 +113,19 @@ static int settings(void) {
 	store_set_seed(monitor, 99);
 	EXPECT(!store_shown_are_favourites());
 	EXPECT(store_set_favourites(NULL, 0) && store_favourites(favourites) == 0);
+	/* As 1.4 kept them, and more than it could. */
+	wchar_t list[PATH_ROOM];
+	EXPECT(store_path(L"favourites.txt", list) && DeleteFileW(list) && store_set(L"state", L"favourites", L"281474976710657 7"));
+	EXPECT(store_favourites(favourites) == 2);
+	uint64_t many[FAVOURITES_MOST];
+	for (int i = 0; i < FAVOURITES_MOST; i++) many[i] = seed_exact((uint64_t)i + 100, i % 17);
+	EXPECT(store_change_favourites(many, FAVOURITES_MOST - 1, true) == FAVOURITES_NO_ROOM && store_favourites(favourites) == 2);
+	EXPECT(store_change_favourites(many, FAVOURITES_MOST - 2, true) == FAVOURITES_MOST - 2);
+	EXPECT(store_favourites(favourites) == FAVOURITES_MOST && favourites[0] == many[0]);
+	store_get(L"state", L"favourites", text);
+	EXPECT(!*text && store_change_favourites(many, 1, true) == 0);
+	EXPECT(store_change_favourites(many, FAVOURITES_MOST - 2, false) == FAVOURITES_MOST - 2 && store_favourites(favourites) == 2);
+	EXPECT(store_set_favourites(NULL, 0));
 
 	/* The kinds that are new to the user. */
 	uint64_t all = store_kinds_seen();
