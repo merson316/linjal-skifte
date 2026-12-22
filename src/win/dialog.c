@@ -1218,7 +1218,7 @@ static void add_all(void) {
 	dialog.tall[P_PATTERNS] = y - VIEW_TOP;
 
 	add(IDC_MODE, T_SWITCH, P_COLORS, LEFT, VIEW_TOP + 4, ACROSS, CARD_H, L"Go with light and dark mode",
-		L"Dark wallpapers while Windows is dark, light ones while it's light");
+		L"Dark wallpapers while Windows is dark");
 	y = add_group(GROUP_SETS, VIEW_TOP + 4 + CARD_H + 14);
 	for (int i = 0; i < SET_COUNT; i++)
 		add_tile(IDC_TRY_SETS + i, IDC_SETS + i, T_SET, P_COLORS, i, y, SET_H, wide(SETS[i].name, KIND_COUNT + i),
@@ -1266,7 +1266,7 @@ static void add_all(void) {
 		L"Opens Windows' screensaver settings");
 	add(IDC_TRY_SAVER, T_ACTION, P_SAVER, LEFT, 344, ACROSS, CARD_H, L"See it now", L"With the settings that are saved");
 	add(IDC_SAVER_SPAN, T_SWITCH, P_SAVER, LEFT, 412, ACROSS, CARD_H, L"One picture across all monitors",
-		L"If off, a pattern for each or the same on all, as on the desktop");
+		L"If off, as chosen for the desktop");
 
 	static wchar_t recent[RECENT_SHOWN][20];
 	for (int i = 0; i < RECENT_SHOWN; i++) {

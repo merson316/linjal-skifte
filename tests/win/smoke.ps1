@@ -411,6 +411,7 @@ if (-not $tray.WaitForExit(10000)) { $tray.Kill() }
 
 Write-Host '--- following Windows'
 function State([string]$name) { "$((Get-Content (Join-Path $data 'state.ini') -ErrorAction SilentlyContinue) -match "^$name=")" }
+function Seeds { "$((Get-Content (Join-Path $data 'state.ini') -ErrorAction SilentlyContinue) -match '^[0-9a-f]{16}=\d')" }
 function Key([int[]]$keys) {
     foreach ($key in $keys) { [Native]::keybd_event($key, 0, 0, 0) }
     foreach ($key in $keys) { [Native]::keybd_event($key, 0, 2, 0) }
@@ -432,18 +433,19 @@ $answer = [IntPtr]::Zero
 $null = [Native]::SendMessageTimeout(0xffff, 0x1a, 0, 'ImmersiveColorSet', 2, 2000, [ref]$answer)
 Check ((Until { (Changed) -gt $last } 30) -and (Until { (State 'mode') -eq 'mode=1' } 20)) 'changes when Windows goes dark'
 Start-Sleep 3
-$last = State '[0-9a-f]{16}'
+$last = Seeds
 $null = [Native]::PostMessage((Tray), 0x8004, 0, 0x202)
 $null = [Native]::PostMessage((Tray), 0x8004, 0, 0x203)
 $null = [Native]::PostMessage((Tray), 0x8004, 0, 0x202)
-$null = Until { (State '[0-9a-f]{16}') -ne $last } 20
+$null = Until { (Seeds) -ne $last } 20
 Start-Sleep 5
-$seeds = (State '[0-9a-f]{16}') -replace '^.*=', '' -split '[ ,]'
-Check ($seeds[1] -eq (($last -replace '^.*=', '' -split '[ ,]')[0])) 'a double click on its icon gives one new wallpaper'
-$last = State '[0-9a-f]{16}'
+$seeds = (Seeds) -replace '^.*=', '' -split '[ ,]'
+$first = ($last -replace '^.*=', '' -split '[ ,]')[0]
+Check ($seeds[0] -ne $first -and $seeds[1] -eq $first) "a double click on its icon gives one new wallpaper ($seeds after $first)"
+$last = Seeds
 Start-Sleep 1
 $null = [Native]::PostMessage((Tray), 0x8004, 0, 0x202)
-Check (Until { (State '[0-9a-f]{16}') -ne $last } 20) 'and so does a click'
+Check (Until { (Seeds) -ne $last } 20) 'and so does a click'
 Start-Sleep 3
 if (Current) {
     $ours = Wallpaper
@@ -545,6 +547,11 @@ $null = [Native]::PostMessage((Dialog), 0x111, 621, 0) # a click on Penrose's ti
 Start-Sleep 2
 Photo (Dialog) 'try.png'
 Check ((Seen) -eq 'kinds-seen=2147483647') 'a new pattern is marked until it is tried'
+$null = [Native]::PostMessage((Dialog), 0x111, 401, 0)
+Start-Sleep 1
+1..20 | ForEach-Object { $null = [Native]::PostMessage((Dialog), 0x20a, -7864320, 0) }
+Start-Sleep 1
+Photo (Dialog) 'colours-end.png'
 $null = [Native]::PostMessage((Dialog), 0x111, 665, 0) # and on Rust Belt's
 Start-Sleep 1
 $null = [Native]::PostMessage((Dialog), 0x111, 128, 0) # Another
