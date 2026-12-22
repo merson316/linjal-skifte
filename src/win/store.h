@@ -80,7 +80,7 @@ int store_screens(Screen screens[SCREENS_MOST]);
 /* The favourites: seeds that give their patterns whatever is chosen, the newest first. The most there
  * can be is only so that there's an end to them. */
 #define FAVOURITES_MOST 300
-#define FAVOURITES_FULL L"There's room for 300 favourites. Take some out first: right-click them in the settings' gallery."
+#define FAVOURITES_FULL L"You can have up to 300. Remove some in the gallery first."
 int store_favourites(uint64_t seeds[FAVOURITES_MOST]);
 /* Adds those that aren't there yet, or takes them away: how many. None are added if there isn't room
  * for all, which is FAVOURITES_NO_ROOM. The settings are for the user's own colours and the accent's,

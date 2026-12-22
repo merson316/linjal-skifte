@@ -11,15 +11,15 @@ signed: choose "More info", then "Run anyway".
 - [ ] Press Save. The pattern from the preview appears within a few seconds, on every monitor, and
       the icon is by the clock (perhaps behind the small arrow).
 - [ ] Click the icon. The wallpaper changes, to a different one on each monitor. A double click changes it once too.
-- [ ] Choose "Copy this picture", and paste it into Paint or a chat. It's as large as the main monitor.
-- [ ] Turn on "The same on every virtual desktop", make a second desktop (Win+Ctrl+D) and change the wallpaper. Switch
+- [ ] Choose "Copy picture", and paste it into Paint or a chat. It's as large as the main monitor.
+- [ ] Turn on "Same on all virtual desktops", make a second desktop (Win+Ctrl+D) and change the wallpaper. Switch
       between the two: within about a second both show the newest one.
-- [ ] Turn on "Go with light and dark mode", save, and switch Windows to dark. A dark wallpaper comes within
+- [ ] Turn on "Match light and dark mode", save, and switch Windows to dark. A dark wallpaper comes within
       a few seconds, and a light one when you switch back.
-- [ ] Choose "In Energy saver" under "Wait to save power" and turn Energy saver on. The menu says that changes wait.
+- [ ] Choose "Energy saver" under "Pause to save power" and turn Energy saver on. The menu says that changes wait.
 - [ ] Right-click the icon. The menu is dark if Windows is. Previous brings the last one back; Save
-      this picture opens `Pictures\Skifte` with an 8K copy.
-- [ ] Choose "Copy a link to it". A note says it's copied; pasted in a browser, it opens the same
+      picture opens `Pictures\Skifte` with an 8K copy.
+- [ ] Choose "Copy link". A note says it's copied; pasted in a browser, it opens the same
       pattern on linjal.app.
 - [ ] Set "1 minute" and wait. It changes each minute. Set it back afterwards.
 - [ ] Choose Pause. It stops changing, and the icon's tip says "paused". Next still works.
@@ -37,9 +37,9 @@ signed: choose "More info", then "Run anyway".
 
 **Screensaver**
 
-- [ ] Turn on "Use as my screensaver" and press Save. Windows asks for approval. "When it starts"
+- [ ] Turn on "Use as screensaver" and press Save. Windows asks for approval. "Screensaver settings"
       opens Windows' own dialog with Skifte chosen and a small preview running.
-- [ ] With two monitors, turn on "One picture across all monitors": it goes on from one to the next.
+- [ ] With two monitors, turn on "Span all monitors": it goes on from one to the next.
 - [ ] Press Preview there. A pattern covers each monitor and fades to others; a key, a click or
       the mouse ends it.
 
@@ -47,42 +47,42 @@ signed: choose "More info", then "Run anyway".
 
 - [ ] After updating from an earlier version, the wallpaper stays as it was, and Previous still goes back.
 - [ ] Click a pattern or colours: the preview shows them, and nothing is ticked or unticked. Tick one:
-      only the tick changes. "Use this as my wallpaper" puts the previewed pattern on the desktop.
+      only the tick changes. "Set as wallpaper" puts the previewed pattern on the desktop.
 - [ ] After an update from 1.3 with every pattern ticked, Heat map and Dither are ticked, and marked New until
       they're tried.
-- [ ] Under Colours, click "Your colours 2", then "Take colours from a picture..." and choose a photo. The four swatches
+- [ ] Under Colours, click "Your colours 2", then "Get colours from a picture..." and choose a photo. The four swatches
       and the tile get its colours, and the first palette stays.
-- [ ] Right-click a picture in the gallery. Save, Copy this picture and Copy a link are for that one, not the wallpaper.
+- [ ] Right-click a picture in the gallery. Save picture, Copy picture and Copy link are for that one, not the wallpaper.
 - [ ] Set Windows' text size (Accessibility) to 150%. The whole window grows, up to what the screen has room for.
 - [ ] Another shows a new take on the preview's pattern; Random, any of the ticked ones.
 - [ ] Scroll the patterns with the wheel, by dragging the thin bar and with Tab. Nothing is clicked by
       scrolling, and the tick's corner looks right when the mouse is over it.
-- [ ] Copy a short link (linjal.app/p/…) on Linjal, and choose Open a copied Linjal link. Its pattern
+- [ ] Copy a short link (linjal.app/p/…) on Linjal, and choose Open copied Linjal link. Its pattern
       shows. Unplug the network and try another: a message says linjal.app couldn't be reached.
 - [ ] In `%LOCALAPPDATA%\Skifte\state.ini`, put `update=99.0` under `[state]`. The tray's menu has "Get Skifte
-      99.0", and so does the bottom left of the settings. Both open the releases page. With "Tell me about
-      new versions" off and saved, both are gone.
+      99.0", and so does the bottom left of the settings. Both open the releases page. With "Check for
+      updates" off and saved, both are gone.
 - [ ] The line about Linjal at the bottom left opens its page on GitHub.
 - [ ] Change Windows between light and dark while it's open. It follows.
 - [ ] With Tab, the arrows and Space everything can be reached and chosen, and you see where you are.
 - [ ] Drag it to a monitor with another scaling, if you have one. It changes size once, smoothly.
-- [ ] On a laptop, choose "On battery" under "Wait to save power" and unplug. It changes once you plug in.
+- [ ] On a laptop, choose "On battery" under "Pause to save power" and unplug. It changes once you plug in.
 
 **Several monitors**
 
-- [ ] The tray's menu names what each shows, by its place. Next here, Previous here and Add to favourites change only that one.
-- [ ] "The same on all" has one line in the menu, and "One across all" is a single picture that goes on from one to the next.
+- [ ] The tray's menu names what each shows, by its place. Next wallpaper, Previous wallpaper and Add to favourites change only that one.
+- [ ] "Same on all" has one line in the menu, and "Span all" is a single picture that goes on from one to the next.
 - [ ] Choose a picture of your own for one monitor in Windows. At the next change it stays, and a note says so once.
 
 **Night, keys and starting**
 
-- [ ] Under Advanced, turn on Dimmer at night and choose times round now. After Save the wallpaper is dimmer, and as before after the time.
+- [ ] Under Advanced, turn on Dim at night and choose times round now. After Save the wallpaper is dimmer, and as before after the time.
 - [ ] Choose each of the keys under Schedule, save, and press them from another program.
 - [ ] On the first start, "Start when I sign in" is ticked at the bottom. Sign out and in: Skifte runs, without a note.
 - [ ] With 1.4 running, start this one: it offers to take over, and does.
 - [ ] Lock the PC after a first start: the lock screen has the main monitor's pattern, and follows Next and Previous.
 - [ ] After an update from 1.4 the lock screen is as it was, whether it was on or off.
-- [ ] Choose "A pattern of its own" for the lock screen. Change the brightness and save: the lock screen has the same pattern with the new brightness.
+- [ ] Choose "Different pattern" for the lock screen. Change the brightness and save: the lock screen has the same pattern with the new brightness.
 
 **Looks and weight**
 

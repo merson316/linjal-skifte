@@ -89,7 +89,7 @@ static bool show_icon(DWORD action) {
 		.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP | NIF_SHOWTIP, .uCallbackMessage = TRAY_ICON,
 		.hIcon = tray.icon};
 	lstrcpynW(data.szTip, tray.settings.paused ? APP_TITLE L" (paused)\nRight-click to resume" :
-		APP_TITLE L"\nClick for another wallpaper, right-click for more",
+		APP_TITLE L"\nClick for the next wallpaper",
 		ARRAYSIZE(data.szTip));
 	return Shell_NotifyIconW(action, &data);
 }
@@ -135,13 +135,13 @@ static void tell(const wchar_t *title, const wchar_t *text) {
 /* Windows lets a program's file be moved while it runs, and it can't start itself again then. */
 static void tell_moved(void) {
 	tray.told_update = false;
-	tell(L"Skifte can't change the wallpaper", L"Its file may have been moved. Quit Skifte, then start it again.");
+	tell(L"Skifte can't change the wallpaper", L"Skifte.exe may have been moved. Quit Skifte and start it again.");
 }
 
 static void tell_copied(int count) {
 	tray.told_update = false;
-	if (count > 1) tell(L"Links copied", L"One for each of your monitors' patterns. They open on linjal.app.");
-	else tell(L"Link copied", L"It opens this pattern on linjal.app.");
+	if (count > 1) tell(L"Links copied", L"One for each monitor.");
+	else tell(L"Link copied", L"It opens on linjal.app.");
 }
 
 static void told(int what, int count) {
@@ -149,34 +149,34 @@ static void told(int what, int count) {
 	tray.told_update = what == TOLD_UPDATE && update_known(version);
 	if (tray.told_update) {
 		wchar_t title[64];
-		_snwprintf(title, ARRAYSIZE(title), L"Skifte %hs is out", version);
-		tell(title, L"Click here to get it, or choose it later from this icon's menu.");
+		_snwprintf(title, ARRAYSIZE(title), L"Skifte %hs is available", version);
+		tell(title, L"Click to open the download page.");
 	}
-	if (what == TOLD_FULL) tell(L"Your favourites are full", FAVOURITES_FULL);
+	if (what == TOLD_FULL) tell(L"Favourites are full", FAVOURITES_FULL);
 	if (what == TOLD_ADDED) {
-		static const wchar_t *const back[FAVOURITES_CHOICES] = {L"They're in the settings' gallery.",
-			L"They come back now and then.", L"They come back often.", L"Only your favourites are shown."};
-		if (count > 1) tell(L"Added to your favourites", L"One from each monitor. To take one out, right-click it in the settings' gallery.");
-		else tell(L"Added to your favourites", back[tray.settings.favourites]);
+		static const wchar_t *const back[FAVOURITES_CHOICES] = {L"See them in the gallery.",
+			L"It will be shown again sometimes.", L"It will be shown again often.", L"Only favourites are shown."};
+		if (count > 1) tell(L"Added to favourites", L"One from each monitor.");
+		else tell(L"Added to favourites", back[tray.settings.favourites]);
 	}
 	if (what == TOLD_LEFT_ALONE)
-		tell(count ? L"One of your own pictures stays" : L"Your own picture stays",
-			L"Choose Next wallpaper when you want Skifte's there again.");
+		tell(count ? L"One of your pictures was kept" : L"Your picture was kept",
+			L"Choose Next wallpaper to replace it.");
 	if (what == TOLD_LEFT_OUT)
-		tell(L"Opened, but not all of it", count & LEFT_MOTION ? L"The pattern moves on Linjal. Here it stands still." :
-			L"Skifte leaves out the margin or borders it has on Linjal.");
-	if (what == TOLD_PICTURE) tell(L"Picture copied", L"Paste it wherever you like.");
-	if (what == TOLD_REMOVED) tell(L"Taken out of your favourites", L"It won't come back by itself.");
-	if (what == TOLD_NO_FAVOURITE) tell(L"Nothing to add", L"There's no pattern of Skifte's on the desktop.");
+		tell(L"Link opened", count & LEFT_MOTION ? L"Shown without its animation." :
+			L"Shown without its margin or borders.");
+	if (what == TOLD_PICTURE) tell(L"Picture copied", L"You can paste it in other apps.");
+	if (what == TOLD_REMOVED) tell(L"Removed from favourites", L"It won't be shown again.");
+	if (what == TOLD_NO_FAVOURITE) tell(L"Nothing to add", L"The wallpaper isn't from Skifte.");
 	if (what == TOLD_NO_LINK)
-		tell(L"No Linjal link copied", L"Copy a link to a pattern on linjal.app, then choose this again.");
-	if (what == TOLD_LINK_GONE) tell(L"That link has expired, or doesn't exist", L"linjal.app has no pattern for it.");
+		tell(L"No Linjal link copied", L"Copy one from linjal.app and try again.");
+	if (what == TOLD_LINK_GONE) tell(L"Can't open link", L"It has expired or doesn't exist.");
 	if (what == TOLD_NEWER_LINK)
-		tell(L"Made with a newer Linjal", L"This Skifte can't draw it yet. A newer Skifte will.");
+		tell(L"Can't open link", L"It needs a newer version of Skifte.");
 	if (what == TOLD_OTHER_LINK)
-		tell(L"Skifte can't open that link", L"It opens one pattern at a time. That's a grid of them, or too large.");
+		tell(L"Can't open link", L"It's a grid of patterns or too large.");
 	if (what == TOLD_OFFLINE)
-		tell(L"Couldn't reach linjal.app", L"A short link's pattern is kept there. Try again when you're online.");
+		tell(L"Couldn't connect to linjal.app", L"Check your internet connection and try again.");
 }
 
 /* When one is wanted and no other program has it. */
@@ -411,8 +411,8 @@ static void tell_next(wchar_t text[64]) {
 	int64_t left = schedule_due(&moment) - moment.now;
 	int minutes = left > 0 ? (int)((left + 59) / 60) : 0;
 	if (tray.settings.paused) wcscpy(text, L"Paused");
-	else if (desktop_is_busy()) wcscpy(text, L"Waiting while a full-screen app runs");
-	else if (saves_power()) wcscpy(text, tray.saving[0] || tray.saving[1] ? L"Waiting while Energy saver is on" : L"Waiting while on battery");
+	else if (desktop_is_busy()) wcscpy(text, L"Waiting: full-screen app");
+	else if (saves_power()) wcscpy(text, tray.saving[0] || tray.saving[1] ? L"Waiting: Energy saver" : L"Waiting: on battery");
 	else if (minutes < 1) wcscpy(text, L"Next change soon");
 	else if (minutes == 60) wcscpy(text, L"Next change in an hour");
 	else if (minutes < 120)
@@ -442,11 +442,11 @@ static void add_screens(HMENU menu) {
 		else wcscpy(place, places[one->place]);
 		/* With the same on all, the menu itself is for it. */
 		if (one->place != PLACE_ONLY) {
-			AppendMenuW(own, MF_STRING, base + ON_NEXT, L"&Next here");
-			AppendMenuW(own, MF_STRING | (one->any_before ? 0 : MF_GRAYED), base + ON_PREVIOUS, L"Pre&vious here");
-			AppendMenuW(own, MF_STRING, base + ON_SAVE, L"Save this pi&cture");
-			AppendMenuW(own, MF_STRING, base + ON_COPY, L"Cop&y this picture");
-			AppendMenuW(own, MF_STRING, base + ON_LINK, L"Copy a &link to it");
+			AppendMenuW(own, MF_STRING, base + ON_NEXT, L"&Next wallpaper");
+			AppendMenuW(own, MF_STRING | (one->any_before ? 0 : MF_GRAYED), base + ON_PREVIOUS, L"Pre&vious wallpaper");
+			AppendMenuW(own, MF_STRING, base + ON_SAVE, L"Save pi&cture");
+			AppendMenuW(own, MF_STRING, base + ON_COPY, L"Cop&y picture");
+			AppendMenuW(own, MF_STRING, base + ON_LINK, L"Copy &link");
 			AppendMenuW(own, MF_STRING, base + ON_FAVOURITE, one->is_favourite ? L"Remove from &favourites" : L"Add to &favourites");
 			AppendMenuW(own, MF_SEPARATOR, 0, NULL);
 		}
@@ -479,13 +479,13 @@ static void show_menu(void) {
 	if (store_last_change()) add_screens(menu);
 	add_item(menu, MENU_NEXT, L"&Next wallpaper", 0xe72a, icons, dark, false);
 	add_item(menu, MENU_PREVIOUS, L"Pre&vious wallpaper", 0xe72b, icons, dark, !store_any_before());
-	add_item(menu, MENU_SAVE, L"Save this pi&cture", 0xe74e, icons, dark, store_last_change() == 0);
-	add_item(menu, MENU_COPY, L"Cop&y this picture", 0xe8c8, icons, dark, store_last_change() == 0);
-	add_item(menu, MENU_LINK, L"Copy a &link to it", 0xe71b, icons, dark, store_last_change() == 0);
+	add_item(menu, MENU_SAVE, L"Save pi&cture", 0xe74e, icons, dark, store_last_change() == 0);
+	add_item(menu, MENU_COPY, L"Cop&y picture", 0xe8c8, icons, dark, store_last_change() == 0);
+	add_item(menu, MENU_LINK, L"Copy &link", 0xe71b, icons, dark, store_last_change() == 0);
 	bool favourite = store_last_change() && store_shown_are_favourites();
 	add_item(menu, MENU_FAVOURITE, favourite ? L"Remove from &favourites" : L"Add to &favourites",
 		favourite ? 0xeb52 : 0xeb51, icons, dark, store_last_change() == 0);
-	add_item(menu, MENU_OPEN_LINK, L"&Open a copied Linjal link", 0xe8a7, icons, dark, false);
+	add_item(menu, MENU_OPEN_LINK, L"&Open copied Linjal link", 0xe8a7, icons, dark, false);
 	AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
 	for (int i = 0; i < MINUTES_COUNT; i++) {
 		AppendMenuW(every, MF_STRING, (UINT_PTR)(MENU_MINUTES + i), MINUTES_TEXT[i]);
@@ -543,9 +543,9 @@ static void stop_using(const Screen *one, bool kind) {
 		return;
 	}
 	ask_on(RENDER_NEXT, NULL, one->place == PLACE_ONLY ? L"" : one->key);
-	_snwprintf(title, ARRAYSIZE(title), L"No more %hs", kind ? KINDS[one->kind].name : colors_name(one->set));
+	_snwprintf(title, ARRAYSIZE(title), L"%hs turned off", kind ? KINDS[one->kind].name : colors_name(one->set));
 	tray.told_update = false;
-	tell(title, L"Tick it in the settings to have it back. Favourites with it still come.");
+	tell(title, L"You can turn it on again in the settings.");
 }
 
 /* One of the items for a single monitor. */
@@ -764,8 +764,8 @@ static bool takes_over(void) {
 	if (!process) return false;
 	bool wanted = false;
 	if (length && length < PATH_ROOM && !install_is_same_path(mine, other)) {
-		_snwprintf(text, ARRAYSIZE(text), L"Skifte is already running, from another file:\n\n%ls\n\nUse this one (Skifte "
-			L"%hs) from now on instead? Your settings and favourites stay.", other, APP_VERSION);
+		_snwprintf(text, ARRAYSIZE(text), L"Skifte is already running from another file:\n\n%ls\n\nSwitch to this one (Skifte "
+			L"%hs)? Your settings and favourites are kept.", other, APP_VERSION);
 		text[ARRAYSIZE(text) - 1] = 0;
 		wanted = MessageBoxW(NULL, text, APP_TITLE, MB_YESNO | MB_ICONQUESTION | MB_SETFOREGROUND) == IDYES;
 	}
@@ -828,7 +828,7 @@ int tray_run(HINSTANCE instance, bool by_hand) {
 	RegisterPowerSettingNotification(tray.window, &BATTERY_SAVER_STATUS, DEVICE_NOTIFY_WINDOW_HANDLE);
 	RegisterPowerSettingNotification(tray.window, &ENERGY_SAVER_STATUS, DEVICE_NOTIFY_WINDOW_HANDLE);
 	add_icon();
-	if (by_hand) tell(L"Skifte is here", L"Click its icon for another wallpaper, or right-click it for everything else.");
+	if (by_hand) tell(L"Skifte is running", L"Click the icon for the next wallpaper. Right-click for more.");
 	take_hotkey();
 	wait_for_night();
 	plan();

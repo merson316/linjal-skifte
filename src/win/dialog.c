@@ -59,19 +59,19 @@ static const wchar_t *const SECONDS_TEXT[SECONDS_COUNT] = {L"10 seconds", L"30 s
 	L"1 minute", L"5 minutes"};
 static const wchar_t *const FADES_TEXT[FADES_COUNT] = {L"None", L"1 second", L"3 seconds"};
 static const int SHAPES[SAVE_SHAPES_COUNT] = {SAVE_AS_MONITOR, SAVE_WIDE, SAVE_PHONE};
-static const wchar_t *const SHAPES_TEXT[SAVE_SHAPES_COUNT] = {L"Same as my monitor", L"16:9 (7680 x 4320)",
+static const wchar_t *const SHAPES_TEXT[SAVE_SHAPES_COUNT] = {L"Match monitor (8K)", L"16:9 (7680 x 4320)",
 	L"Phone (2160 x 4680)"};
 static const int BATTERY[BATTERY_CHOICES] = {BATTERY_NEVER, BATTERY_SAVER, BATTERY_ALWAYS};
-static const wchar_t *const BATTERY_TEXT[BATTERY_CHOICES] = {L"Never", L"In Energy saver", L"On battery"};
+static const wchar_t *const BATTERY_TEXT[BATTERY_CHOICES] = {L"Never", L"Energy saver", L"On battery"};
 static const int LOCKS[LOCK_CHOICES] = {LOCK_OFF, LOCK_SAME, LOCK_ITS_OWN};
-static const wchar_t *const LOCKS_TEXT[LOCK_CHOICES] = {L"No", L"Same as wallpaper", L"A pattern of its own"};
+static const wchar_t *const LOCKS_TEXT[LOCK_CHOICES] = {L"Off", L"Same as wallpaper", L"Different pattern"};
 enum { EACH_OWN, ALL_ALIKE, ACROSS_ALL, MONITORS_CHOICES };
 static const int MONITORS_VALUES[MONITORS_CHOICES] = {EACH_OWN, ALL_ALIKE, ACROSS_ALL};
-static const wchar_t *const MONITORS_TEXT[MONITORS_CHOICES] = {L"A pattern for each",
-	L"The same on all", L"One across all"};
+static const wchar_t *const MONITORS_TEXT[MONITORS_CHOICES] = {L"Different on each",
+	L"Same on all", L"Span all"};
 static const int FAVOURITES_VALUES[FAVOURITES_CHOICES] = {FAVOURITES_NEVER, FAVOURITES_SOMETIMES,
 	FAVOURITES_OFTEN, FAVOURITES_ONLY};
-static const wchar_t *const FAVOURITES_TEXT[FAVOURITES_CHOICES] = {L"Never", L"Now and then", L"Often",
+static const wchar_t *const FAVOURITES_TEXT[FAVOURITES_CHOICES] = {L"Never", L"Sometimes", L"Often",
 	L"Only favourites"};
 
 enum Type {
@@ -554,7 +554,7 @@ static int *time_of(int id) { return id == IDC_NIGHT_FROM ? &dialog.settings.nig
 static void name_time(int id) {
 	wchar_t text[16], name[40];
 	time_text(*time_of(id), text);
-	_snwprintf(name, ARRAYSIZE(name), id == IDC_NIGHT_FROM ? L"Dimmer from %ls" : L"Dimmer until %ls", text);
+	_snwprintf(name, ARRAYSIZE(name), id == IDC_NIGHT_FROM ? L"Dim from %ls" : L"Dim until %ls", text);
 	SetWindowTextW(control_of(id)->window, name);
 	repaint(id);
 }
@@ -889,7 +889,7 @@ static void draw_preview(Canvas *c) {
 	wchar_t text[96];
 	int left = dialog.shown.left_out;
 	_snwprintf(text, ARRAYSIZE(text), L"%hs  \x00b7  %hs%ls", KINDS[dialog.shown.kind].name, pattern_colors_name(&dialog.shown),
-		left & LEFT_MOTION ? L", shown still" : left & LEFT_MARGIN ? L", without its margin" : L"");
+		left & LEFT_MOTION ? L", not animated" : left & LEFT_MARGIN ? L", no margin" : L"");
 	canvas_text(c, text, (RECT){px(16), px(193), px(16 + PREVIEW_W), px(215)}, dialog.small, p->faint, DT_CENTER | ONE_LINE);
 }
 
@@ -913,8 +913,8 @@ static void draw_slider_cards(Canvas *c) {
 /* Why nothing can be saved, if it can't. */
 static const wchar_t *why_not(void) {
 	const Settings *s = &dialog.settings;
-	if (!s->kinds) return L"Tick at least one pattern.";
-	if (!s->sets && !s->made_up && !s->own && !s->accent) return L"Tick at least one set of colours.";
+	if (!s->kinds) return L"Select at least one pattern.";
+	if (!s->sets && !s->made_up && !s->own && !s->accent) return L"Select at least one colour set.";
 	return NULL;
 }
 
@@ -935,9 +935,9 @@ static void paint(void) {
 			dialog.small, p->text, ONE_LINE);
 		if (dialog.page == P_ADVANCED) draw_slider_cards(&c);
 		if (dialog.page == P_PATTERNS || dialog.page == P_COLORS || dialog.page == P_GALLERY) {
-			canvas_text(&c, dialog.page == P_GALLERY ? L"Click one to see it in the preview, double-click to use it, right-click for more." :
-				dialog.page == P_PATTERNS ? L"Click a pattern to try it in the preview. Tick it to use it." :
-				L"Click colours to try them on the pattern in the preview. Tick them to use them.",
+			canvas_text(&c, dialog.page == P_GALLERY ? L"Click to preview, double-click to use, right-click for more." :
+				dialog.page == P_PATTERNS ? L"Click to preview. Tick the ones you want to use." :
+				L"Click to preview. Tick the ones you want to use.",
 				(RECT){px(LEFT), px(52), px(LEFT + ACROSS), px(72)}, dialog.small, p->faint, ONE_LINE);
 			canvas_round(&c, px(LEFT), px(VIEW_BOTTOM), px(ACROSS), px(1), 0, p->border);
 		}
@@ -1038,12 +1038,12 @@ static int favourites_shown(void) {
 static void draw_gallery_words(Canvas *c, int top) {
 	const Palette *p = &dialog.colors;
 	int x = px(LEFT - RAIL), recent = top + px(RECENT_Y - VIEW_TOP), favourites = top + px(FAVOURITES_Y + dialog.gallery_shift - VIEW_TOP);
-	draw_heading(c, recent - px(30), L"Shown lately", 0);
+	draw_heading(c, recent - px(30), L"Recent", 0);
 	draw_heading(c, favourites - px(30), L"Favourites", favourites_shown());
 	if (!dialog.gallery[0])
-		canvas_text(c, L"Nothing yet.", (RECT){x, recent, x + px(ACROSS), recent + px(PICK_H)}, dialog.body, p->faint, ONE_LINE);
+		canvas_text(c, L"No recent wallpapers.", (RECT){x, recent, x + px(ACROSS), recent + px(PICK_H)}, dialog.body, p->faint, ONE_LINE);
 	if (!favourites_shown())
-		canvas_text(c, L"None yet. Press the heart under the preview, or choose Add to favourites in the tray's menu.",
+		canvas_text(c, L"No favourites yet. Click the heart under the preview to add one.",
 			(RECT){x, favourites, x + px(ACROSS), favourites + px(PICK_H)}, dialog.body, p->faint, DT_WORDBREAK);
 }
 
@@ -1067,7 +1067,7 @@ static void paint_scroller(HWND window) {
 			wchar_t own[24];
 			_snwprintf(own, ARRAYSIZE(own), L"%hs", colors_name(set_of_own(dialog.own)));
 			card(&c, x, y, px(ACROSS), px(CARD_H), p->card);
-			card_words(&c, x, y, px(260), own, L"The background first", p->text);
+			card_words(&c, x, y, px(260), own, L"Click a colour to change it", p->text);
 		}
 		RECT thumb;
 		if (scroll_thumb(&thumb))
@@ -1185,8 +1185,8 @@ static void add_tile(int id, int tick_id, enum Type type, int page, int at, int 
 static void add_all(void) {
 	add(IDC_LIKE, T_BUTTON, P_ALWAYS, 16, 222, 150, 32, L"Another", NULL);
 	add(IDC_ANOTHER, T_BUTTON, P_ALWAYS, 174, 222, 150, 32, L"Random", NULL);
-	add(IDC_USE, T_BUTTON, P_ALWAYS, 16, 262, PREVIEW_W, 32, L"Use this as my wallpaper", NULL);
-	add(IDC_BACK, T_BACK, P_ALWAYS, 20, 190, 30, 28, L"Back to the pattern before", NULL);
+	add(IDC_USE, T_BUTTON, P_ALWAYS, 16, 262, PREVIEW_W, 32, L"Set as wallpaper", NULL);
+	add(IDC_BACK, T_BACK, P_ALWAYS, 20, 190, 30, 28, L"Previous preview", NULL);
 	add(IDC_HEART, T_HEART, P_ALWAYS, RAIL - 50, 190, 30, 28, L"Add to favourites", NULL);
 	for (int i = 0; i < PAGE_COUNT; i++)
 		add(IDC_PAGES + i, T_PAGE, P_ALWAYS, 12, 306 + i * 36, RAIL - 24, 34, PAGES[i].name, NULL);
@@ -1217,8 +1217,8 @@ static void add_all(void) {
 	}
 	dialog.tall[P_PATTERNS] = y - VIEW_TOP;
 
-	add(IDC_MODE, T_SWITCH, P_COLORS, LEFT, VIEW_TOP + 4, ACROSS, CARD_H, L"Go with light and dark mode",
-		L"Dark wallpapers while Windows is dark");
+	add(IDC_MODE, T_SWITCH, P_COLORS, LEFT, VIEW_TOP + 4, ACROSS, CARD_H, L"Match light and dark mode",
+		L"Dark wallpapers in dark mode, light in light mode");
 	y = add_group(GROUP_SETS, VIEW_TOP + 4 + CARD_H + 14);
 	for (int i = 0; i < SET_COUNT; i++)
 		add_tile(IDC_TRY_SETS + i, IDC_SETS + i, T_SET, P_COLORS, i, y, SET_H, wide(SETS[i].name, KIND_COUNT + i),
@@ -1237,67 +1237,67 @@ static void add_all(void) {
 	static const wchar_t *const own[4] = {L"Background", L"Second colour", L"Third colour", L"Fourth colour"};
 	for (int i = 0; i < 4; i++)
 		add(IDC_OWN + i, T_OWN, P_COLORS, right - 196 + i * 46, dialog.own_y + 11, 38, 38, own[i], NULL);
-	add(IDC_OWN_PICTURE, T_ACTION, P_COLORS, LEFT, dialog.own_y + CARD_H + 8, ACROSS, CARD_H, L"Take colours from a picture...",
-		L"Picks four from any photo or image");
+	add(IDC_OWN_PICTURE, T_ACTION, P_COLORS, LEFT, dialog.own_y + CARD_H + 8, ACROSS, CARD_H, L"Get colours from a picture...",
+		L"Replaces the four colours above");
 	dialog.tall[P_COLORS] = dialog.own_y + 2 * (CARD_H + 8) + 6 - VIEW_TOP;
 
 	/* Seven, so a little closer together. */
 	const int step = CARD_H + 4;
-	add(IDC_MINUTES, T_CHOICE, P_SCHEDULE, LEFT, 72, ACROSS, CARD_H, L"Change the wallpaper every", NULL);
-	add(IDC_MONITORS, T_CHOICE, P_SCHEDULE, LEFT, 72 + step, ACROSS, CARD_H, L"With more than one monitor",
-		L"One across all is a single picture");
-	add(IDC_DESKTOPS, T_SWITCH, P_SCHEDULE, LEFT, 72 + 2 * step, ACROSS, CARD_H, L"The same on every virtual desktop",
-		L"In place of a picture set for one of them");
-	add(IDC_BATTERY, T_CHOICE, P_SCHEDULE, LEFT, 72 + 3 * step, ACROSS, CARD_H, L"Wait to save power",
-		L"The wallpaper changes once that's over");
+	add(IDC_MINUTES, T_CHOICE, P_SCHEDULE, LEFT, 72, ACROSS, CARD_H, L"Change wallpaper every", NULL);
+	add(IDC_MONITORS, T_CHOICE, P_SCHEDULE, LEFT, 72 + step, ACROSS, CARD_H, L"Multiple monitors",
+		L"Span all shows one picture across them");
+	add(IDC_DESKTOPS, T_SWITCH, P_SCHEDULE, LEFT, 72 + 2 * step, ACROSS, CARD_H, L"Same on all virtual desktops",
+		L"Replaces wallpapers set for a single desktop");
+	add(IDC_BATTERY, T_CHOICE, P_SCHEDULE, LEFT, 72 + 3 * step, ACROSS, CARD_H, L"Pause to save power",
+		L"Stops changing the wallpaper");
 	add(IDC_STARTUP, T_SWITCH, P_SCHEDULE, LEFT, 72 + 4 * step, ACROSS, CARD_H, L"Start when I sign in", NULL);
-	add(IDC_LOCK, T_CHOICE, P_SCHEDULE, LEFT, 72 + 5 * step, ACROSS, CARD_H, L"Change the lock screen too",
-		L"Along with the wallpaper");
+	add(IDC_LOCK, T_CHOICE, P_SCHEDULE, LEFT, 72 + 5 * step, ACROSS, CARD_H, L"Lock screen",
+		L"Changes with the wallpaper");
 	static wchar_t taken[PATH_ROOM];
 	store_get(L"state", L"hotkey-taken", taken);
-	add(IDC_HOTKEY, T_CHOICE, P_SCHEDULE, LEFT, 72 + 6 * step, ACROSS, CARD_H, L"Next wallpaper from anywhere",
-		*taken ? L"Another app has these keys now" : L"By pressing these keys");
+	add(IDC_HOTKEY, T_CHOICE, P_SCHEDULE, LEFT, 72 + 6 * step, ACROSS, CARD_H, L"Next wallpaper shortcut",
+		*taken ? L"Already used by another app" : L"Works in any app");
 
-	add(IDC_SAVER, T_SWITCH, P_SAVER, LEFT, 72, ACROSS, CARD_H, L"Use as my screensaver",
-		L"Windows asks for approval");
-	add(IDC_SECONDS, T_CHOICE, P_SAVER, LEFT, 140, ACROSS, CARD_H, L"Change the pattern every", NULL);
-	add(IDC_FADE, T_CHOICE, P_SAVER, LEFT, 208, ACROSS, CARD_H, L"Fade from one to the next", NULL);
-	add(IDC_WAIT_TIME, T_ACTION, P_SAVER, LEFT, 276, ACROSS, CARD_H, L"When it starts",
-		L"Opens Windows' screensaver settings");
-	add(IDC_TRY_SAVER, T_ACTION, P_SAVER, LEFT, 344, ACROSS, CARD_H, L"See it now", L"With the settings that are saved");
-	add(IDC_SAVER_SPAN, T_SWITCH, P_SAVER, LEFT, 412, ACROSS, CARD_H, L"One picture across all monitors",
-		L"If off, as chosen for the desktop");
+	add(IDC_SAVER, T_SWITCH, P_SAVER, LEFT, 72, ACROSS, CARD_H, L"Use as screensaver",
+		L"Needs administrator approval");
+	add(IDC_SECONDS, T_CHOICE, P_SAVER, LEFT, 140, ACROSS, CARD_H, L"Change pattern every", NULL);
+	add(IDC_FADE, T_CHOICE, P_SAVER, LEFT, 208, ACROSS, CARD_H, L"Fade between patterns", NULL);
+	add(IDC_WAIT_TIME, T_ACTION, P_SAVER, LEFT, 276, ACROSS, CARD_H, L"Screensaver settings",
+		L"Set when it starts, in Windows");
+	add(IDC_TRY_SAVER, T_ACTION, P_SAVER, LEFT, 344, ACROSS, CARD_H, L"Preview screensaver", L"Uses your saved settings");
+	add(IDC_SAVER_SPAN, T_SWITCH, P_SAVER, LEFT, 412, ACROSS, CARD_H, L"Span all monitors",
+		L"Shows one picture across them");
 
 	static wchar_t recent[RECENT_SHOWN][20];
 	for (int i = 0; i < RECENT_SHOWN; i++) {
-		_snwprintf(recent[i], ARRAYSIZE(recent[i]), L"Shown lately %d", i + 1);
+		_snwprintf(recent[i], ARRAYSIZE(recent[i]), L"Recent %d", i + 1);
 		add(IDC_RECENT + i, T_PICK, P_GALLERY, LEFT + i % PICKS * (PICK_W + 8), RECENT_Y + i / PICKS * (PICK_H + 8), PICK_W, PICK_H,
 			recent[i], NULL);
 	}
-	add(IDC_FAVOURITES, T_CHOICE, P_GALLERY, LEFT, GALLERY_CARDS_Y, ACROSS, CARD_H, L"Bring back favourites",
-		L"In place of a new pattern");
-	add(IDC_OPEN_LINK, T_ACTION, P_GALLERY, LEFT, GALLERY_CARDS_Y + CARD_H + 8, ACROSS, CARD_H, L"Open a copied Linjal link",
-		L"Shows its pattern in the preview");
+	add(IDC_FAVOURITES, T_CHOICE, P_GALLERY, LEFT, GALLERY_CARDS_Y, ACROSS, CARD_H, L"Show favourites again",
+		L"Instead of a new pattern");
+	add(IDC_OPEN_LINK, T_ACTION, P_GALLERY, LEFT, GALLERY_CARDS_Y + CARD_H + 8, ACROSS, CARD_H, L"Open copied Linjal link",
+		L"Opens it in the preview");
 	/* The favourites' own are made when there are some, and come after these to the Tab key. */
 	dialog.tall[P_GALLERY] = FAVOURITES_Y + PICK_H + 14 - VIEW_TOP;
 
 	/* Seven here too. */
-	add_slider(IDC_LOOK_SIZE, 72, L"Pattern size", L"Finer or larger shapes", SIZE_LEAST, SIZE_MOST);
-	add_slider(IDC_BRIGHTNESS, 72 + step, L"Brightness", L"Dimmer is easier on the eyes", BRIGHTNESS_LEAST,
+	add_slider(IDC_LOOK_SIZE, 72, L"Pattern size", L"Smaller or larger shapes", SIZE_LEAST, SIZE_MOST);
+	add_slider(IDC_BRIGHTNESS, 72 + step, L"Brightness", L"Dims the wallpaper", BRIGHTNESS_LEAST,
 		BRIGHTNESS_MOST);
-	add_slider(IDC_STRENGTH, 72 + 2 * step, L"Colour strength", L"From grey to vivid", STRENGTH_LEAST, STRENGTH_MOST);
+	add_slider(IDC_STRENGTH, 72 + 2 * step, L"Colour strength", L"Less or more colourful", STRENGTH_LEAST, STRENGTH_MOST);
 	add(IDC_USUAL, T_LINK, P_ADVANCED, right - 110, 22, 110, 28, L"Reset sliders", NULL);
 	const int time_w = 104;
-	add(IDC_NIGHT, T_SWITCH, P_ADVANCED, LEFT, 72 + 3 * step, ACROSS - 2 * (time_w + 8), CARD_H, L"Dimmer at night",
+	add(IDC_NIGHT, T_SWITCH, P_ADVANCED, LEFT, 72 + 3 * step, ACROSS - 2 * (time_w + 8), CARD_H, L"Dim at night",
 		L"Between these times");
 	add(IDC_NIGHT_FROM, T_TIME, P_ADVANCED, right - 2 * time_w - 8, 72 + 3 * step, time_w, CARD_H, L"From", NULL);
 	add(IDC_NIGHT_TO, T_TIME, P_ADVANCED, right - time_w, 72 + 3 * step, time_w, CARD_H, L"Until", NULL);
-	add(IDC_SHAPE, T_CHOICE, P_ADVANCED, LEFT, 72 + 4 * step, ACROSS, CARD_H, L"Saved picture shape",
-		L"How Save this picture draws it, in 8K");
-	add(IDC_UPDATES, T_SWITCH, P_ADVANCED, LEFT, 72 + 5 * step, ACROSS, CARD_H, L"Tell me about new versions",
-		L"Looks on GitHub once a week");
+	add(IDC_SHAPE, T_CHOICE, P_ADVANCED, LEFT, 72 + 4 * step, ACROSS, CARD_H, L"Saved picture size",
+		L"Used by Save picture");
+	add(IDC_UPDATES, T_SWITCH, P_ADVANCED, LEFT, 72 + 5 * step, ACROSS, CARD_H, L"Check for updates",
+		L"Once a week, on GitHub");
 	add(IDC_REMOVE, T_ACTION, P_ADVANCED, LEFT, 72 + 6 * step, ACROSS, CARD_H, L"Remove Skifte...",
-		L"Puts your earlier wallpaper back");
+		L"Restores your previous wallpaper");
 
 	/* On the first start this is asked where it can't be missed: without it Skifte is gone after a restart. */
 	if (dialog.first_run)
@@ -1433,21 +1433,21 @@ static void describe(void) {
 	UINT seconds = 0;
 	const Settings *s = &dialog.settings;
 	describe_one(IDC_MINUTES, store_load().paused && s->wallpaper_minutes == dialog.minutes_before ?
-		L"Paused now. Choosing another time resumes it" : L"By the clock: an hour is from hour to hour");
+		L"Paused. Choose another time to resume" : L"Timed to the clock");
 	if (s->hotkey != dialog.loaded.hotkey)
-		describe_one(IDC_HOTKEY, s->hotkey == HOTKEY_N ? L"OneNote may want these keys too" : L"By pressing these keys");
-	describe_one(IDC_FAVOURITES, favourites_shown() ? L"In place of a new pattern" : L"There are none yet");
+		describe_one(IDC_HOTKEY, s->hotkey == HOTKEY_N ? L"OneNote may also use this shortcut" : L"Works in any app");
+	describe_one(IDC_FAVOURITES, favourites_shown() ? L"Instead of a new pattern" : L"No favourites yet");
 	SystemParametersInfoW(SPI_GETSCREENSAVETIMEOUT, 0, &seconds, 0);
 	if (dialog.saver_before && seconds) {
-		_snwprintf(wait, ARRAYSIZE(wait), seconds < 120 ? L"After a minute. Opens Windows' own settings for it" :
-			L"After %u minutes. Opens Windows' own settings for it", (seconds + 30) / 60);
+		_snwprintf(wait, ARRAYSIZE(wait), seconds < 120 ? L"Starts after 1 minute. Change this in Windows" :
+			L"Starts after %u minutes. Change this in Windows", (seconds + 30) / 60);
 		control_of(IDC_WAIT_TIME)->more = wait;
 		repaint(IDC_WAIT_TIME);
 	}
 	if (install_is_screensaver_file()) {
-		describe_one(IDC_STARTUP, L"Open Skifte itself to change this");
-		describe_one(IDC_SAVER, L"Open Skifte itself to change this");
-		describe_one(IDC_REMOVE, L"Open Skifte itself to do this");
+		describe_one(IDC_STARTUP, L"Open Skifte to change this");
+		describe_one(IDC_SAVER, L"Open Skifte to change this");
+		describe_one(IDC_REMOVE, L"Open Skifte to do this");
 	}
 }
 
@@ -1503,8 +1503,8 @@ static void say_if_left(HWND owner) {
 	wchar_t path[PATH_ROOM], text[PATH_ROOM + 128];
 	if (!install_saver_path(path, PATH_ROOM) || GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES)
 		return;
-	_snwprintf(text, ARRAYSIZE(text), L"The screensaver is off, but its file is still there, as "
-		L"deleting it wasn't approved:\n\n%ls\n\nYou can delete it yourself.", path);
+	_snwprintf(text, ARRAYSIZE(text), L"The screensaver is off, but its file couldn't be deleted without "
+		L"approval:\n\n%ls\n\nYou can delete it yourself.", path);
 	say(owner, text, MB_ICONINFORMATION);
 }
 
@@ -1516,9 +1516,8 @@ static bool save(void) {
 	bool new_startup = startup != dialog.startup_before && startup != install_startup_get();
 	bool new_saver = saver != dialog.saver_before && saver != install_saver_get();
 	if (startup && new_startup && install_is_temporary()) {
-		say(window, L"Skifte is running from a temporary folder, perhaps from inside a zip, so it can't "
-			L"start when you sign in.\n\nQuit Skifte, move Skifte.exe to a folder where it can stay, "
-			L"and start it from there.", MB_ICONINFORMATION);
+		say(window, L"Skifte can't start when you sign in because it's running from a temporary folder or a "
+			L"zip file.\n\nQuit Skifte, move Skifte.exe to a permanent folder and start it again.", MB_ICONINFORMATION);
 		dialog.startup = false;
 		tick(IDC_STARTUP, false);
 		return false;
@@ -1526,20 +1525,19 @@ static bool save(void) {
 	/* The screensaver first, as the user may not approve, and then nothing should be changed. */
 	if (new_saver) {
 		if (!install_saver_set(saver)) {
-			say(window, L"The screensaver wasn't changed. Windows needs an administrator's approval to "
-				L"put it with its own screensavers.", MB_ICONWARNING);
+			say(window, L"The screensaver wasn't changed. This needs administrator approval.", MB_ICONWARNING);
 			return false;
 		}
 		if (!saver) say_if_left(window);
 	} else if (!dialog.asked_to_update && install_saver_get() && install_saver_is_old()) {
 		dialog.asked_to_update = true;
-		if (MessageBoxW(window, L"Your screensaver is from an earlier Skifte. Windows will ask for approval to replace "
-				L"it.", APP_TITLE, MB_OKCANCEL | MB_ICONINFORMATION) == IDOK)
+		if (MessageBoxW(window, L"Your screensaver is from an older version of Skifte. Update it? Windows will ask for "
+				L"approval.", APP_TITLE, MB_OKCANCEL | MB_ICONINFORMATION) == IDOK)
 			install_saver_set(true); /* if it isn't approved, the older version goes on working */
 	}
 	dialog.saver_before = saver;
 	if (new_startup && !install_startup_set(startup)) {
-		say(window, L"Windows didn't let Skifte change what starts when you sign in.", MB_ICONWARNING);
+		say(window, L"Windows blocked the change to startup apps.", MB_ICONWARNING);
 		return false;
 	}
 	dialog.startup_before = startup;
@@ -1572,26 +1570,26 @@ static void tell_tray(UINT message, WPARAM w, LPARAM l) {
 void tell_lock_screen(HWND owner, enum Restore restored) {
 	if (restored == RESTORED) return;
 	say(owner, restored == RESTORE_FAILED ?
-		L"Your earlier lock screen picture couldn't be put back. It's kept in the folder "
-		L"%LOCALAPPDATA%\\Skifte, and you can choose it in the lock screen settings." :
-		L"Your lock screen has its earlier picture again, but Windows doesn't let apps turn Spotlight back "
-		L"on. You can do it in the lock screen settings.", MB_ICONINFORMATION);
+		L"Your previous lock screen picture couldn't be restored. It's saved in "
+		L"%LOCALAPPDATA%\\Skifte. You can set it in Windows' lock screen settings." :
+		L"Your previous lock screen picture is back, but apps can't turn Windows Spotlight on. "
+		L"You can do that in Windows' lock screen settings.", MB_ICONINFORMATION);
 	ShellExecuteW(NULL, L"open", L"ms-settings:lockscreen", NULL, NULL, SW_SHOWNORMAL);
 }
 
 /* True if it's all gone. */
 static bool take_away(HWND owner) {
 	if (MessageBoxW(owner,
-			L"Remove Skifte? This restores your earlier wallpaper, lock screen and screensaver and deletes "
-			L"Skifte's settings and favourites.",
+			L"Remove Skifte? This restores your previous wallpaper, lock screen and screensaver, and deletes "
+			L"your Skifte settings and favourites.",
 			APP_TITLE, MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES)
 		return false;
 	enum Restore lock_screen = RESTORED;
 	bool ran = FindWindowW(TRAY_CLASS, NULL) != NULL;
 	enum Restore restored = com_start() ? install_remove(&lock_screen) : RESTORE_FAILED;
 	if (restored == RESTORE_FAILED) {
-		say(owner, L"Your earlier wallpaper couldn't be restored, so Skifte's settings were kept. "
-			L"You can choose a wallpaper in the background settings and try again.", MB_ICONWARNING);
+		say(owner, L"Your previous wallpaper couldn't be restored, so your Skifte settings were kept. "
+			L"Choose a wallpaper in Windows' background settings and try again.", MB_ICONWARNING);
 		HANDLE tray = ran ? start_self(L"") : NULL; /* it was ended first */
 		if (tray) CloseHandle(tray);
 		return false;
@@ -1599,12 +1597,12 @@ static bool take_away(HWND owner) {
 	say_if_left(owner);
 	tell_lock_screen(owner, lock_screen);
 	if (restored == RESTORED_NOT_SPOTLIGHT) {
-		say(owner, L"Windows doesn't let apps turn Spotlight back on. You can do it in the "
+		say(owner, L"Apps can't turn Windows Spotlight on. You can do that in Windows' "
 			L"background settings.", MB_ICONINFORMATION);
 		ShellExecuteW(NULL, L"open", L"ms-settings:personalization-background", NULL, NULL,
 			SW_SHOWNORMAL);
 	}
-	say(owner, L"Skifte is gone from Windows. You can delete Skifte.exe now.", MB_ICONINFORMATION);
+	say(owner, L"Skifte has been removed. You can now delete Skifte.exe.", MB_ICONINFORMATION);
 	return true;
 }
 
@@ -1622,12 +1620,12 @@ static void open_wait_time(HWND owner) {
 static bool use_preview(void) {
 	const Settings *s = &dialog.settings;
 	if (!s->kinds || !(s->sets || s->made_up || s->own || s->accent)) {
-		say(dialog.window, L"Tick at least one pattern and one set of colours first, for the wallpapers after this one.",
+		say(dialog.window, L"Select at least one pattern and one colour set first.",
 			MB_ICONINFORMATION);
 		return false;
 	}
 	if (!dialog.first_run && !FindWindowW(TRAY_CLASS, NULL)) {
-		say(dialog.window, L"Skifte isn't running, so it can't change the wallpaper. Start it, then try again.",
+		say(dialog.window, L"Skifte isn't running. Start it and try again.",
 			MB_ICONINFORMATION);
 		return false;
 	}
@@ -1753,12 +1751,12 @@ static void choose_colors_from_picture(void) {
 	wchar_t path[PATH_ROOM] = L"";
 	OPENFILENAMEW choose = {.lStructSize = sizeof choose, .hwndOwner = dialog.window, .lpstrFile = path, .nMaxFile = PATH_ROOM,
 		.lpstrFilter = L"Pictures\0*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.webp;*.heic;*.avif;*.tif;*.tiff;*.jxr\0All files\0*.*\0",
-		.lpstrTitle = L"Take colours from a picture", .Flags = OFN_FILEMUSTEXIST | OFN_HIDEREADONLY | OFN_NOCHANGEDIR | OFN_EXPLORER};
+		.lpstrTitle = L"Get colours from a picture", .Flags = OFN_FILEMUSTEXIST | OFN_HIDEREADONLY | OFN_NOCHANGEDIR | OFN_EXPLORER};
 	bool com = com_start();
 	BOOL(WINAPI *ask)(OPENFILENAMEW *) = windows_dialog("GetOpenFileNameW");
 	if (!ask || !ask(&choose)) return;
 	if (!com || !picture_read(path, pixels, SIDE, SIDE)) {
-		say(dialog.window, L"Windows can't read that file as a picture.", MB_ICONINFORMATION);
+		say(dialog.window, L"This picture can't be opened.", MB_ICONINFORMATION);
 		return;
 	}
 	swatch_of(pixels, SIDE * SIDE, dialog.settings.own_colors[dialog.own]);
@@ -1917,13 +1915,13 @@ static void gallery_menu(HWND window) {
 	GetWindowRect(window, &at);
 	ui_dark_menus();
 	HMENU menu = CreatePopupMenu();
-	AppendMenuW(menu, MF_STRING, 1, L"Show in the preview");
-	AppendMenuW(menu, MF_STRING, 2, L"Use as my wallpaper");
+	AppendMenuW(menu, MF_STRING, 1, L"Preview");
+	AppendMenuW(menu, MF_STRING, 2, L"Set as wallpaper");
 	AppendMenuW(menu, MF_STRING, 3, favourite ? L"Remove from favourites" : L"Add to favourites");
 	AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
 	static const struct {
 		const wchar_t *text, *word;
-	} others[] = {{L"Save this picture", L"--save"}, {L"Copy this picture", L"--copy"}, {L"Copy a link to it", L"--link"}};
+	} others[] = {{L"Save picture", L"--save"}, {L"Copy picture", L"--copy"}, {L"Copy link", L"--link"}};
 	for (int i = 0; i < (int)ARRAYSIZE(others); i++) AppendMenuW(menu, MF_STRING, (UINT_PTR)(4 + i), others[i].text);
 	int chosen = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY, at.left + px(8), at.bottom - px(8), 0,
 		dialog.window, NULL);
@@ -1966,18 +1964,15 @@ static void link_opened(enum Copied copied) {
 	enable(IDC_OPEN_LINK, true);
 	if (copied == COPIED_LINK) preview(seed);
 	else if (copied == COPIED_GONE)
-		say(dialog.window, L"That link has expired, or doesn't exist: linjal.app has no pattern for it.", MB_ICONINFORMATION);
+		say(dialog.window, L"This link has expired or doesn't exist.", MB_ICONINFORMATION);
 	else if (copied == COPIED_NEWER)
-		say(dialog.window, L"That pattern was made with a newer Linjal than this Skifte knows, so it can't be "
-			L"drawn as it should be. A newer Skifte will open it.", MB_ICONINFORMATION);
+		say(dialog.window, L"This pattern needs a newer version of Skifte.", MB_ICONINFORMATION);
 	else if (copied == COPIED_OTHER)
-		say(dialog.window, L"Skifte opens one pattern at a time. That link holds a grid of them, or is too large.",
+		say(dialog.window, L"Skifte can't open this link. It's a grid of patterns or too large.",
 			MB_ICONINFORMATION);
 	else if (copied == COPIED_OFFLINE)
-		say(dialog.window, L"Couldn't reach linjal.app, where a short link's pattern is kept. Try again when "
-			L"you're online.", MB_ICONINFORMATION);
-	else say(dialog.window, L"There's no link to a Linjal pattern on the clipboard. Copy one on linjal.app, "
-		L"then try again.", MB_ICONINFORMATION);
+		say(dialog.window, L"Couldn't connect to linjal.app. Check your internet connection and try again.", MB_ICONINFORMATION);
+	else say(dialog.window, L"There's no Linjal link on the clipboard. Copy one from linjal.app and try again.", MB_ICONINFORMATION);
 }
 
 static void command(int id) {
@@ -2083,10 +2078,10 @@ static void close_window(void) {
 		dialog.saver != dialog.saver_before;
 	int answer = IDNO;
 	if (dialog.first_run)
-		answer = MessageBoxW(dialog.window, L"Start Skifte with these settings? If not, it ends here and changes nothing.",
+		answer = MessageBoxW(dialog.window, L"Start Skifte with these settings?",
 			APP_TITLE, MB_YESNOCANCEL | MB_ICONQUESTION);
 	else if (changed)
-		answer = MessageBoxW(dialog.window, L"Save what you changed?", APP_TITLE, MB_YESNOCANCEL | MB_ICONQUESTION);
+		answer = MessageBoxW(dialog.window, L"Save your changes?", APP_TITLE, MB_YESNOCANCEL | MB_ICONQUESTION);
 	if (answer == IDNO) command(IDCANCEL);
 	else if (answer == IDYES && why_not()) say(dialog.window, why_not(), MB_ICONINFORMATION);
 	else if (answer == IDYES) command(IDOK);

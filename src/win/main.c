@@ -83,8 +83,8 @@ static int change_lock_screen(void) {
 	if (!com_start()) return EXIT_FAILED;
 	if (store_load().lock_screen) {
 		if (lock_next()) return EXIT_DONE;
-		MessageBoxW(NULL, L"Windows didn't let Skifte change the lock screen's picture. An organisation that "
-			L"manages this PC may have set it.", APP_TITLE, MB_OK | MB_ICONWARNING);
+		MessageBoxW(NULL, L"The lock screen picture couldn't be changed. Your organisation may "
+			L"manage it.", APP_TITLE, MB_OK | MB_ICONWARNING);
 		return EXIT_FAILED;
 	}
 	enum Restore restored = lock_restore();
@@ -95,8 +95,8 @@ static int change_lock_screen(void) {
 
 static int save_pictures(const uint64_t *seed) {
 	if (com_start() && desktop_save_pictures(seed)) return EXIT_DONE;
-	MessageBoxW(NULL, L"The picture couldn't be saved. There may be none of Skifte's on the desktop, or "
-		L"Windows may not let Skifte write to your Pictures folder.", APP_TITLE, MB_OK | MB_ICONWARNING);
+	MessageBoxW(NULL, L"The picture couldn't be saved. Check that the wallpaper is from Skifte and "
+		L"that your Pictures folder can be written to.", APP_TITLE, MB_OK | MB_ICONWARNING);
 	return EXIT_FAILED;
 }
 
@@ -105,8 +105,8 @@ static int copy_picture(const uint64_t *seed) {
 		tell_tray(TOLD_PICTURE, 0);
 		return EXIT_DONE;
 	}
-	MessageBoxW(NULL, L"The picture couldn't be copied. There may be none of Skifte's on the desktop, or "
-		L"another program may be using the clipboard.", APP_TITLE, MB_OK | MB_ICONWARNING);
+	MessageBoxW(NULL, L"The picture couldn't be copied. Check that the wallpaper is from Skifte, then "
+		L"try again.", APP_TITLE, MB_OK | MB_ICONWARNING);
 	return EXIT_FAILED;
 }
 
@@ -115,8 +115,8 @@ static int copy_links(const uint64_t *seed) {
 	HWND tray = FindWindowW(TRAY_CLASS, NULL);
 	if (count && tray) PostMessageW(tray, TRAY_COPIED, (WPARAM)count, 0);
 	if (count) return EXIT_DONE;
-	MessageBoxW(NULL, L"The link couldn't be copied. There may be no pattern of Skifte's on the desktop, or "
-		L"another program may be using the clipboard.", APP_TITLE, MB_OK | MB_ICONWARNING);
+	MessageBoxW(NULL, L"The link couldn't be copied. Check that the wallpaper is from Skifte, then "
+		L"try again.", APP_TITLE, MB_OK | MB_ICONWARNING);
 	return EXIT_FAILED;
 }
 

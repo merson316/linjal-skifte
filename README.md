@@ -10,51 +10,41 @@ for a new version once a week, which you can turn off, and when you open a short
 
 ## Features
 
-- **31 patterns**, from mosaics and waves to contour maps, glowing heat maps and dithered pictures, each
-  with endless variations.
-- **Colours your way:** 17 colour sets, made-up colours, up to four palettes of your own (chosen, or taken from a picture), or shades of your Windows
-  accent colour. If you like, dark wallpapers
-  come while Windows is dark and light ones while it's light. Pattern size, brightness and colour strength can be adjusted.
-- **Variety:** each new wallpaper differs in pattern and colours from the last few.
-- **In step with the clock:** a change every minute to once a day. Changes wait while the PC is
-  locked or its display is off, while something is full screen and, if you choose, while on battery or in Energy saver. A key
-  combination of your choice changes it at any time.
-- **Several monitors:** a pattern for each, the same on all, or one picture across all of them. Each can be changed, saved
-  or kept by itself, and a picture of your own stays until you ask for another. Every virtual desktop can have the same wallpaper too.
-- **Favourites:** keep as many as you like, and have them come back now and then, or only those. The
-  gallery shows them with what your monitors showed lately.
-- **No blank screens:** now and then a random pattern comes out with next to nothing to see. Skifte passes over those.
-- **Dimmer at night,** if you choose, between the times you set.
-- **Screensaver and lock screen:** both optional. The lock screen can match the wallpaper, as it does unless you choose
-  otherwise, and the screensaver can be one picture across all monitors.
-- **Save and share:** save a wallpaper in 8K or in a phone's shape, copy the picture, or copy a link that opens it on
-  [Linjal](https://linjal.app/patterns), where it can be edited. Links copied from Linjal open in
-  Skifte too, short ones included: Skifte asks linjal.app for the pattern once, then keeps it. A
-  pattern that moves opens as a still, and margins and borders are left out.
-- **Easy to undo:** Remove restores your earlier wallpaper, lock screen picture and screensaver.
+- **31 patterns**, including mosaics, waves, contour maps, heat maps and dithering.
+- **Colours:** 17 colour sets, random colours, your Windows accent colour, and four palettes of your own. You can
+  get a palette from a picture. Pattern size, brightness and colour strength can be adjusted.
+- **Schedule:** change the wallpaper every minute, once a day or anything between. Changes wait while the PC is locked, the
+  display is off or an app is full screen. They can also wait on battery or in Energy saver.
+- **Shortcut:** change the wallpaper from any app.
+- **Light and dark mode:** wallpapers can match the Windows mode, and be dimmed at night.
+- **Multiple monitors:** a different pattern on each, the same on all, or one picture across them. You can also change
+  one monitor at a time. All virtual desktops can share the same wallpaper.
+- **Favourites:** save the ones you like and have them shown again.
+- **Screensaver and lock screen:** both optional.
+- **Save and share:** save a wallpaper in 8K or phone size, copy the picture, or copy a link that opens it on
+  [Linjal](https://linjal.app/patterns). Links copied from Linjal open in Skifte too, without animation, margins or borders.
+- **Easy to remove:** Remove restores your previous wallpaper, lock screen and screensaver.
 
 ![The settings window](docs/images/settings.png)
 
 ## Getting started
 
 1. Download `Skifte.exe` from the [latest release](https://github.com/merson316/linjal-skifte/releases/latest).
-2. Put it in a folder where it can stay, and start it.
+2. Move it to a permanent folder and start it.
 3. Choose your patterns and colours, and press Save.
 
-Skifte then lives in the notification area. Click its icon for another wallpaper, or
-right-click it for everything else. In the settings, click a pattern or colours to try them in the
-preview, and tick the ones you want. **Another** shows a new take on what's in the preview, and
-**Random** anything you've ticked.
+Skifte runs in the notification area. Click its icon for the next wallpaper, or right-click it for more
+options. In the settings, click a pattern or colour set to preview it, and tick the ones you want to use.
+**Another** shows a new version of the preview, and **Random** shows any of the ones you've ticked.
 
 The program isn't code-signed, so Windows may warn that its publisher is unknown. The release lists
-the file's SHA-256 checksum. From version 1.5, GitHub also vouches that the file was built from the code here:
+the file's SHA-256 checksum. From version 1.5, you can also check that GitHub built the file from this code:
 
     gh attestation verify Skifte.exe --repo merson316/linjal-skifte
 
-**New versions.** Once a week Skifte asks GitHub which version is the newest, and tells you if yours is
-older. It sends nothing about you or your PC, and downloads nothing: you get the new version yourself,
-quit Skifte, and
-replace `Skifte.exe` with it. Or start it from where it is: Skifte offers to use the new one instead. Turn this off under Advanced in the settings.
+**Updates.** Skifte checks GitHub for a new version once a week and tells you if there is one. It sends nothing about you
+or your PC, and doesn't download anything. To update, download the new `Skifte.exe` and start it. It offers to replace
+the one that's running. You can turn the check off under Advanced.
 
 **Permissions.** Windows asks for an administrator's approval when the screensaver is turned on or
 off, because its file is placed in `System32`. Nothing else needs it.
