@@ -12,6 +12,7 @@
 
 #include "com.h"
 #include "desktop.h"
+#include "core/worth.h"
 #include "core/raster.h"
 #include "install.h"
 #include "store.h"
@@ -106,8 +107,8 @@ enum { GROUP_SETS = FAMILY_COUNT, GROUP_YOURS, GROUP_COUNT };
 static const wchar_t *const GROUP_NAMES[GROUP_COUNT] = {L"Mosaics", L"Layers", L"Scattered shapes", L"Lines",
 	L"Linjal's sets", L"Yours"};
 
-static const int HOTKEYS[HOTKEY_CHOICES] = {HOTKEY_NONE, HOTKEY_W, HOTKEY_P, HOTKEY_N};
-static const wchar_t *const HOTKEYS_TEXT[HOTKEY_CHOICES] = {L"No keys", L"Win+Alt+W", L"Win+Alt+P", L"Win+Alt+N"};
+static const int HOTKEYS[HOTKEY_CHOICES] = {HOTKEY_NONE, HOTKEY_S, HOTKEY_P, HOTKEY_N};
+static const wchar_t *const HOTKEYS_TEXT[HOTKEY_CHOICES] = {L"No keys", L"Win+Alt+S", L"Win+Alt+P", L"Win+Alt+N"};
 
 static struct {
 	HWND window;
@@ -1661,7 +1662,8 @@ static void go_back(void) {
 /* Shows a pattern of the kind and colours given in the preview, chosen or not. */
 static void try_in_preview(int kind, int set) {
 	remember();
-	settings_try(&dialog.settings, kind, set, store_new_seed(), &dialog.seed);
+	settings_try_good(&dialog.settings, kind, set, store_new_seed(), GetSystemMetrics(SM_CXSCREEN),
+		GetSystemMetrics(SM_CYSCREEN), &dialog.seed);
 	if (!(dialog.kinds_seen >> kind & 1)) {
 		dialog.kinds_seen |= (uint64_t)1 << kind;
 		store_set_kinds_seen(dialog.kinds_seen);
@@ -1969,7 +1971,8 @@ static void command(int id) {
 	case IDC_OPEN_LINK: open_copied_link(); return;
 	case IDC_ANOTHER:
 		remember();
-		settings_pick_unlike(s, store_new_seed(), dialog.recent.seeds, dialog.recent.count, &dialog.seed);
+		settings_pick_good(s, store_new_seed(), dialog.recent.seeds, dialog.recent.count, GetSystemMetrics(SM_CXSCREEN),
+			GetSystemMetrics(SM_CYSCREEN), &dialog.seed);
 		show_choice();
 		return;
 	case IDC_LIKE: try_in_preview(dialog.shown.kind, dialog.shown.set); return;

@@ -22,6 +22,7 @@ for a new version once a week, which you can turn off, and when you open a short
   or kept by itself, and a picture of your own stays until you ask for another.
 - **Favourites:** keep as many as you like, and have them come back now and then, or only those. The
   gallery shows them with what your monitors showed lately.
+- **No blank screens:** now and then a random pattern comes out with next to nothing to see. Skifte passes over those.
 - **Dimmer at night,** if you choose, between the times you set.
 - **Screensaver and lock screen:** both optional, and drawn from the same choices.
 - **Save and share:** save a wallpaper in 8K, or copy a link that opens it on

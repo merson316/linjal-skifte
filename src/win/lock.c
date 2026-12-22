@@ -14,6 +14,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include "core/worth.h"
 #include "core/raster.h"
 #include "png.h"
 #include "store.h"
@@ -224,7 +225,7 @@ static bool draw(const Settings *settings, const wchar_t *path, bool again) {
 	Pattern pattern;
 	if (again && *text) pattern = store_pick(settings, last, &seed);
 	else if (store_bring_back(settings, others, count, *text ? &last : NULL, &seed)) pattern = store_pick(settings, seed, &seed);
-	else pattern = settings_pick_unlike(settings, store_new_seed(), others, count, &seed);
+	else pattern = settings_pick_good(settings, store_new_seed(), others, count, w, h, &seed);
 	Look look = look_now(settings);
 	/* Exact, so that it's the same if it's drawn again. */
 	_snwprintf(text, PATH_ROOM, L"%I64u", (unsigned long long)seed_kept(seed_exact(seed, pattern.set)));

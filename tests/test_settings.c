@@ -465,7 +465,7 @@ static void changes_colours(void) {
 
 static void fixes_the_new_choices(void) {
 	Settings s = settings_default();
-	CHECK(s.updates && s.hotkey == HOTKEY_W && !s.span && !s.night_dims && s.favourites == FAVOURITES_SOMETIMES);
+	CHECK(s.updates && s.hotkey == HOTKEY_S && !s.span && !s.night_dims && s.favourites == FAVOURITES_SOMETIMES);
 	s.favourites = 9;
 	s.span = true;
 	settings_fix(&s);

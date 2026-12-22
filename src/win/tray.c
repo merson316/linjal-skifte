@@ -166,7 +166,7 @@ static void told(int what, int count) {
 /* When one is wanted and no other program has it. */
 static void take_hotkey(void) {
 	UnregisterHotKey(tray.window, HOTKEY_NEXT);
-	static const UINT keys[HOTKEY_CHOICES] = {0, 'N', 'W', 'P'};
+	static const UINT keys[HOTKEY_CHOICES] = {0, 'N', 'S', 'P'};
 	UINT key = keys[tray.settings.hotkey];
 	bool taken = key && !RegisterHotKey(tray.window, HOTKEY_NEXT, MOD_WIN | MOD_ALT | MOD_NOREPEAT, key);
 	store_set(L"state", L"hotkey-taken", taken ? L"1" : NULL);

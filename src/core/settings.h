@@ -55,7 +55,8 @@ typedef struct {
 } Settings;
 
 /* With Win and Alt. The first was all there was up to 1.4, and OneNote has it too. */
-enum { HOTKEY_NONE, HOTKEY_N, HOTKEY_W, HOTKEY_P, HOTKEY_CHOICES };
+/* Windows 11 keeps W and most others with Win+Alt to itself. */
+enum { HOTKEY_NONE, HOTKEY_N, HOTKEY_S, HOTKEY_P, HOTKEY_CHOICES };
 
 enum { FAVOURITES_NEVER, FAVOURITES_SOMETIMES, FAVOURITES_OFTEN, FAVOURITES_ONLY, FAVOURITES_CHOICES };
 extern const int FAVOURITES_PERCENT[FAVOURITES_CHOICES]; /* of the changes that bring one back */

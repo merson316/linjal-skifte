@@ -1,0 +1,66 @@
+#include "core/worth.h"
+
+#include <stdio.h>
+
+#include "check.h"
+
+static double worth_of(const Settings *s, uint64_t seed) {
+	uint64_t used;
+	Pattern p = settings_pick(s, seed, &used);
+	CHECK(used == seed);
+	return pattern_worth(&p, 100, 1920, 1080);
+}
+
+static void tells_empty_ones(void) {
+	Settings s = settings_default();
+	/* Looked at one by one: dither, peaks, waves, steps, contours, flow, heatmap, truchet, blobs that look like a plain colour. */
+	const uint32_t empty[] = {2428003935u, 3822527036u, 2439785442u, 555039332u, 1014370274u, 290596127u, 289548133u, 592089959u, 2840093247u};
+	for (size_t i = 0; i < sizeof empty / sizeof *empty; i++) CHECK(worth_of(&s, empty[i]) < 1);
+	/* And one of each kind that doesn't. */
+	const uint32_t full[KIND_COUNT] = {
+		2373427596u, 3908715030u, 2641131087u, 3453520089u, 1402326800u, 2444734903u, 803007565u, 3311988824u,
+		642176409u, 91711032u, 3815154637u, 2074251872u, 1767855884u, 613108510u, 4276676070u, 7932u,
+		707913242u, 690842164u, 1121413741u, 2885612002u, 842641453u, 910195731u, 71584389u, 3388143684u,
+		483076981u, 3574952828u, 2944936502u, 2753132351u, 514968399u, 3714959808u, 469049398u};
+	for (int i = 0; i < KIND_COUNT; i++) CHECK(worth_of(&s, full[i]) >= 1);
+}
+
+static void passes_over_them(void) {
+	Settings s = settings_default();
+	s.kinds = 1u << K_WAVES; /* where they're most common */
+	int before = 0, after = 0;
+	for (uint32_t i = 0; i < 150; i++) {
+		uint64_t used, again, none = 0;
+		Pattern plain = settings_pick_unlike(&s, i * 7919, &none, 0, &used);
+		bool empty = pattern_worth(&plain, 100, 1920, 1080) < 1;
+		before += empty;
+		uint64_t first = used;
+		Pattern p = settings_pick_good(&s, i * 7919, &none, 0, 1920, 1080, &used);
+		after += pattern_worth(&p, 100, 1920, 1080) < 1;
+		/* What's good already is left as it was, and the seed gives the same again. */
+		CHECK(empty || used == first);
+		CHECK(settings_pick(&s, used, &again).seed == p.seed && again == used);
+	}
+	if (before < 2 || after) printf("empty: %d, then %d\n", before, after);
+	CHECK(before >= 2 && after == 0);
+}
+
+static void gives_what_there_is(void) {
+	/* Nothing but one colour to choose from: it's given all the same. */
+	Settings s = settings_default();
+	s.sets = 0;
+	s.own = true;
+	for (int i = 0; i < 4; i++) s.own_colors[i] = 0x204060;
+	uint64_t used, none = 0;
+	CHECK(settings_pick_good(&s, 5, &none, 0, 1920, 1080, &used).set == SET_OWN);
+	CHECK(settings_try_good(&s, K_RINGS, 3, 5, 1080, 1920, &used).kind == K_RINGS);
+	Pattern p = settings_pick(&s, 5, &used);
+	CHECK(pattern_worth(&p, 100, 0, 0) == 1 && pattern_worth(&p, 200, 30000, 10) >= 0);
+}
+
+int main(void) {
+	tells_empty_ones();
+	passes_over_them();
+	gives_what_there_is();
+	CHECK_DONE();
+}

@@ -47,6 +47,9 @@ with a twist, and only larger sizes or links without; all others are the same.
 **Links that ask for too much.** Dots or dashes less than a unit apart are drawn as a fainter line, Chevrons have at most
 about 20,000 pieces, and Dither with very many glows has softer ones. No seed gives any of these.
 
+**Patterns with next to nothing to see** are passed over when a random one is chosen (`src/core/worth.c`), about 1 in 200.
+How a seed or a link is drawn is the same as ever.
+
 **Splinters.**
 
 Linjal shuffles Splinters with a sort whose comparison is random, so the result depends on how the browser

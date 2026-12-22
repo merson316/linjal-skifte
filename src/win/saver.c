@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "core/worth.h"
 #include "core/raster.h"
 #include "store.h"
 
@@ -74,7 +75,7 @@ static DWORD WINAPI draw_next(void *unused) {
 			memcpy(&others[i], screen->recent.seeds, sizeof screen->recent.seeds);
 			const Recent *recent = &screen->recent;
 			if (!store_bring_back(s, others, i + recent->count, recent->count ? recent->seeds : NULL, &seed))
-				settings_pick_unlike(s, store_new_seed(), others, i + recent->count, &seed);
+				settings_pick_good(s, store_new_seed(), others, i + recent->count, screen->w, screen->h, &seed);
 			recent_add(&screen->recent, seed);
 		}
 		others[i] = seed;

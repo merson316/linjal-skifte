@@ -19,6 +19,7 @@
 #include "png.h"
 #include "store.h"
 #include "tray.h"
+#include "core/worth.h"
 
 static const wchar_t BEFORE[] = L"before"; /* where state.ini keeps what Remove puts back */
 #define MOST_MONITORS 32
@@ -462,8 +463,8 @@ static bool seed_for_all(IDesktopWallpaper *desktop, wchar_t **monitors, int cou
 
 /* A seed for a new picture: unlike those the other monitors are getting, and unlike the last few that
  * this one had. */
-static uint64_t seed_unlike(const Settings *settings, const wchar_t *monitor, const uint64_t *chosen,
-	int count) {
+static uint64_t seed_unlike(IDesktopWallpaper *desktop, const Settings *settings, const wchar_t *monitor,
+	const uint64_t *chosen, int count) {
 	Recent recent;
 	store_recent(monitor, &recent);
 	uint64_t others[MOST_MONITORS + RECENT_COUNT], seed;
@@ -471,7 +472,9 @@ static uint64_t seed_unlike(const Settings *settings, const wchar_t *monitor, co
 	memcpy(&others[count], recent.seeds, (size_t)recent.count * sizeof *others);
 	int all = count + recent.count;
 	if (store_bring_back(settings, others, all, recent.count ? recent.seeds : NULL, &seed)) return seed;
-	settings_pick_unlike(settings, store_new_seed(), others, all, &seed);
+	RECT place = {0};
+	IDesktopWallpaper_GetMonitorRECT(desktop, monitor, &place);
+	settings_pick_good(settings, store_new_seed(), others, all, place.right - place.left, place.bottom - place.top, &seed);
 	return seed;
 }
 
@@ -634,7 +637,7 @@ bool desktop_render(enum Render what, const uint64_t *wanted) {
 			/* The same for all: what the first that has any went back from. */
 			for (int i = count - 1; for_all && forward && i >= 0; i--)
 				if (store_ahead(monitors[i], &ahead, true)) seed = ahead, given = true;
-			if (for_all && !given && count > 0) seed = seed_unlike(&settings, monitors[0], chosen, 0);
+			if (for_all && !given && count > 0) seed = seed_unlike(desktop, &settings, monitors[0], chosen, 0);
 			for_all |= given;
 		} else if (for_all) {
 			for_all = seed_for_all(desktop, monitors, count, what, &seed);
@@ -648,7 +651,7 @@ bool desktop_render(enum Render what, const uint64_t *wanted) {
 		for (int i = 0; i < count; i++) {
 			if (!for_all && forward) {
 				if (!store_ahead(monitors[i], &seed, true)) continue; /* it's at its newest already */
-			} else if (!for_all) seed = chosen[others] = seed_unlike(&settings, monitors[i], chosen, others), others++;
+			} else if (!for_all) seed = chosen[others] = seed_unlike(desktop, &settings, monitors[i], chosen, others), others++;
 			any |= draw_monitor(desktop, &settings, monitors[i], i, what, seed, for_all, one);
 		}
 		free(whole.pixels);

@@ -497,7 +497,7 @@ $hotkey = "$((Get-Content (Join-Path $data 'state.ini')) -match '^hotkey-taken='
 $last = Changed
 Start-Sleep 1
 $null = [Native]::PostMessage((Tray), 0x312, 1, 0)
-Check ($hotkey -eq '' -and (Until { (Changed) -gt $last } 20)) 'takes Win+Alt+N for the next wallpaper'
+Check ($hotkey -eq '' -and (Until { (Changed) -gt $last } 20)) "the keys give the next wallpaper $hotkey"
 Check ((Run '--favourite') -eq 0) 'makes a favourite while the tray runs'
 Check ("$((Get-Content (Join-Path $data 'state.ini')) -match '^update-looked=')" -ne '') 'the tray notes when to look for a new version'
 $null = [Native]::WritePrivateProfileString('state', 'update', '99.0', (Join-Path $data 'state.ini'))

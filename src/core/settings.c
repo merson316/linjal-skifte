@@ -16,7 +16,7 @@ Settings settings_default(void) {
 	return (Settings){.wallpaper_minutes = 60, .saver_seconds = 30, .kinds = ALL(KIND_COUNT),
 		.sets = ALL(SET_COUNT), .own_colors = {0x10243d, 0x2a6f97, 0x61b8c4, 0xf2e3c6},
 		.accent_colors = {0x001a68, 0x0078d4, 0x4cc2ff, 0x99ebff},
-		.look = {100, 100, 100}, .fade_ms = 1000, .hotkey = HOTKEY_W, .night_from = 20 * 60, .night_to = 7 * 60, .updates = true,
+		.look = {100, 100, 100}, .fade_ms = 1000, .hotkey = HOTKEY_S, .night_from = 20 * 60, .night_to = 7 * 60, .updates = true,
 		.favourites = FAVOURITES_SOMETIMES};
 }
 
