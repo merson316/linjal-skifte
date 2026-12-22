@@ -405,12 +405,21 @@ static bool is_changed(void) {
 		dialog.saver != dialog.saver_before;
 }
 
+/* There has to be something to draw, and something to draw it in. */
+static bool is_possible(void) {
+	const Settings *s = &dialog.settings;
+	return s->kinds && (s->sets || s->made_up || s->own || s->accent);
+}
+
+static void allow_save(void) {
+	enable(IDOK, is_possible() && (dialog.first_run || dialog.saver_old || is_changed()));
+}
+
 /* After any choice: shows what comes of it. */
 static void show_choice(void) {
 	const Settings *s = &dialog.settings;
-	/* There has to be something to draw, and something to draw it in. */
-	bool possible = s->kinds && (s->sets || s->made_up || s->own || s->accent);
-	enable(IDOK, possible && (dialog.first_run || dialog.saver_old || is_changed()));
+	bool possible = is_possible();
+	allow_save();
 	enable(IDC_USE, possible && (dialog.first_run || dialog.started || FindWindowW(TRAY_CLASS, NULL)));
 	enable(IDC_ANOTHER, possible);
 	/* A seed that's kept exact gives its pattern whatever is chosen, so that turning things on
@@ -1828,7 +1837,6 @@ static bool ticked(int id, bool on) {
 		}
 		else if (id == IDC_SAVER) dialog.saver = on;
 		else return false;
-		show_choice(); /* there may be something to save now */
 		return true;
 	}
 	repaint_tile(id);
@@ -1853,7 +1861,7 @@ static void double_clicked(int id) {
 	}
 }
 
-static void on_command(int id, int code) {
+static void do_command(int id, int code) {
 	if (code == BN_CLICKED) command(id);
 	else if (code == BN_DOUBLECLICKED) double_clicked(id);
 	else if (code == BN_SETFOCUS) {
@@ -1862,6 +1870,11 @@ static void on_command(int id, int code) {
 		dialog.left = NULL;
 		if (!back) show_control(id);
 	}
+}
+
+static void on_command(int id, int code) {
+	do_command(id, code);
+	if (code != BN_SETFOCUS) allow_save();
 }
 
 /* Select all or Clear, for a group of tiles. */

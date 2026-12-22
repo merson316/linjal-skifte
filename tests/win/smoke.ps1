@@ -98,6 +98,8 @@ public static class Native {
     [DllImport("user32.dll")]
     public static extern bool IsIconic(IntPtr window);
     [DllImport("user32.dll")]
+    public static extern bool IsWindowEnabled(IntPtr window);
+    [DllImport("user32.dll")]
     public static extern bool IsWindowVisible(IntPtr window);
     [DllImport("user32.dll")]
     public static extern IntPtr GetDlgItem(IntPtr window, int id);
@@ -532,6 +534,15 @@ Check (Until { (Tray) -ne 0 } 10) 'OK goes on to the tray'
 Check (Until { (Drawn).Count -gt 0 } 30) 'and to a first wallpaper'
 Check ((Dialog) -ne 0) 'with the settings still open'
 Start-Sleep 1
+function May-Save { [Native]::IsWindowEnabled([Native]::GetDlgItem((Dialog), 1)) }
+$null = [Native]::PostMessage((Dialog), 0x111, 402, 0)
+Start-Sleep 1
+$switch = [Native]::GetDlgItem((Dialog), 137)
+$saved = May-Save
+$null = [Native]::PostMessage($switch, 0xf5, 0, 0)
+$changed = Until { May-Save } 5
+$null = [Native]::PostMessage($switch, 0xf5, 0, 0)
+Check (-not $saved -and $changed -and (Until { -not (May-Save) } 5)) 'Save is there only while there is something to save'
 Photo (Dialog) 'saved.png'
 $null = [Native]::PostMessage((Dialog), 0x111, 2, 0)
 Check (Until { (Dialog) -eq 0 } 10) 'which Close closes, as there is nothing to save'
