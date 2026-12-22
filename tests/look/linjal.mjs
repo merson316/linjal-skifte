@@ -1,5 +1,5 @@
 // Draws patterns with Linjal's own canvas code in headless Chromium, to look at beside ours:
-// node linjal.mjs <out folder> <kind:seed> ... (run by compare.sh from inside reference/linjal)
+// node linjal.mjs <out folder> <seed> ... (run by compare.py from inside reference/linjal)
 import { globSync, mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { chromium } from "@playwright/test";

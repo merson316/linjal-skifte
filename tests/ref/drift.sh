@@ -15,6 +15,12 @@ mkdir -p reference "$out"
 rm -f "$out"/* "$report"
 [ -d "$new" ] || git clone -q https://github.com/leonlarsson/linjal.git "$new" || exit 2
 git -C "$new" fetch -q origin || exit 2
+# Their code runs on this machine, so only the pull requests of Linjal's own author.
+case $1 in
+pull/*)
+	author=$(curl -fsS "https://api.github.com/repos/leonlarsson/linjal/pulls/${1#pull/}" | sed -n 's/^    "login": "\(.*\)",$/\1/p' | head -n 1)
+	[ -n "$GITHUB_ACTIONS" ] || [ "$author" = leonlarsson ] || { echo "FAIL ${1}: it's by ${author:-somebody unknown}"; exit 2; } ;;
+esac
 case $1 in
 pull/*) git -C "$new" fetch -q origin "$1/head" && git -C "$new" checkout -q -f FETCH_HEAD || exit 2 ;;
 *) git -C "$new" checkout -q -f "${1:-origin/main}" || exit 2 ;;

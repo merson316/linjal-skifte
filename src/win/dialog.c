@@ -81,6 +81,8 @@ enum Type {
 	T_SLIDER,
 	T_PICK,    /* a picture in the gallery */
 	T_HEART,   /* to make the preview a favourite */
+	T_TIME,    /* a time of day to choose */
+	T_CHECK,   /* a small box to tick, with words beside it */
 	T_BACK,    /* to have the one before in the preview again */
 };
 
@@ -103,6 +105,9 @@ _Static_assert(2 * (KIND_COUNT + SET_COUNT + 3) + GALLERY_COUNT + 60 <= MOST_CON
 enum { GROUP_SETS = FAMILY_COUNT, GROUP_YOURS, GROUP_COUNT };
 static const wchar_t *const GROUP_NAMES[GROUP_COUNT] = {L"Mosaics", L"Layers", L"Scattered shapes", L"Lines",
 	L"Linjal's sets", L"Yours"};
+
+static const int HOTKEYS[HOTKEY_CHOICES] = {HOTKEY_NONE, HOTKEY_W, HOTKEY_P, HOTKEY_N};
+static const wchar_t *const HOTKEYS_TEXT[HOTKEY_CHOICES] = {L"No keys", L"Win+Alt+W", L"Win+Alt+P", L"Win+Alt+N"};
 
 static struct {
 	HWND window;
@@ -296,7 +301,7 @@ static void want_pictures(bool kinds) {
 	/* As it would be on the desktop now. */
 	SYSTEMTIME now;
 	GetLocalTime(&now);
-	Look look = look_at(dialog.settings.look, dialog.settings.night_dims, now.wHour * 60 + now.wMinute);
+	Look look = look_at(&dialog.settings, now.wHour * 60 + now.wMinute);
 	artist.pattern = look_colors(dialog.shown, &look);
 	artist.size = dialog.settings.look.size;
 	artist.screen = screen_size();
@@ -377,6 +382,9 @@ static void invalidate(int x, int y, int w, int h) {
 
 static void name_choice(int id);
 static void name_heart(void);
+static void name_time(int id);
+static const wchar_t *why_not(void);
+static void tick_startup(bool on);
 
 /* After any choice: shows what comes of it. */
 static void show_choice(void) {
@@ -408,6 +416,8 @@ static void show_choice(void) {
 	name_heart();
 	invalidate(0, 0, RAIL, 230);
 	invalidate(LEFT, HEIGHT - 50, ACROSS - 240, 32);
+	/* Why nothing can be saved is said in the same place. */
+	if (control_of(IDC_STARTUP_FIRST)) ShowWindow(control_of(IDC_STARTUP_FIRST)->window, why_not() ? SW_HIDE : SW_SHOWNA);
 }
 
 static void fill_gallery(void);
@@ -426,12 +436,16 @@ static void fill(void) {
 	tick(IDC_LOCK, s->lock_screen);
 	dialog.monitors = s->span ? ACROSS_ALL : s->one_for_all ? ALL_ALIKE : EACH_OWN;
 	tick(IDC_NIGHT, s->night_dims);
-	tick(IDC_HOTKEY, s->hotkey);
+	name_choice(IDC_HOTKEY);
+	name_time(IDC_NIGHT_FROM);
+	name_time(IDC_NIGHT_TO);
+	enable(IDC_NIGHT_FROM, s->night_dims);
+	enable(IDC_NIGHT_TO, s->night_dims);
 	tick(IDC_UPDATES, s->updates);
 	name_choice(IDC_MONITORS);
 	name_choice(IDC_FAVOURITES);
 	tick(IDC_BATTERY, s->battery_waits);
-	tick(IDC_STARTUP, dialog.startup);
+	tick_startup(dialog.startup);
 	tick(IDC_SAVER, dialog.saver);
 	name_choice(IDC_MINUTES);
 	name_choice(IDC_SECONDS);
@@ -503,6 +517,7 @@ static List list_of(int id) {
 	case IDC_SECONDS: return (List){SECONDS, SECONDS_TEXT, SECONDS_COUNT, &s->saver_seconds};
 	case IDC_SHAPE: return (List){SHAPES, SHAPES_TEXT, SAVE_SHAPES_COUNT, &s->save_shape};
 	case IDC_MONITORS: return (List){MONITORS_VALUES, MONITORS_TEXT, MONITORS_CHOICES, &dialog.monitors};
+	case IDC_HOTKEY: return (List){HOTKEYS, HOTKEYS_TEXT, HOTKEY_CHOICES, &s->hotkey};
 	case IDC_FAVOURITES: return (List){FAVOURITES_VALUES, FAVOURITES_TEXT, FAVOURITES_CHOICES, &s->favourites};
 	default: return (List){FADES, FADES_TEXT, FADES_COUNT, &s->fade_ms};
 	}
@@ -512,6 +527,29 @@ static const wchar_t *choice_of(int id) {
 	List list = list_of(id);
 	for (int i = 0;; i++)
 		if (list.values[i] == *list.chosen) return list.texts[i];
+}
+
+/* As Windows has times where the user is. */
+static void time_text(int minute, wchar_t text[16]) {
+	SYSTEMTIME time = {.wHour = (WORD)(minute / 60), .wMinute = (WORD)(minute % 60)};
+	if (!GetTimeFormatEx(LOCALE_NAME_USER_DEFAULT, TIME_NOSECONDS, &time, NULL, text, 16))
+		_snwprintf(text, 16, L"%d:%02d", minute / 60, minute % 60);
+}
+
+static int *time_of(int id) { return id == IDC_NIGHT_FROM ? &dialog.settings.night_from : &dialog.settings.night_to; }
+
+static void name_time(int id) {
+	wchar_t text[16], name[40];
+	time_text(*time_of(id), text);
+	_snwprintf(name, ARRAYSIZE(name), id == IDC_NIGHT_FROM ? L"Dimmer from %ls" : L"Dimmer until %ls", text);
+	SetWindowTextW(control_of(id)->window, name);
+	repaint(id);
+}
+
+/* There are two of them on the first start. */
+static void tick_startup(bool on) {
+	tick(IDC_STARTUP, on);
+	if (control_of(IDC_STARTUP_FIRST)) tick(IDC_STARTUP_FIRST, on);
 }
 
 /* Screen readers get a list's choice with its name. */
@@ -683,7 +721,7 @@ static void draw_line(Canvas *c, const Control *control, State state) {
 	const Palette *p = &dialog.colors;
 	COLORREF text = state.off ? p->off : p->text;
 	card(c, 0, 0, c->w, c->h, state.off ? p->card : state.down ? p->card_down : state.hot ? p->card_hot : p->card);
-	card_words(c, 0, 0, c->w - px(150), control->text, control->more, text);
+	card_words(c, 0, 0, c->w - px(c->w < px(300) ? 104 : 150), control->text, control->more, text);
 	RECT end = {c->w - px(40), 0, c->w - px(12), c->h};
 	if (control->type == T_CHOICE) {
 		canvas_text(c, choice_of(control->id), (RECT){c->w - px(200), 0, c->w - px(44), c->h}, dialog.body,
@@ -742,6 +780,27 @@ static void draw_heart(Canvas *c, State state) {
 		favourite ? (state.hot ? p->accent_hot : p->accent) : state.hot ? p->text : p->faint);
 }
 
+static void draw_time(Canvas *c, const Control *control, State state) {
+	const Palette *p = &dialog.colors;
+	COLORREF color = state.off ? p->off : p->text;
+	wchar_t text[16];
+	time_text(*time_of(control->id), text);
+	card(c, 0, 0, c->w, c->h, state.off ? p->card : state.down ? p->card_down : state.hot ? p->card_hot : p->card);
+	canvas_text(c, control->text, (RECT){px(12), px(9), c->w, px(29)}, dialog.small, state.off ? p->off : p->faint, ONE_LINE);
+	canvas_text(c, text, (RECT){px(12), px(28), c->w - px(4), px(50)}, dialog.body, color, ONE_LINE);
+	icon(c, 0xe70d, (RECT){c->w - px(24), px(9), c->w - px(8), px(29)}, dialog.small_icons, color);
+}
+
+static void draw_check(Canvas *c, const Control *control, State state) {
+	const Palette *p = &dialog.colors;
+	int size = px(18), y = (c->h - size) / 2, x = px(4);
+	if (state.ticked) {
+		canvas_round(c, x, y, size, size, px(4), state.hot ? p->accent_hot : p->accent);
+		icon(c, 0xe73e, (RECT){x, y, x + size, y + size}, dialog.small_icons, p->on_accent);
+	} else canvas_ring(c, x, y, size, size, px(4), px(1), state.hot ? p->text : p->faint);
+	canvas_text(c, control->text, (RECT){x + size + px(8), 0, c->w, c->h}, dialog.body, p->text, ONE_LINE);
+}
+
 static void draw_back(Canvas *c, State state) {
 	const Palette *p = &dialog.colors;
 	icon(c, 0xe72b, (RECT){0, 0, c->w, c->h}, dialog.icons, state.off ? p->border : state.hot ? p->text : p->faint);
@@ -770,6 +829,8 @@ static void draw_control(HDC dc, const Control *control, State state) {
 	case T_PICK: draw_pick(&canvas, control, state); break;
 	case T_HEART: draw_heart(&canvas, state); break;
 	case T_BACK: draw_back(&canvas, state); break;
+	case T_TIME: draw_time(&canvas, control, state); break;
+	case T_CHECK: draw_check(&canvas, control, state); break;
 	default: draw_line(&canvas, control, state);
 	}
 	if (state.focus && control->type != T_TICK && control->type != T_KIND && control->type != T_SET)
@@ -1048,7 +1109,7 @@ static LRESULT CALLBACK on_scroller(HWND window, UINT message, WPARAM w, LPARAM 
 static void add(int id, enum Type type, int page, int x, int y, int w, int h, const wchar_t *text,
 	const wchar_t *more) {
 	if (dialog.count == MOST_CONTROLS) return;
-	bool ticks = type == T_TICK || type == T_SWITCH, scrolling = scrolls(page);
+	bool ticks = type == T_TICK || type == T_SWITCH || type == T_CHECK, scrolling = scrolls(page);
 	DWORD style = WS_CHILD | (type == T_PAGE ? BS_AUTORADIOBUTTON : ticks ? BS_AUTOCHECKBOX :
 		id == IDOK ? BS_DEFPUSHBUTTON : BS_PUSHBUTTON);
 	if (type == T_SLIDER) style = WS_CHILD | TBS_HORZ | TBS_NOTICKS | TBS_FIXEDLENGTH;
@@ -1169,8 +1230,8 @@ static void add_all(void) {
 		L"With a pattern of its own each time");
 	static wchar_t taken[PATH_ROOM];
 	store_get(L"state", L"hotkey-taken", taken);
-	add(IDC_HOTKEY, T_SWITCH, P_SCHEDULE, LEFT, 412, ACROSS, CARD_H, L"Next wallpaper with Win+Alt+N",
-		*taken ? L"Another app has these keys now" : L"From anywhere");
+	add(IDC_HOTKEY, T_CHOICE, P_SCHEDULE, LEFT, 412, ACROSS, CARD_H, L"Next wallpaper from anywhere",
+		*taken ? L"Another app has these keys now" : L"By pressing these keys");
 
 	add(IDC_SAVER, T_SWITCH, P_SAVER, LEFT, 72, ACROSS, CARD_H, L"Use as my screensaver",
 		L"Windows asks for approval");
@@ -1200,8 +1261,11 @@ static void add_all(void) {
 		BRIGHTNESS_MOST);
 	add_slider(IDC_STRENGTH, 72 + 2 * step, L"Colour strength", L"From grey to vivid", STRENGTH_LEAST, STRENGTH_MOST);
 	add(IDC_USUAL, T_LINK, P_ADVANCED, right - 110, 22, 110, 28, L"Reset sliders", NULL);
-	add(IDC_NIGHT, T_SWITCH, P_ADVANCED, LEFT, 72 + 3 * step, ACROSS, CARD_H, L"Dimmer at night",
-		L"From 8 pm to 7 am");
+	const int time_w = 104;
+	add(IDC_NIGHT, T_SWITCH, P_ADVANCED, LEFT, 72 + 3 * step, ACROSS - 2 * (time_w + 8), CARD_H, L"Dimmer at night",
+		L"Between these times");
+	add(IDC_NIGHT_FROM, T_TIME, P_ADVANCED, right - 2 * time_w - 8, 72 + 3 * step, time_w, CARD_H, L"From", NULL);
+	add(IDC_NIGHT_TO, T_TIME, P_ADVANCED, right - time_w, 72 + 3 * step, time_w, CARD_H, L"Until", NULL);
 	add(IDC_SHAPE, T_CHOICE, P_ADVANCED, LEFT, 72 + 4 * step, ACROSS, CARD_H, L"Saved picture shape",
 		L"How Save this picture draws it, in 8K");
 	add(IDC_UPDATES, T_SWITCH, P_ADVANCED, LEFT, 72 + 5 * step, ACROSS, CARD_H, L"Tell me about new versions",
@@ -1209,6 +1273,9 @@ static void add_all(void) {
 	add(IDC_REMOVE, T_ACTION, P_ADVANCED, LEFT, 72 + 6 * step, ACROSS, CARD_H, L"Remove Skifte...",
 		L"Puts your earlier wallpaper back");
 
+	/* On the first start this is asked where it can't be missed: without it Skifte is gone after a restart. */
+	if (dialog.first_run)
+		add(IDC_STARTUP_FIRST, T_CHECK, P_ALWAYS, LEFT, HEIGHT - 50, 200, 32, L"Start when I sign in", NULL);
 	add(IDOK, T_MAIN, P_ALWAYS, right - 228, HEIGHT - 50, 110, 32, L"Save", NULL);
 	add(IDCANCEL, T_BUTTON, P_ALWAYS, right - 110, HEIGHT - 50, 110, 32, L"Cancel", NULL);
 }
@@ -1331,6 +1398,8 @@ static void describe(void) {
 	const Settings *s = &dialog.settings;
 	describe_one(IDC_MINUTES, store_load().paused && s->wallpaper_minutes == dialog.minutes_before ?
 		L"Paused now. Choosing another time resumes it" : L"By the clock: an hour is from hour to hour");
+	if (s->hotkey != dialog.loaded.hotkey)
+		describe_one(IDC_HOTKEY, s->hotkey == HOTKEY_N ? L"OneNote may want these keys too" : L"By pressing these keys");
 	describe_one(IDC_FAVOURITES, favourites_shown() ? L"In place of a new pattern" : L"There are none yet");
 	SystemParametersInfoW(SPI_GETSCREENSAVETIMEOUT, 0, &seconds, 0);
 	if (dialog.saver_before && seconds) {
@@ -1349,10 +1418,12 @@ static void describe(void) {
 static void start(void) {
 	dialog.first_run = !store_exists() && !install_is_screensaver_file();
 	dialog.settings = store_load();
+	memcpy(&dialog.loaded, &dialog.settings, sizeof dialog.loaded);
 	dialog.minutes_before = dialog.settings.wallpaper_minutes;
 	dialog.lock_before = dialog.settings.lock_screen;
 	dialog.startup = dialog.startup_before = install_startup_get();
 	dialog.saver = dialog.saver_before = install_saver_get();
+	if (dialog.first_run && !install_is_temporary()) dialog.startup = true; /* it's in sight, to be turned off */
 	if (!store_any_seed(&dialog.seed)) dialog.seed = store_new_seed();
 	dialog.kinds_seen = store_kinds_seen();
 	HINSTANCE instance = dialog.instance;
@@ -1381,7 +1452,6 @@ static void start(void) {
 	fill_gallery();
 	describe();
 	enable(IDC_BACK, false);
-	memcpy(&dialog.loaded, &dialog.settings, sizeof dialog.loaded);
 	SetFocus(control_of(IDC_PAGES)->window);
 }
 
@@ -1548,6 +1618,29 @@ static void choose_from_list(int id) {
 	name_choice(id);
 }
 
+/* Every half hour of the day, in columns. */
+static void choose_time(int id) {
+	enum { STEP = 30, COLUMNS = 4 };
+	int *time = time_of(id), count = 24 * 60 / STEP;
+	ui_dark_menus();
+	HMENU menu = CreatePopupMenu();
+	for (int i = 0; i < count; i++) {
+		wchar_t text[16];
+		time_text(i * STEP, text);
+		AppendMenuW(menu, MF_STRING | (i && i % (count / COLUMNS) == 0 ? MF_MENUBREAK : 0), (UINT_PTR)(i + 1), text);
+		if (i * STEP == *time) CheckMenuRadioItem(menu, 0, (UINT)i, (UINT)i, MF_BYPOSITION);
+	}
+	RECT at;
+	GetWindowRect(control_of(id)->window, &at);
+	int chosen = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTALIGN | TPM_NONOTIFY, at.right, at.bottom - px(8), 0,
+		dialog.window, NULL);
+	DestroyMenu(menu);
+	if (chosen <= 0) return;
+	*time = (chosen - 1) * STEP;
+	name_time(id);
+	want_pictures(false);
+}
+
 /* Before the preview shows another. */
 static void remember(void) {
 	int most = ARRAYSIZE(dialog.past);
@@ -1610,13 +1703,17 @@ static bool ticked(int id, bool on) {
 	else {
 		if (id == IDC_NIGHT) {
 			s->night_dims = on;
+			enable(IDC_NIGHT_FROM, on);
+			enable(IDC_NIGHT_TO, on);
 			want_pictures(false);
 		}
-		else if (id == IDC_HOTKEY) s->hotkey = on;
 		else if (id == IDC_LOCK) s->lock_screen = on;
 		else if (id == IDC_UPDATES) s->updates = on;
 		else if (id == IDC_BATTERY) s->battery_waits = on;
-		else if (id == IDC_STARTUP) dialog.startup = on;
+		else if (id == IDC_STARTUP || id == IDC_STARTUP_FIRST) {
+			dialog.startup = on;
+			tick_startup(on);
+		}
 		else if (id == IDC_SAVER) dialog.saver = on;
 		else return false;
 		return true;
@@ -1849,6 +1946,12 @@ static void command(int id) {
 		return;
 	case IDC_UPDATE: update_open_page(); return;
 	case IDC_MINUTES:
+		choose_from_list(id);
+		describe();
+		return;
+	case IDC_NIGHT_FROM:
+	case IDC_NIGHT_TO: choose_time(id); return;
+	case IDC_HOTKEY:
 		choose_from_list(id);
 		describe();
 		return;

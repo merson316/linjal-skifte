@@ -19,6 +19,7 @@ void desktop_forget(void);
 enum Render {
 	RENDER_NONE,
 	RENDER_NEXT,     /* new patterns */
+	RENDER_DUE,      /* the same because it's time: pictures that the user has chosen since are left alone */
 	RENDER_FORWARD,  /* those that were gone back from, or else new ones */
 	RENDER_PREVIOUS, /* the ones before these */
 	RENDER_SAME,     /* these again, for when the monitors or the settings have changed; pictures
@@ -27,6 +28,9 @@ enum Render {
 
 /* Draws and sets a wallpaper for each monitor. True if any was set; the others keep theirs. With a
  * seed, which only goes with RENDER_NEXT, that pattern is drawn on every monitor. */
+/* From here on only for the monitor with this key (store_key). It has to stay in memory. */
+void desktop_only_on(const wchar_t *key);
+
 bool desktop_render(enum Render what, const uint64_t *wanted);
 
 /* Draws what's on the desktop again, in 8K, into the user's own pictures and shows them there. */

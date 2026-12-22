@@ -3,9 +3,11 @@
  *   (nothing)                        the tray, or settings if the file is a .scr
  *   --at-sign-in                     the tray, without a word about it
  *   --render next [seed]             draws and sets the wallpapers, then ends
- *   --render previous | forward | same
+ *   --render previous | forward | due | same
  *                                            draws and sets the wallpapers, then ends
  *   --render-file seed w h file      draws one PNG
+ *   ... --on key                     only for one monitor: with --render next, forward or previous, --save, --link
+ *                                    and --favourite
  *   --save                           saves what's on the desktop as large pictures
  *   --link                           copies links to it
  *   --favourite                      adds it to the favourites, or takes it away
@@ -49,6 +51,8 @@ static int render_file(wchar_t **words) {
 	return done ? EXIT_DONE : EXIT_FAILED;
 }
 
+static bool for_one; /* monitor */
+
 static int render(enum Render what, const uint64_t *wanted) {
 	/* It's done in the background, so anything else goes first. */
 	SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS);
@@ -56,7 +60,7 @@ static int render(enum Render what, const uint64_t *wanted) {
 	bool done = desktop_render(what, wanted);
 	dialog_gallery_changed();
 	if (store_load().lock_screen) {
-		if (what == RENDER_NEXT || what == RENDER_FORWARD) lock_next();
+		if (what != RENDER_SAME && what != RENDER_PREVIOUS && !for_one) lock_next();
 		if (what == RENDER_SAME) lock_again();
 	}
 	return done ? EXIT_DONE : EXIT_FAILED;
@@ -149,6 +153,11 @@ static bool is_switch(const wchar_t *word, wchar_t letter) {
 }
 
 static int run(HINSTANCE instance, int count, wchar_t **words) {
+	if (count > 2 && is(words[count - 2], L"--on")) {
+		desktop_only_on(words[count - 1]);
+		for_one = true;
+		count -= 2;
+	}
 	if (count == 0)
 		return install_is_screensaver_file() ? dialog_run(instance, NULL) : tray_run(instance, true);
 	if (is(words[0], AT_SIGN_IN) && count == 1) return tray_run(instance, false);
@@ -156,6 +165,7 @@ static int run(HINSTANCE instance, int count, wchar_t **words) {
 	if (is(words[0], L"--render") && count == 2) {
 		if (is(words[1], L"next")) return render(RENDER_NEXT, NULL);
 		if (is(words[1], L"previous")) return render(RENDER_PREVIOUS, NULL);
+		if (is(words[1], L"due")) return render(RENDER_DUE, NULL);
 		if (is(words[1], L"forward")) return render(RENDER_FORWARD, NULL);
 		if (is(words[1], L"same")) return render(RENDER_SAME, NULL);
 	}

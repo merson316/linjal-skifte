@@ -1,7 +1,8 @@
 # Following Linjal
 
 Skifte's patterns are a port of Linjal's, as they were at the commit in `tests/ref/PIN`. The files in
-`tests/fixtures` are that commit's own output, and `make test` compares Skifte with them. `tests/look` draws some seeds with both and says how far apart the
+`tests/fixtures` are that commit's own output, and `make test` compares Skifte with them. (Those named `old-*`, `v1-*` and `v13-*` are what earlier versions
+gave, whose seeds are still in use.) `tests/look` draws some seeds with both and says how far apart the
 pictures are, which is the only check of glow and the like. (Mosaics differ there: Skifte strays its
 cells' colours by numbers of its own.)
 
@@ -37,6 +38,13 @@ when Linjal adds one, the weekly check says so (`link-read`: other output). Then
 4. When the pin moves past it, raise `LINK_VERSION_FOLLOWED` and turn the step around: the pattern
    code now draws the new version's settings, and older links are taken up to it.
 
+### An exception: Splinters
+
+Linjal shuffles Splinters with a sort whose comparison is random, so the result depends on how the browser
+sorts. Chrome changed that in version 149 (V8 14.9): a copied link to Splinters opens there as
+another picture. Skifte keeps the order of before, or everyone's own would change. Node 26, which the weekly
+check uses, still has the old sort too.
+
 ## What to do with a change
 
 | Change | When |
@@ -61,5 +69,5 @@ Wait until a round of changes in Linjal is finished, and take them together.
    Wallpapers in use and Previous then stay as they are. Links name Linjal's version (`"v"`) as well.
 6. New kinds go at the end of `enum Kind`. `settings_more_kinds` turns them on for those who had all of
    the kinds there were (`kinds-known` in settings.ini). Add new patterns and colours to the settings window, and compare by eye with `tests/look`.
-7. Put the new version in `src/win/app.h`. Wait for the checks on Windows, then release. Name the Linjal commit in the release notes, and
+7. Put the new version in `src/win/app.h` and `src/win/app.manifest`. Wait for the checks on Windows, then release. Name the Linjal commit in the release notes, and
    close the issue.

@@ -96,7 +96,9 @@ Settings store_load(void) {
 	s.paused = get_number(SETTINGS, MAIN, L"paused", s.paused) != 0;
 	s.span = get_number(SETTINGS, MAIN, L"span", s.span) != 0;
 	s.night_dims = get_number(SETTINGS, MAIN, L"night-dims", s.night_dims) != 0;
-	s.hotkey = get_number(SETTINGS, MAIN, L"hotkey", s.hotkey) != 0;
+	s.hotkey = (int)get_number(SETTINGS, MAIN, L"hotkey", s.hotkey);
+	s.night_from = (int)get_number(SETTINGS, MAIN, L"night-from", s.night_from);
+	s.night_to = (int)get_number(SETTINGS, MAIN, L"night-to", s.night_to);
 	s.favourites = (int)get_number(SETTINGS, MAIN, L"favourites", s.favourites);
 	s.updates = get_number(SETTINGS, MAIN, L"updates", s.updates) != 0;
 	settings_fix(&s);
@@ -126,6 +128,8 @@ bool store_save(const Settings *s) {
 		put_number(SETTINGS, MAIN, L"span", s->span) &&
 		put_number(SETTINGS, MAIN, L"night-dims", s->night_dims) &&
 		put_number(SETTINGS, MAIN, L"hotkey", s->hotkey) &&
+		put_number(SETTINGS, MAIN, L"night-from", s->night_from) &&
+		put_number(SETTINGS, MAIN, L"night-to", s->night_to) &&
 		put_number(SETTINGS, MAIN, L"favourites", s->favourites) &&
 		put_number(SETTINGS, MAIN, L"updates", s->updates);
 }
@@ -140,6 +144,10 @@ int64_t store_now(void) {
 	return (int64_t)(((uint64_t)time.dwHighDateTime << 32 | time.dwLowDateTime) / 10000000) -
 		11644473600;
 }
+
+void store_set_by_hand(bool by_hand) { put(STATE, L"state", L"by-hand", by_hand ? L"1" : NULL); }
+
+bool store_by_hand(void) { return get_number(STATE, L"state", L"by-hand", 0) != 0; }
 
 int64_t store_last_change(void) { return get_number(STATE, L"state", L"changed", 0); }
 
@@ -263,7 +271,51 @@ bool store_ahead(const wchar_t *monitor, uint64_t *seed, bool take) {
 	return true;
 }
 
-void store_forget_ahead(void) { put(STATE, AHEAD, NULL, NULL); }
+void store_forget_ahead(const wchar_t *monitor) {
+	wchar_t key[32];
+	as_key(monitor, key);
+	put(STATE, AHEAD, key, NULL);
+}
+
+void store_key(const wchar_t *monitor, wchar_t key[SCREEN_KEY]) {
+	wchar_t whole[32];
+	as_key(monitor, whole);
+	lstrcpynW(key, whole, SCREEN_KEY);
+}
+
+/* A line for each: its key, the kind and colours it shows, by number, and its place. */
+void store_set_screens(const Screen *screens, int count) {
+	put(STATE, L"screens", NULL, NULL);
+	for (int i = 0; i < count; i++) {
+		wchar_t name[8], text[64];
+		_snwprintf(name, ARRAYSIZE(name), L"%d", i);
+		_snwprintf(text, ARRAYSIZE(text), L"%ls %d %d %d", screens[i].key, screens[i].kind, screens[i].set, screens[i].place);
+		put(STATE, L"screens", name, text);
+	}
+}
+
+int store_screens(Screen screens[SCREENS_MOST]) {
+	int count = 0;
+	for (; count < SCREENS_MOST; count++) {
+		wchar_t name[8], text[PATH_ROOM], *end;
+		Screen *one = &screens[count];
+		_snwprintf(name, ARRAYSIZE(name), L"%d", count);
+		get(STATE, L"screens", name, text);
+		if (wcslen(text) < SCREEN_KEY || text[SCREEN_KEY - 1] != L' ') break;
+		*one = (Screen){0};
+		wcsncpy(one->key, text, SCREEN_KEY - 1);
+		one->kind = (int)wcstol(&text[SCREEN_KEY], &end, 10);
+		one->set = (int)wcstol(end, &end, 10);
+		one->place = (int)wcstol(end, &end, 10);
+		if (one->kind < 0 || one->kind >= KIND_COUNT || one->set < 0 || one->set > SET_LINK || one->place < 0) break;
+		uint64_t seeds[SEEDS_MOST];
+		get(STATE, MONITORS, one->key, text);
+		int had = seeds_of(text, seeds);
+		one->any_before = had > 1;
+		one->is_favourite = had && store_is_favourite(seeds[0]);
+	}
+	return count;
+}
 
 void store_set_accent(const wchar_t *monitor, const uint32_t colors[4]) {
 	wchar_t key[32], text[48];
@@ -314,6 +366,12 @@ static int most_seeds(uint64_t *newest) {
 	return most;
 }
 
+void store_set_saver_shown(const uint64_t *seeds, int count) {
+	wchar_t text[SAVER_SHOWN * 22];
+	text_of_seeds(seeds, count < SAVER_SHOWN ? count : SAVER_SHOWN, text, ARRAYSIZE(text));
+	put(STATE, L"state", L"saver-shown", text);
+}
+
 int store_lately(uint64_t lately[LATELY_MOST]) {
 	enum { MONITORS_MOST = 32 };
 	wchar_t path[PATH_ROOM], all[MONITORS_ROOM], attached[PATH_ROOM];
@@ -326,12 +384,23 @@ int store_lately(uint64_t lately[LATELY_MOST]) {
 		const wchar_t *value = wcschr(line, L'=');
 		if (is_line_attached(line, value, attached)) counts[monitors] = seeds_of(value + 1, seeds[monitors]), monitors++;
 	}
-	for (int age = 0; age < SEEDS_MOST; age++)
+	/* Then what the screensaver showed when it was last seen: it can't be kept from there. */
+	wchar_t text[PATH_ROOM];
+	uint64_t saver[SAVER_SHOWN];
+	get(STATE, L"state", L"saver-shown", text);
+	int saver_count = seeds_up_to(text, saver, SAVER_SHOWN);
+	for (int age = 0; age < SEEDS_MOST; age++) {
+		for (int i = 0; age == 1 && i < saver_count && count < LATELY_MOST; i++) {
+			bool again = false;
+			for (int k = 0; k < count; k++) again |= seeds_alike(lately[k], saver[i]);
+			if (!again) lately[count++] = saver[i];
+		}
 		for (int i = 0; i < monitors && count < LATELY_MOST; i++) {
 			bool again = age >= counts[i];
 			for (int k = 0; k < count && !again; k++) again = seeds_alike(lately[k], seeds[i][age]);
 			if (!again) lately[count++] = seeds[i][age];
 		}
+	}
 	return count;
 }
 
@@ -524,6 +593,23 @@ void store_note_kinds(void) {
 	/* None is kept from before 1.3. Settings saved before 1.4 don't say how many kinds there were. */
 	bool older = store_exists() && get_number(SETTINGS, MAIN, L"kinds-known", 0) == 0;
 	store_set_kinds_seen(older ? ((uint64_t)1 << V13_KIND_COUNT) - 1 : ALL_KINDS);
+}
+
+bool store_bring_back(const Settings *settings, const uint64_t *others, int count, const uint64_t *last, uint64_t *seed) {
+	uint64_t favourites[FAVOURITES_MOST], fresh[FAVOURITES_MOST], older[FAVOURITES_MOST];
+	int all = store_favourites(favourites), fresh_count = 0, older_count = 0;
+	if (!all || (int)(store_new_seed() % 100) >= FAVOURITES_PERCENT[settings->favourites]) return false;
+	for (int i = 0; i < all; i++) {
+		bool seen = false;
+		for (int k = 0; k < count; k++) seen |= seeds_alike(others[k], favourites[i]);
+		if (!seen) fresh[fresh_count++] = favourites[i];
+		if (!last || !seeds_alike(favourites[i], *last)) older[older_count++] = favourites[i];
+	}
+	if (fresh_count) *seed = fresh[store_new_seed() % (uint32_t)fresh_count];
+	else if (older_count) *seed = older[store_new_seed() % (uint32_t)older_count];
+	else if (settings->favourites == FAVOURITES_ONLY) *seed = favourites[0]; /* there's just the one */
+	else return false;
+	return true;
 }
 
 bool store_is_favourite(uint64_t seed) {

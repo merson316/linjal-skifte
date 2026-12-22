@@ -16,7 +16,7 @@ Settings settings_default(void) {
 	return (Settings){.wallpaper_minutes = 60, .saver_seconds = 30, .kinds = ALL(KIND_COUNT),
 		.sets = ALL(SET_COUNT), .own_colors = {0x10243d, 0x2a6f97, 0x61b8c4, 0xf2e3c6},
 		.accent_colors = {0x001a68, 0x0078d4, 0x4cc2ff, 0x99ebff},
-		.look = {100, 100, 100}, .fade_ms = 1000, .hotkey = true, .updates = true,
+		.look = {100, 100, 100}, .fade_ms = 1000, .hotkey = HOTKEY_W, .night_from = 20 * 60, .night_to = 7 * 60, .updates = true,
 		.favourites = FAVOURITES_SOMETIMES};
 }
 
@@ -51,6 +51,9 @@ void settings_fix(Settings *s) {
 	if (!among(FADES, FADES_COUNT, s->fade_ms)) s->fade_ms = usual.fade_ms;
 	if (s->favourites < 0 || s->favourites >= FAVOURITES_CHOICES) s->favourites = usual.favourites;
 	if (s->span) s->one_for_all = true;
+	if (s->hotkey < 0 || s->hotkey >= HOTKEY_CHOICES) s->hotkey = usual.hotkey;
+	if (s->night_from < 0 || s->night_from >= 24 * 60) s->night_from = usual.night_from;
+	if (s->night_to < 0 || s->night_to >= 24 * 60) s->night_to = usual.night_to;
 }
 
 void settings_from_old(uint32_t *kinds, uint32_t *sets) {
@@ -211,14 +214,16 @@ Pattern settings_try(const Settings *settings, int kind, int set, uint64_t seed,
 
 #define SEED_BITS (((uint64_t)1 << 48) - 1) /* below the set, if one is kept */
 
-const char *pattern_colors_name(const Pattern *p) {
-	switch (p->set) {
+const char *pattern_colors_name(const Pattern *p) { return colors_name(p->set); }
+
+const char *colors_name(int set) {
+	switch (set) {
 	case SET_MADE_UP: return "Made-up colours";
 	case SET_OWN: return "Your colours";
 	case SET_ACCENT: return "Accent colour";
 	case SET_LINK: return "From a link";
 	case SET_RETIRED: return WOODLAND.name;
-	default: return SETS[p->set].name;
+	default: return SETS[set].name;
 	}
 }
 
@@ -239,20 +244,22 @@ int seed_set_of(uint64_t seed) {
 	return set > SET_RETIRED ? -1 : set;
 }
 
-bool night_at(int minute) { return minute >= NIGHT_STARTS || minute < NIGHT_ENDS; }
+bool night_at(const Settings *s, int minute) {
+	if (s->night_from <= s->night_to) return minute >= s->night_from && minute < s->night_to;
+	return minute >= s->night_from || minute < s->night_to;
+}
 
-Look look_at(Look look, bool night_dims, int minute) {
-	if (night_dims && night_at(minute)) {
-		/* Also when it's as low as it goes by day, or it would make no difference. */
-		look.brightness = look.brightness * 60 / 100;
-	}
+Look look_at(const Settings *s, int minute) {
+	Look look = s->look;
+	/* Also when it's as low as it goes by day, or it would make no difference. */
+	if (s->night_dims && night_at(s, minute)) look.brightness = look.brightness * 60 / 100;
 	return look;
 }
 
-int night_change_in(int minute) {
-	if (minute < NIGHT_ENDS) return NIGHT_ENDS - minute;
-	if (minute < NIGHT_STARTS) return NIGHT_STARTS - minute;
-	return 24 * 60 - minute + NIGHT_ENDS;
+int night_change_in(const Settings *s, int minute) {
+	const int day = 24 * 60;
+	int from = (s->night_from - minute + day - 1) % day + 1, to = (s->night_to - minute + day - 1) % day + 1;
+	return from < to ? from : to;
 }
 
 bool settings_look_alike(const Settings *a, const Settings *b) {
@@ -261,7 +268,8 @@ bool settings_look_alike(const Settings *a, const Settings *b) {
 		a->accent == b->accent &&
 		(!a->accent || !memcmp(a->accent_colors, b->accent_colors, sizeof a->accent_colors)) &&
 		a->look.size == b->look.size && a->look.brightness == b->look.brightness &&
-		a->look.strength == b->look.strength && a->span == b->span && a->night_dims == b->night_dims;
+		a->look.strength == b->look.strength && a->span == b->span && a->night_dims == b->night_dims &&
+		(!a->night_dims || (a->night_from == b->night_from && a->night_to == b->night_to));
 }
 
 Pattern look_colors(Pattern p, const Look *look) {

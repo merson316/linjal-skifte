@@ -1,27 +1,33 @@
 name: build
-on: push
+on:
+  push:
+    branches: ['**'] # a tag's commit has been built already
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 permissions:
   contents: read
 jobs:
   build:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64-win32
       - run: make -j4 test win
       - run: tests/check_imports.sh
-      - uses: actions/upload-artifact@v4
+      - run: tests/check_version.sh
+      - uses: actions/upload-artifact@v7
         with:
           name: Skifte
           path: build/Skifte.exe
   windows:
     needs: build
-    runs-on: windows-latest
+    runs-on: windows-2025
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: Skifte
           path: build
@@ -34,6 +40,7 @@ jobs:
           Get-MpComputerStatus | Format-List AMServiceEnabled, AntivirusEnabled, RealTimeProtectionEnabled, AntivirusSignatureVersion
           & "$env:ProgramFiles\Windows Defender\MpCmdRun.exe" -Scan -ScanType 3 -File "$PWD\build\Skifte.exe" -DisableRemediation
           Write-Host "defender exit $LASTEXITCODE"
+          if ($LASTEXITCODE) { Write-Host "::warning::Defender found something in Skifte.exe. See the log." }
           exit 0
       # While working on a branch, a failed check is a warning: no email for each push.
       - id: smoke
@@ -42,7 +49,7 @@ jobs:
         continue-on-error: ${{ github.ref != 'refs/heads/main' }}
       - if: steps.smoke.outcome == 'failure'
         run: echo "::warning::The checks on Windows failed. See the log of smoke.ps1."
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: pictures
@@ -50,11 +57,11 @@ jobs:
   # On a machine of its own, as it changes the display.
   scales:
     needs: build
-    runs-on: windows-latest
+    runs-on: windows-2025
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: Skifte
           path: build
@@ -64,7 +71,7 @@ jobs:
         continue-on-error: ${{ github.ref != 'refs/heads/main' }}
       - if: steps.scales.outcome == 'failure'
         run: echo "::warning::The checks on Windows failed. See the log of scales.ps1."
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: pictures-scales

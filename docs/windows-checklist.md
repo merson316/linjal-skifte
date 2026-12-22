@@ -57,6 +57,20 @@ signed: choose "More info", then "Run anyway".
 - [ ] Drag it to a monitor with another scaling, if you have one. It changes size once, smoothly.
 - [ ] On a laptop, turn on "Wait while on battery" and unplug. It changes once you plug in.
 
+**Several monitors**
+
+- [ ] The tray's menu names what each shows, by its place. Next here, Previous here and Add to favourites change only that one.
+- [ ] "The same on all" has one line in the menu, and "One across all" is a single picture that goes on from one to the next.
+- [ ] Choose a picture of your own for one monitor in Windows. At the next change it stays, and a note says so once.
+
+**Night, keys and starting**
+
+- [ ] Under Advanced, turn on Dimmer at night and choose times round now. After Save the wallpaper is dimmer, and as before after the time.
+- [ ] Choose each of the keys under Schedule, save, and press them from another program.
+- [ ] On the first start, "Start when I sign in" is ticked at the bottom. Sign out and in: Skifte runs, without a note.
+- [ ] With 1.4 running, start this one: it offers to take over, and does.
+- [ ] Turn on the lock screen. Change the brightness and save: the lock screen has the same pattern with the new brightness.
+
 **Looks and weight**
 
 - [ ] The settings window is sharp and nothing is cut off at your text size.

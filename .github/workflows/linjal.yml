@@ -8,22 +8,35 @@ permissions: {}
 jobs:
   # Linjal's code runs here, with nothing but leave to read this repo.
   compare:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
       contents: read
     outputs:
       changed: ${{ steps.drift.outputs.changed }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 26
-      # Linjal's main, then Leon's own open pull requests that touch the code Skifte is ported from,
-      # so that a change is seen before it's on linjal.app. Only his: their code runs here. The
-      # GitHub API is asked without a token, which none of this code needs.
+      # Leon's own open pull requests that touch the code Skifte is ported from, so that a change is seen
+      # before it's on linjal.app. Only his: their code runs below. This is asked first, as only this
+      # step has a token.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p build
+          gh api "repos/leonlarsson/linjal/pulls?state=open&per_page=50" \
+            --jq '.[] | select(.user.login == "leonlarsson") | .number' > build/open.txt
+          : > build/pulls.txt
+          while read -r n; do
+            gh api --paginate "repos/leonlarsson/linjal/pulls/$n/files" --jq '.[].filename' > build/files.txt
+            if grep -qE '^src/(doc/(pattern|displayList|facets|paint|topology)|editor/patternLink|lib/(color|math)|render/drawCanvas)' build/files.txt
+            then echo "$n" >> build/pulls.txt; fi
+          done < build/open.txt
+      # Linjal's main, and then those.
       - id: drift
         run: |
           code=0
@@ -31,27 +44,24 @@ jobs:
           [ "$code" -le 1 ] || exit "$code"
           changed=$code
           [ "$changed" = 1 ] || : > build/drift.md
-          api=https://api.github.com/repos/leonlarsson/linjal/pulls
-          for n in $(curl -fsS "$api?state=open&per_page=50" | jq -r '.[] | select(.user.login == "leonlarsson") | .number'); do
-            curl -fsS "$api/$n/files?per_page=100" | jq -r '.[].filename' |
-              grep -qE '^src/(doc/(pattern|displayList|facets|paint|topology)|editor/patternLink|lib/(color|math)|render/drawCanvas)' || continue
+          for n in $(cat build/pulls.txt); do
             pr=0
             REPORT=$PWD/build/drift-$n.md tests/ref/drift.sh "pull/$n" || pr=$?
             if [ "$pr" = 1 ]; then
               { echo; cat "build/drift-$n.md"; } >> build/drift.md
               changed=1
-            fi
+            elif [ "$pr" != 0 ]; then echo "::warning::Linjal's pull request $n couldn't be compared."; fi
           done
           echo "changed=$changed" >> "$GITHUB_OUTPUT"
       - if: steps.drift.outputs.changed == '1'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: drift
           path: build/drift.md
   report:
     needs: compare
     if: needs.compare.outputs.changed == '1'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       issues: write
@@ -59,7 +69,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: drift
       # An open issue is brought up to date, which sends no email.

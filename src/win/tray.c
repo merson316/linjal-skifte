@@ -26,7 +26,10 @@ enum {
 	MENU_NEXT = 1, MENU_PREVIOUS, MENU_SAVE, MENU_LINK, MENU_FAVOURITE, MENU_OPEN_LINK, MENU_PAUSE,
 	MENU_SETTINGS, MENU_UPDATE, MENU_QUIT,
 	MENU_MINUTES = 100, /* and on, one for each of MINUTES */
+	MENU_SCREEN = 200,  /* and on, ten for each monitor: these */
 };
+
+enum { ON_NEXT, ON_PREVIOUS, ON_SAVE, ON_LINK, ON_FAVOURITE, ON_NO_KIND, ON_NO_SET };
 
 const wchar_t *const MINUTES_TEXT[MINUTES_COUNT] = {L"1 minute", L"5 minutes", L"15 minutes",
 	L"30 minutes", L"1 hour", L"4 hours", L"12 hours", L"1 day"};
@@ -46,6 +49,9 @@ static struct {
 	uint64_t seed;     /* the pattern asked for, if has_seed */
 	int night;         /* whether it was night when last looked: 1 if so, 0 if not, -1 not yet */
 	bool has_seed;
+	wchar_t on[SCREEN_KEY];       /* the one monitor that's asked for, if it isn't all */
+	Screen screens[SCREENS_MOST]; /* as the menu has them */
+	int screen_count;
 	bool told_update; /* the last note was of a new version: a click on it opens its page */
 } tray;
 
@@ -138,6 +144,9 @@ static void told(int what, int count) {
 		if (count > 1) tell(L"Added to your favourites", L"One from each monitor. To take one out, right-click it in the settings' gallery.");
 		else tell(L"Added to your favourites", back[tray.settings.favourites]);
 	}
+	if (what == TOLD_LEFT_ALONE)
+		tell(count ? L"One of your own pictures stays" : L"Your own picture stays",
+			L"Choose Next wallpaper when you want Skifte's there again.");
 	if (what == TOLD_LEFT_OUT)
 		tell(L"Opened, but not all of it", count & LEFT_MOTION ? L"The pattern moves on Linjal. Here it stands still." :
 			L"Skifte leaves out the margin or borders it has on Linjal.");
@@ -154,10 +163,12 @@ static void told(int what, int count) {
 		tell(L"Couldn't reach linjal.app", L"A short link's pattern is kept there. Try again when you're online.");
 }
 
-/* Win+Alt+N, when it's wanted and no other program has it. */
+/* When one is wanted and no other program has it. */
 static void take_hotkey(void) {
 	UnregisterHotKey(tray.window, HOTKEY_NEXT);
-	bool taken = tray.settings.hotkey && !RegisterHotKey(tray.window, HOTKEY_NEXT, MOD_WIN | MOD_ALT | MOD_NOREPEAT, 'N');
+	static const UINT keys[HOTKEY_CHOICES] = {0, 'N', 'W', 'P'};
+	UINT key = keys[tray.settings.hotkey];
+	bool taken = key && !RegisterHotKey(tray.window, HOTKEY_NEXT, MOD_WIN | MOD_ALT | MOD_NOREPEAT, key);
 	store_set(L"state", L"hotkey-taken", taken ? L"1" : NULL);
 }
 
@@ -171,10 +182,10 @@ static void wait_for_night(void) {
 	SYSTEMTIME now;
 	GetLocalTime(&now);
 	/* It may have started or ended while the PC was asleep, or the clock was changed. */
-	int night = night_at(now.wHour * 60 + now.wMinute);
+	int night = night_at(&tray.settings, now.wHour * 60 + now.wMinute);
 	if (tray.night >= 0 && night != tray.night && store_last_change()) tray.redraw = true;
 	tray.night = night;
-	int minutes = night_change_in(now.wHour * 60 + now.wMinute);
+	int minutes = night_change_in(&tray.settings, now.wHour * 60 + now.wMinute);
 	SetCoalescableTimer(tray.window, TIMER_NIGHT, (UINT)(minutes * 60 - now.wSecond + 1) * 1000, NULL, 1000);
 }
 
@@ -183,15 +194,25 @@ static bool on_battery(void) {
 	return GetSystemPowerStatus(&power) && power.ACLineStatus == 0;
 }
 
+static bool is_new(enum Render what) { return what != RENDER_SAME && what != RENDER_PREVIOUS; }
+
 static void render(enum Render what) {
 	if (tray.drawing) return;
-	wchar_t words[40];
+	wchar_t words[80];
 	if (what == RENDER_NEXT && tray.has_seed)
 		_snwprintf(words, ARRAYSIZE(words), L"--render next %I64u", (unsigned long long)tray.seed);
 	else wcscpy(words, what == RENDER_SAME ? L"--render same" :
 		what == RENDER_PREVIOUS ? L"--render previous" :
+		what == RENDER_DUE ? L"--render due" :
 		what == RENDER_FORWARD ? L"--render forward" : L"--render next");
-	if (what != RENDER_SAME) tray.has_seed = false;
+	if (what != RENDER_SAME && what != RENDER_DUE && *tray.on) {
+		wcscat(words, L" --on ");
+		wcscat(words, tray.on);
+	}
+	if (what != RENDER_SAME) {
+		tray.has_seed = false;
+		tray.on[0] = 0;
+	}
 	tray.drawing = start_self(words);
 	tray.started = awake_ms();
 	if (!tray.drawing && !tray.told_moved) {
@@ -202,22 +223,28 @@ static void render(enum Render what) {
 	if (tray.drawing && tray.settings.night_dims) {
 		SYSTEMTIME now;
 		GetLocalTime(&now);
-		tray.night = night_at(now.wHour * 60 + now.wMinute);
+		tray.night = night_at(&tray.settings, now.wHour * 60 + now.wMinute);
 	}
 	/* Failed or not, the next try is an interval away. */
-	if (what != RENDER_SAME) store_set_last_change(store_now());
+	if (what != RENDER_SAME) {
+		store_set_last_change(store_now());
+		store_set_by_hand(what != RENDER_DUE);
+	}
 }
 
 /* What the user asks for comes at once, or after what's being drawn. */
-static void ask(enum Render what, const uint64_t *seed) {
+static void ask_on(enum Render what, const uint64_t *seed, const wchar_t *monitor) {
+	lstrcpynW(tray.on, monitor, SCREEN_KEY);
 	tray.has_seed = seed != NULL;
 	if (seed) tray.seed = *seed;
 	/* It's drawn as the settings and monitors are now. */
-	if (what == RENDER_NEXT || what == RENDER_FORWARD) tray.redraw = false;
+	if (is_new(what) && !*tray.on) tray.redraw = false;
 	if (tray.drawing) tray.asked = what;
 	else render(what);
 }
 
+
+static void ask(enum Render what, const uint64_t *seed) { ask_on(what, seed, L""); }
 
 /* How far the clock on the wall is ahead of UTC now, in seconds. */
 static int64_t clock_offset(void);
@@ -263,7 +290,7 @@ static void plan(void) {
 	if (tray.asked && !tray.drawing) {
 		enum Render what = tray.asked;
 		tray.asked = RENDER_NONE;
-		if (what == RENDER_NEXT || what == RENDER_FORWARD) tray.redraw = false;
+		if (is_new(what) && !*tray.on) tray.redraw = false;
 		render(what);
 	}
 	bool away = tray.locked || tray.dark;
@@ -277,7 +304,7 @@ static void plan(void) {
 	if (anchor != last) store_set_last_change(anchor);
 	Moment moment = {.last_change = anchor, .now = now, .offset = clock_offset(), .offset_then = offset_then(anchor),
 		.minutes = tray.settings.wallpaper_minutes, .paused = tray.settings.paused,
-		.locked = away,
+		.locked = away, .by_hand = store_by_hand(),
 		.on_battery = tray.settings.battery_waits && on_battery(), .drawing = tray.drawing != NULL};
 	Plan next = schedule_plan(&moment);
 	/* The same again, unless there's to be another anyway. */
@@ -292,11 +319,12 @@ static void plan(void) {
 		next = schedule_plan(&moment);
 	}
 	if (next.draw) {
-		render(RENDER_NEXT);
+		render(RENDER_DUE);
 		if (tray.drawing) return;
 		/* It couldn't be started: again when the next one is due. */
 		moment.last_change = now;
 		moment.offset_then = 0;
+		moment.by_hand = false;
 		next = schedule_plan(&moment);
 	}
 	if (next.wait_seconds >= 0) {
@@ -328,7 +356,7 @@ static void add_item(HMENU menu, int item, const wchar_t *text, wchar_t icon, HB
 static void tell_next(wchar_t text[64]) {
 	Moment moment = {.last_change = store_last_change(), .now = store_now(), .offset = clock_offset(),
 		.offset_then = offset_then(store_last_change()),
-		.minutes = tray.settings.wallpaper_minutes};
+		.minutes = tray.settings.wallpaper_minutes, .by_hand = store_by_hand()};
 	int64_t left = schedule_due(&moment) - moment.now;
 	int minutes = left > 0 ? (int)((left + 59) / 60) : 0;
 	if (tray.settings.paused) wcscpy(text, L"Paused");
@@ -340,6 +368,53 @@ static void tell_next(wchar_t text[64]) {
 		_snwprintf(text, 64, minutes == 1 ? L"Next change in a minute" : L"Next change in %d minutes",
 			minutes);
 	else _snwprintf(text, 64, L"Next change in %d hours", (minutes + 30) / 60);
+}
+
+/* How many patterns or sets of colours are ticked. */
+static int count_of(uint32_t bits) {
+	int count = 0;
+	for (; bits; bits &= bits - 1) count++;
+	return count;
+}
+
+static bool uses_set(const Settings *s, int set) {
+	return set < SET_COUNT ? s->sets >> set & 1 : set == SET_MADE_UP ? s->made_up : set == SET_OWN ? s->own :
+		set == SET_ACCENT && s->accent;
+}
+
+/* A menu of its own for each monitor that shows something else, named by what that is. */
+static void add_screens(HMENU menu) {
+	static const wchar_t *const places[PLACE_NUMBERED] = {L"", L"Left:  ", L"Right:  ", L"Middle:  ", L"Top:  ", L"Bottom:  "};
+	const Settings *s = &tray.settings;
+	tray.screen_count = store_screens(tray.screens);
+	for (int i = 0; i < tray.screen_count; i++) {
+		const Screen *one = &tray.screens[i];
+		wchar_t text[96], place[24];
+		UINT_PTR base = (UINT_PTR)(MENU_SCREEN + i * 10);
+		HMENU own = CreatePopupMenu();
+		if (one->place >= PLACE_NUMBERED) _snwprintf(place, ARRAYSIZE(place), L"Monitor %d:  ", one->place - PLACE_NUMBERED + 1);
+		else wcscpy(place, places[one->place]);
+		/* With the same on all, the menu itself is for it. */
+		if (one->place != PLACE_ONLY) {
+			AppendMenuW(own, MF_STRING, base + ON_NEXT, L"&Next here");
+			AppendMenuW(own, MF_STRING | (one->any_before ? 0 : MF_GRAYED), base + ON_PREVIOUS, L"Pre&vious here");
+			AppendMenuW(own, MF_STRING, base + ON_SAVE, L"Save this pi&cture");
+			AppendMenuW(own, MF_STRING, base + ON_LINK, L"Copy a &link to it");
+			AppendMenuW(own, MF_STRING, base + ON_FAVOURITE, one->is_favourite ? L"Remove from &favourites" : L"Add to &favourites");
+			AppendMenuW(own, MF_SEPARATOR, 0, NULL);
+		}
+		_snwprintf(text, ARRAYSIZE(text), L"Stop using %hs", KINDS[one->kind].name);
+		bool last = !(s->kinds >> one->kind & 1) || count_of(s->kinds) < 2;
+		AppendMenuW(own, MF_STRING | (last ? MF_GRAYED : 0), base + ON_NO_KIND, text);
+		if (one->set <= SET_ACCENT) {
+			_snwprintf(text, ARRAYSIZE(text), L"Stop using %hs", colors_name(one->set));
+			last = !uses_set(s, one->set) || count_of(s->sets) + s->made_up + s->own + s->accent < 2;
+			AppendMenuW(own, MF_STRING | (last ? MF_GRAYED : 0), base + ON_NO_SET, text);
+		}
+		_snwprintf(text, ARRAYSIZE(text), L"%ls%hs  \x00b7  %hs", place, KINDS[one->kind].name, colors_name(one->set));
+		AppendMenuW(menu, MF_POPUP, (UINT_PTR)own, text);
+	}
+	if (tray.screen_count) AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
 }
 
 static void show_menu(void) {
@@ -354,6 +429,7 @@ static void show_menu(void) {
 	HMENU menu = CreatePopupMenu(), every = CreatePopupMenu();
 	AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, next);
 	AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
+	if (store_last_change()) add_screens(menu);
 	add_item(menu, MENU_NEXT, L"&Next wallpaper", 0xe72a, icons, dark, false);
 	add_item(menu, MENU_PREVIOUS, L"Pre&vious wallpaper", 0xe72b, icons, dark, !store_any_before());
 	add_item(menu, MENU_SAVE, L"Save this pi&cture", 0xe74e, icons, dark, store_last_change() == 0);
@@ -407,6 +483,43 @@ static void set_from_menu(int item) {
 	show_icon(NIM_MODIFY);
 }
 
+/* Unticks a pattern or a set of colours, and has another in its place. */
+static void stop_using(const Screen *one, bool kind) {
+	wchar_t title[64];
+	Settings *s = &tray.settings;
+	*s = store_load();
+	if (kind) s->kinds &= ~(1u << one->kind);
+	else if (one->set < SET_COUNT) s->sets &= ~(1u << one->set);
+	else if (one->set == SET_MADE_UP) s->made_up = false;
+	else if (one->set == SET_OWN) s->own = false;
+	else s->accent = false;
+	if (!s->kinds || !(s->sets || s->made_up || s->own || s->accent) || !store_save(s)) {
+		*s = store_load();
+		return;
+	}
+	ask_on(RENDER_NEXT, NULL, one->place == PLACE_ONLY ? L"" : one->key);
+	_snwprintf(title, ARRAYSIZE(title), L"No more %hs", kind ? KINDS[one->kind].name : colors_name(one->set));
+	tray.told_update = false;
+	tell(title, L"Tick it in the settings to have it back. Favourites with it still come.");
+}
+
+/* One of the items for a single monitor. */
+static void choose_on(const Screen *one, int what) {
+	static const wchar_t *const words[] = {[ON_SAVE] = L"--save", [ON_LINK] = L"--link", [ON_FAVOURITE] = L"--favourite"};
+	wchar_t line[64];
+	switch (what) {
+	case ON_NEXT: ask_on(RENDER_FORWARD, NULL, one->key); return;
+	case ON_PREVIOUS: ask_on(RENDER_PREVIOUS, NULL, one->key); return;
+	case ON_NO_KIND: stop_using(one, true); return;
+	case ON_NO_SET: stop_using(one, false); return;
+	case ON_SAVE:
+	case ON_LINK:
+	case ON_FAVOURITE:
+		_snwprintf(line, ARRAYSIZE(line), L"%ls --on %ls", words[what], one->key);
+		start_and_forget(line);
+	}
+}
+
 static void choose(int item) {
 	switch (item) {
 	case MENU_NEXT:
@@ -424,6 +537,8 @@ static void choose(int item) {
 	case MENU_PAUSE: set_from_menu(item); break;
 	default:
 		if (item >= MENU_MINUTES && item < MENU_MINUTES + MINUTES_COUNT) set_from_menu(item);
+		if (item >= MENU_SCREEN && item < MENU_SCREEN + tray.screen_count * 10)
+			choose_on(&tray.screens[(item - MENU_SCREEN) / 10], (item - MENU_SCREEN) % 10);
 	}
 	plan();
 }
@@ -436,7 +551,7 @@ static void reload(void) {
 		(before.one_for_all || !tray.settings.one_for_all);
 	if (store_last_change() && !alike) tray.redraw = true;
 	/* A pattern for each now, and they all have the same. */
-	if (store_last_change() && before.one_for_all && !tray.settings.one_for_all) ask(RENDER_NEXT, NULL);
+	if (store_last_change() && before.one_for_all && !tray.settings.one_for_all) ask(RENDER_DUE, NULL);
 	show_icon(NIM_MODIFY);
 	take_hotkey();
 	wait_for_night();

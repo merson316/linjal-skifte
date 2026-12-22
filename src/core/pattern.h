@@ -194,6 +194,7 @@ const char *pattern_linjal_variant(const Pattern *pattern, bool *lines);
 
 /* What its colours are called. */
 const char *pattern_colors_name(const Pattern *pattern);
+const char *colors_name(int set);
 
 /* Four colours made up from a seed that go together, dark first. */
 void pattern_made_up_colors(uint32_t seed, Rgba out[4]);

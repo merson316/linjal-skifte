@@ -191,7 +191,7 @@ static void end_turn(HANDLE turn) {
 static Look look_now(const Settings *settings) {
 	SYSTEMTIME now;
 	GetLocalTime(&now);
-	return look_at(settings->look, settings->night_dims, now.wHour * 60 + now.wMinute);
+	return look_at(settings, now.wHour * 60 + now.wMinute);
 }
 
 static void look_text(const Look *look, wchar_t text[PATH_ROOM]) {
@@ -221,8 +221,10 @@ static bool draw(const Settings *settings, const wchar_t *path, bool again) {
 	wchar_t text[PATH_ROOM];
 	store_get(SECTION, L"seed", text);
 	if (*text) others[count++] = last = seed_kept(_wcstoui64(text, NULL, 10));
-	Pattern pattern = again && *text ? store_pick(settings, last, &seed) :
-		settings_pick_unlike(settings, store_new_seed(), others, count, &seed);
+	Pattern pattern;
+	if (again && *text) pattern = store_pick(settings, last, &seed);
+	else if (store_bring_back(settings, others, count, *text ? &last : NULL, &seed)) pattern = store_pick(settings, seed, &seed);
+	else pattern = settings_pick_unlike(settings, store_new_seed(), others, count, &seed);
 	Look look = look_now(settings);
 	/* Exact, so that it's the same if it's drawn again. */
 	_snwprintf(text, PATH_ROOM, L"%I64u", (unsigned long long)seed_kept(seed_exact(seed, pattern.set)));

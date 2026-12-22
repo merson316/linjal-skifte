@@ -8,6 +8,7 @@ typedef struct {
 	int64_t offset;           /* seconds that the clock on the wall is ahead of UTC */
 	int64_t offset_then;      /* how much more it was at the last change, as before the clocks went back */
 	int minutes;              /* between changes */
+	bool by_hand;             /* the last was asked for: it stays for half the time at least */
 	bool paused, locked;
 	bool on_battery; /* and to wait for that to end, but for the first change */
 	bool busy;    /* something fills the screen that a change would disturb */

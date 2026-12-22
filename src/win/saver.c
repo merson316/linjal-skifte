@@ -26,14 +26,15 @@ typedef struct {
 	HWND window;
 	int w, h;
 	Picture shown, next;
+	uint64_t shown_seed, next_seed;
 	Recent recent;
-} Screen;
+} Display;
 
 static struct {
 	HINSTANCE instance;
 	bool preview, drawing, fading, was_active, dark;
 	Settings settings;
-	Screen screens[MOST_SCREENS];
+	Display screens[MOST_SCREENS];
 	int count;
 	ULONGLONG started, fade_start;
 	double faded; /* how far the fade has come, 0 to 1 */
@@ -67,19 +68,22 @@ static DWORD WINAPI draw_next(void *unused) {
 	const Settings *s = &saver.settings;
 	uint64_t others[MOST_SCREENS + RECENT_COUNT], seed = 0;
 	for (int i = 0; i < saver.count; i++) {
-		Screen *screen = &saver.screens[i];
+		Display *screen = &saver.screens[i];
 		/* Unlike what the screens before it are getting, and what it had itself. */
 		if (i == 0 || !s->one_for_all) {
 			memcpy(&others[i], screen->recent.seeds, sizeof screen->recent.seeds);
-			settings_pick_unlike(s, store_new_seed(), others, i + screen->recent.count, &seed);
+			const Recent *recent = &screen->recent;
+			if (!store_bring_back(s, others, i + recent->count, recent->count ? recent->seeds : NULL, &seed))
+				settings_pick_unlike(s, store_new_seed(), others, i + recent->count, &seed);
 			recent_add(&screen->recent, seed);
 		}
 		others[i] = seed;
 		if (!make(&screen->next, screen->w, screen->h)) continue;
 		SYSTEMTIME now;
 		GetLocalTime(&now);
-		Look look = look_at(s->look, s->night_dims, now.wHour * 60 + now.wMinute);
-		Pattern pattern = look_colors(settings_pick(s, seed, &seed), &look);
+		Look look = look_at(s, now.wHour * 60 + now.wMinute);
+		Pattern pattern = look_colors(store_pick(s, seed, &seed), &look);
+		screen->next_seed = seed_is_link(seed) ? seed : seed_exact(seed, pattern.set);
 		if (!draw_pattern_sized(&pattern, s->look.size, screen->w, screen->h, screen->next.pixels)) drop(&screen->next);
 	}
 	PostMessageW(saver.screens[0].window, DRAWN, 0, 0);
@@ -100,7 +104,7 @@ static void wait_for_next(void) {
 	SetTimer(saver.screens[0].window, TIMER_NEXT, (UINT)saver.settings.saver_seconds * 1000, NULL);
 }
 
-static void show(const Screen *screen, const Picture *picture) {
+static void show(const Display *screen, const Picture *picture) {
 	HDC dc = GetDC(screen->window);
 	BitBlt(dc, 0, 0, screen->w, screen->h, picture->dc, 0, 0, SRCCOPY);
 	ReleaseDC(screen->window, dc);
@@ -117,12 +121,13 @@ static void fade(void) {
 	if (!done && share < 8) return;
 	saver.faded += (1 - saver.faded) * share / 255;
 	for (int i = 0; i < saver.count; i++) {
-		Screen *screen = &saver.screens[i];
+		Display *screen = &saver.screens[i];
 		if (!screen->next.dc) continue;
 		if (done) {
 			show(screen, &screen->next);
 			drop(&screen->shown);
 			screen->shown = screen->next;
+			screen->shown_seed = screen->next_seed;
 			screen->next = (Picture){0};
 			continue;
 		}
@@ -149,7 +154,7 @@ static void paint(HWND window) {
 	PAINTSTRUCT paint;
 	HDC dc = BeginPaint(window, &paint);
 	for (int i = 0; i < saver.count; i++) {
-		const Screen *screen = &saver.screens[i];
+		const Display *screen = &saver.screens[i];
 		if (screen->window != window) continue;
 		if (screen->shown.dc) BitBlt(dc, 0, 0, screen->w, screen->h, screen->shown.dc, 0, 0, SRCCOPY);
 		else FillRect(dc, &paint.rcPaint, GetStockObject(BLACK_BRUSH));
@@ -230,7 +235,7 @@ static void add_screen(HWND parent, RECT place) {
 	HWND window = CreateWindowExW(parent ? 0 : WS_EX_TOPMOST | WS_EX_TOOLWINDOW, SAVER_CLASS,
 		APP_TITLE, (parent ? WS_CHILD : WS_POPUP) | WS_VISIBLE, place.left, place.top, w, h, parent,
 		NULL, saver.instance, NULL);
-	if (window) saver.screens[saver.count++] = (Screen){.window = window, .w = w, .h = h};
+	if (window) saver.screens[saver.count++] = (Display){.window = window, .w = w, .h = h};
 }
 
 static BOOL CALLBACK add_monitor(HMONITOR monitor, HDC dc, RECT *place, LPARAM unused) {
@@ -269,5 +274,11 @@ int saver_run(HINSTANCE instance, HWND preview) {
 	start_drawing();
 	MSG message;
 	while (GetMessageW(&message, NULL, 0, 0) > 0) DispatchMessageW(&message);
+	/* For the gallery, as nothing can be kept from here. */
+	uint64_t shown[MOST_SCREENS];
+	int count = 0;
+	for (int i = 0; i < saver.count; i++)
+		if (saver.screens[i].shown.dc) shown[count++] = saver.screens[i].shown_seed;
+	if (count && !preview) store_set_saver_shown(shown, count);
 	return EXIT_DONE;
 }

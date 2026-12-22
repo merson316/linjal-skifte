@@ -21,6 +21,8 @@ bool store_save_tray(const Settings *settings); /* only what the tray's menu cha
 int64_t store_now(void);         /* seconds, UTC */
 int64_t store_last_change(void); /* 0 if there's been none */
 void store_set_last_change(int64_t when);
+void store_set_by_hand(bool by_hand); /* whether the last change was asked for */
+bool store_by_hand(void);
 
 /* Values by name: what each monitor shows, and what was there before Skifte. Text that isn't
  * kept is empty. */
@@ -37,7 +39,7 @@ bool store_seed_before(const wchar_t *monitor, uint64_t *seed);
 void store_go_back(const wchar_t *monitor);
 /* What was gone back from, to go forward to again: the next there is, and whether it's taken. */
 bool store_ahead(const wchar_t *monitor, uint64_t *seed, bool take);
-void store_forget_ahead(void); /* once there's been something new */
+void store_forget_ahead(const wchar_t *monitor); /* once there's been something new */
 
 /* Windows' accent colours when a monitor's picture was drawn: they can change after, even because of
  * it. Those given stay if none were kept. */
@@ -59,6 +61,21 @@ int store_history(const wchar_t *monitor, uint64_t seeds[HISTORY_MOST]);
 /* What all the monitors there are show now, and then what they've shown, the newest first. */
 #define LATELY_MOST 12
 int store_lately(uint64_t seeds[LATELY_MOST]);
+#define SAVER_SHOWN 4
+void store_set_saver_shown(const uint64_t *seeds, int count);
+
+/* What each monitor shows, for the tray's menu to name and to change one of them. */
+#define SCREENS_MOST 8
+#define SCREEN_KEY 17
+enum { PLACE_ONLY, PLACE_LEFT, PLACE_RIGHT, PLACE_MIDDLE, PLACE_TOP, PLACE_BOTTOM, PLACE_NUMBERED };
+typedef struct {
+	wchar_t key[SCREEN_KEY]; /* by which it's named to other processes */
+	int kind, set, place;    /* PLACE_NUMBERED is the first, and so on */
+	bool any_before, is_favourite;
+} Screen;
+void store_key(const wchar_t *monitor, wchar_t key[SCREEN_KEY]);
+void store_set_screens(const Screen *screens, int count);
+int store_screens(Screen screens[SCREENS_MOST]);
 
 /* The favourites: seeds that give their patterns whatever is chosen, the newest first. The most there
  * can be is only so that there's an end to them. */
@@ -71,6 +88,9 @@ int store_favourites(uint64_t seeds[FAVOURITES_MOST]);
 #define FAVOURITES_NO_ROOM 1000
 int store_change_favourites(const uint64_t *seeds, int count, bool on, const Settings *settings);
 bool store_is_favourite(uint64_t seed);
+/* Now and then, as the settings say, a favourite in place of something new: one that's not among the
+ * others, or else not the last. */
+bool store_bring_back(const Settings *settings, const uint64_t *others, int count, const uint64_t *last, uint64_t *seed);
 void store_set_attached(wchar_t *const *monitors, int count); /* those that are there now */
 bool store_shown_are_favourites(void); /* what the monitors show, by what's kept */
 

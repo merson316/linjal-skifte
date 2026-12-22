@@ -47,11 +47,15 @@ typedef struct {
 	int fade_ms;
 	bool paused;
 	bool span;       /* one picture across all monitors */
-	bool night_dims; /* dimmer from NIGHT_STARTS to NIGHT_ENDS */
-	bool hotkey;     /* Win+Alt+N for the next wallpaper */
+	bool night_dims; /* dimmer from one minute of the day to another */
+	int night_from, night_to;
+	int hotkey;      /* for the next wallpaper: one of the HOTKEYs */
 	int favourites;  /* how often they come back */
 	bool updates;    /* looks for a new version once a week, and says so */
 } Settings;
+
+/* With Win and Alt. The first was all there was up to 1.4, and OneNote has it too. */
+enum { HOTKEY_NONE, HOTKEY_N, HOTKEY_W, HOTKEY_P, HOTKEY_CHOICES };
 
 enum { FAVOURITES_NEVER, FAVOURITES_SOMETIMES, FAVOURITES_OFTEN, FAVOURITES_ONLY, FAVOURITES_CHOICES };
 extern const int FAVOURITES_PERCENT[FAVOURITES_CHOICES]; /* of the changes that bring one back */
@@ -114,11 +118,9 @@ bool seeds_alike(uint64_t a, uint64_t b);
 int seed_set_of(uint64_t seed);
 
 /* Dimmer at night, if wanted, by the minute of the day. */
-#define NIGHT_STARTS (20 * 60)
-#define NIGHT_ENDS (7 * 60)
-Look look_at(Look look, bool night_dims, int minute);
-int night_change_in(int minute); /* minutes until night starts or ends */
-bool night_at(int minute);
+Look look_at(const Settings *settings, int minute);
+int night_change_in(const Settings *settings, int minute); /* minutes until night starts or ends */
+bool night_at(const Settings *settings, int minute);
 
 /* Whether what's on the screen would be drawn the same with both. */
 bool settings_look_alike(const Settings *a, const Settings *b);

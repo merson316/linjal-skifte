@@ -11,6 +11,7 @@
 #include "core/own.h"
 #include "core/pattern.h"
 #include "core/scene.h"
+#include "core/raster.h"
 #include "core/v8sort.h"
 
 static const char *const COLORINGS[] = {"gradient", "palette", "facets", "tiled"};
@@ -505,13 +506,32 @@ static void dump_link(void) {
 	}
 }
 
+/* What the pixels are, on average, in blocks of 40 x 40: two of each kind, a third as large as they're laid out. */
+static void dump_pictures(void) {
+	enum { W = 640, H = 360, SIDE = 40 };
+	uint8_t *pixels = malloc(W * H * 4);
+	for (int i = 0; i < KIND_COUNT * 2; i++) {
+		Pattern p = pattern_random_of((uint32_t)i % 2 ? 7 : 4, (enum Kind)(i / 2));
+		if (i % 2) p.has_lines = !pattern_is_lines(&p) && p.kind != K_WASH, p.line = (enum Line)(i / 2 % 3), p.line_width = 6;
+		if (!draw_pattern(&p, W, H, pixels)) return;
+		printf("%s", KINDS[p.kind].id);
+		for (int b = 0; b < W * H / SIDE / SIDE; b++) {
+			int sums[3] = {0};
+			for (int at = 0; at < SIDE * SIDE * 3; at++) sums[at % 3] += pixels[((b / 16 * SIDE + at / 3 / SIDE) * W + b % 16 * SIDE + at / 3 % SIDE) * 4 + at % 3];
+			printf(" #%02x%02x%02xff", sums[2] / (SIDE * SIDE), sums[1] / (SIDE * SIDE), sums[0] / (SIDE * SIDE));
+		}
+		printf("\n");
+	}
+	free(pixels);
+}
+
 int main(int argc, char **argv) {
 	const struct {
 		const char *name;
 		void (*dump)(void);
 	} all[] = {{"num", dump_num}, {"options", dump_options}, {"old-options", dump_old_options}, {"colors", dump_colors}, {"cells", dump_cells}, {"sort", dump_sort},
 		{"mesh-scene", dump_mesh_scene}, {"old-mesh", dump_old_mesh}, {"shapes", dump_shapes}, {"v1-options", dump_v1_options}, {"v13-options", dump_v13_options},
-		{"v1-cells", dump_v1_cells}, {"v1-mesh-scene", dump_v1_mesh_scene}, {"link", dump_link}, {"link-read", dump_link_read}};
+		{"v1-cells", dump_v1_cells}, {"v1-mesh-scene", dump_v1_mesh_scene}, {"pictures", dump_pictures}, {"link", dump_link}, {"link-read", dump_link_read}};
 	for (size_t i = 0; argc == 2 && i < sizeof all / sizeof *all; i++) {
 		if (strcmp(argv[1], all[i].name) == 0) {
 			all[i].dump();

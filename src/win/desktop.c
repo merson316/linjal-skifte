@@ -18,6 +18,7 @@
 #include "fetch.h"
 #include "png.h"
 #include "store.h"
+#include "tray.h"
 
 static const wchar_t BEFORE[] = L"before"; /* where state.ini keeps what Remove puts back */
 #define MOST_MONITORS 32
@@ -90,6 +91,18 @@ static void end_turn(HANDLE turn) {
 	CloseHandle(turn);
 }
 
+/* The one monitor that this is for, by its key, if it isn't for all. */
+static const wchar_t *only_on;
+
+void desktop_only_on(const wchar_t *key) { only_on = key; }
+
+static bool is_for(const wchar_t *monitor) {
+	wchar_t key[SCREEN_KEY];
+	if (!only_on) return true;
+	store_key(monitor, key);
+	return lstrcmpiW(key, only_on) == 0;
+}
+
 /* Whether a monitor shows a picture drawn here, and not one that the user has chosen since. */
 static bool shows_ours(IDesktopWallpaper *desktop, const wchar_t *monitor) {
 	wchar_t start[PATH_ROOM], *path = NULL;
@@ -150,20 +163,24 @@ static void keep_slideshow(IDesktopWallpaper *desktop) {
 	}
 }
 
-/* Whether the user has chosen pictures since Skifte drew its last: every monitor there now had one
- * of Skifte's and shows a file of the user's instead. */
+/* Whether a monitor had a picture of Skifte's, and shows a file that the user has chosen since. */
+static bool is_users_own(IDesktopWallpaper *desktop, const wchar_t *monitor) {
+	uint64_t seed;
+	wchar_t *path = NULL;
+	bool own = store_seed(monitor, &seed) && !shows_ours(desktop, monitor) &&
+		SUCCEEDED(IDesktopWallpaper_GetWallpaper(desktop, monitor, &path)) && path && is_file(path) && !is_windows_own(path);
+	com_free(path);
+	return own;
+}
+
+/* Whether that's so on every monitor there is now. */
 static bool chosen_since(IDesktopWallpaper *desktop) {
 	wchar_t *monitors[MOST_MONITORS];
 	int count = monitors_of(desktop, monitors), attached = 0, chosen = 0;
 	for (int i = 0; i < count; i++) {
-		uint64_t seed;
-		wchar_t *path = NULL;
 		if (is_attached(desktop, monitors[i])) {
 			attached++;
-			chosen += store_seed(monitors[i], &seed) && !shows_ours(desktop, monitors[i]) &&
-				SUCCEEDED(IDesktopWallpaper_GetWallpaper(desktop, monitors[i], &path)) && path && is_file(path) &&
-				!is_windows_own(path);
-			com_free(path);
+			chosen += is_users_own(desktop, monitors[i]);
 		}
 		com_free(monitors[i]);
 	}
@@ -368,7 +385,7 @@ typedef struct {
 static Look look_now(const Settings *settings) {
 	SYSTEMTIME now;
 	GetLocalTime(&now);
-	return look_at(settings->look, settings->night_dims, now.wHour * 60 + now.wMinute);
+	return look_at(settings, now.wHour * 60 + now.wMinute);
 }
 
 /* Has a monitor's newest seed give what it gives now, whatever is chosen later. */
@@ -453,20 +470,7 @@ static uint64_t seed_unlike(const Settings *settings, const wchar_t *monitor, co
 	memcpy(others, chosen, (size_t)count * sizeof *chosen);
 	memcpy(&others[count], recent.seeds, (size_t)recent.count * sizeof *others);
 	int all = count + recent.count;
-	/* Now and then a favourite, of those not shown lately: or one not shown last, if that's all. */
-	uint64_t favourites[FAVOURITES_MOST], fresh[FAVOURITES_MOST], older[FAVOURITES_MOST];
-	int favourite_count = store_favourites(favourites), fresh_count = 0, older_count = 0;
-	if (favourite_count && (int)(store_new_seed() % 100) < FAVOURITES_PERCENT[settings->favourites]) {
-		for (int i = 0; i < favourite_count; i++) {
-			bool seen = false;
-			for (int k = 0; k < all; k++) seen |= seeds_alike(others[k], favourites[i]);
-			if (!seen) fresh[fresh_count++] = favourites[i];
-			if (!recent.count || !seeds_alike(favourites[i], recent.seeds[0])) older[older_count++] = favourites[i];
-		}
-		if (fresh_count) return fresh[store_new_seed() % (uint32_t)fresh_count];
-		if (older_count) return older[store_new_seed() % (uint32_t)older_count];
-		if (settings->favourites == FAVOURITES_ONLY) return favourites[0]; /* there's just the one */
-	}
+	if (store_bring_back(settings, others, all, recent.count ? recent.seeds : NULL, &seed)) return seed;
 	settings_pick_unlike(settings, store_new_seed(), others, all, &seed);
 	return seed;
 }
@@ -529,27 +533,104 @@ static bool draw_whole(IDesktopWallpaper *desktop, wchar_t **monitors, int count
 	return whole->pixels && draw_pattern_sized(&whole->pattern, settings->look.size, w, h, whole->pixels);
 }
 
+/* Says once that a picture of the user's own is left as it is, and how to change that. */
+static void tell_left_alone(int count, bool any_other) {
+	wchar_t told[PATH_ROOM];
+	store_get(L"state", L"left-alone", told);
+	if (!count) {
+		if (*told) store_set(L"state", L"left-alone", NULL);
+		return;
+	}
+	if (*told) return;
+	store_set(L"state", L"left-alone", L"1");
+	HWND tray = FindWindowW(TRAY_CLASS, NULL);
+	if (tray) PostMessageW(tray, TRAY_TOLD, TOLD_LEFT_ALONE, any_other);
+}
+
+typedef struct {
+	RECT at;
+	Screen screen;
+} Placed;
+
+static int by_place(const void *a, const void *b) {
+	const RECT *one = &((const Placed *)a)->at, *other = &((const Placed *)b)->at;
+	return one->left != other->left ? (one->left > other->left) - (one->left < other->left) :
+		(one->top > other->top) - (one->top < other->top);
+}
+
+/* Notes what each monitor shows, from left to right, for the tray's menu. All alike are noted as one. */
+static void note_screens(IDesktopWallpaper *desktop, const Settings *settings, wchar_t **monitors, int count) {
+	Placed placed[SCREENS_MOST];
+	Screen screens[SCREENS_MOST];
+	uint64_t first = 0;
+	int n = 0;
+	bool alike = true;
+	for (int i = 0; i < count && n < SCREENS_MOST; i++) {
+		uint64_t seed;
+		if (!shows_ours(desktop, monitors[i]) || !store_seed(monitors[i], &seed)) continue;
+		Settings own = *settings;
+		store_accent(monitors[i], own.accent_colors);
+		Pattern p = store_pick(&own, seed, &seed);
+		if (n == 0) first = seed;
+		alike &= seeds_alike(seed, first);
+		Placed *one = &placed[n++];
+		one->screen = (Screen){.kind = (int)p.kind, .set = p.set};
+		store_key(monitors[i], one->screen.key);
+		IDesktopWallpaper_GetMonitorRECT(desktop, monitors[i], &one->at);
+	}
+	qsort(placed, (size_t)n, sizeof *placed, by_place);
+	/* One above the other, if they're as far across. */
+	bool stacked = n == 2 && placed[0].at.right > placed[1].at.left + (placed[1].at.right - placed[1].at.left) / 2;
+	if (stacked && placed[0].at.top > placed[1].at.top) {
+		Placed kept = placed[0];
+		placed[0] = placed[1];
+		placed[1] = kept;
+	}
+	if (alike && n > 1) n = 1;
+	for (int i = 0; i < n; i++) {
+		screens[i] = placed[i].screen;
+		screens[i].place = n == 1 ? PLACE_ONLY : stacked ? (i ? PLACE_BOTTOM : PLACE_TOP) :
+			n > 3 ? PLACE_NUMBERED + i : i == 0 ? PLACE_LEFT : i == n - 1 ? PLACE_RIGHT : PLACE_MIDDLE;
+	}
+	store_set_screens(screens, n);
+}
+
 bool desktop_render(enum Render what, const uint64_t *wanted) {
 	HANDLE turn = take_turn();
 	if (!turn) return false;
 	IDesktopWallpaper *desktop = open_desktop();
 	bool any = false;
-	if (desktop && desktop_backup(what == RENDER_NEXT || what == RENDER_FORWARD)) {
+	if (desktop && desktop_backup(what != RENDER_SAME && what != RENDER_PREVIOUS)) {
 		Settings settings = store_load();
 		wchar_t *all[MOST_MONITORS], *monitors[MOST_MONITORS];
 		int all_count = monitors_of(desktop, all), count = 0;
 		/* Those that aren't there now have no say in what's drawn. */
-		for (int i = 0; i < all_count; i++)
-			if (is_attached(desktop, all[i])) monitors[count++] = all[i];
-		uint64_t seed = store_new_seed(), chosen[MOST_MONITORS];
-		bool for_all = settings.one_for_all, given = false, forward = false;
+		wchar_t *attached[MOST_MONITORS];
+		int attached_count = 0, left_alone = 0;
+		bool due = what == RENDER_DUE;
+		if (due) what = RENDER_NEXT;
+		for (int i = 0; i < all_count; i++) {
+			if (!is_attached(desktop, all[i])) continue;
+			attached[attached_count++] = all[i];
+			if (!is_for(all[i])) continue;
+			/* Nobody asked for this change, so a picture that the user has chosen stays. */
+			if (due && is_users_own(desktop, all[i])) left_alone++;
+			else monitors[count++] = all[i];
+		}
+		tell_left_alone(left_alone, count > 0);
+		uint64_t seed = store_new_seed(), chosen[2 * MOST_MONITORS];
+		int others = 0;
+		/* What the other monitors keep. */
+		for (int i = 0; only_on && i < attached_count; i++)
+			if (!is_for(attached[i]) && store_seed(attached[i], &chosen[others])) others++;
+		bool for_all = settings.one_for_all && !only_on, given = false, forward = false;
 		uint64_t ahead;
 		for (int i = 0; what == RENDER_FORWARD && i < count; i++) forward |= store_ahead(monitors[i], &ahead, false);
 		if (what == RENDER_FORWARD) what = RENDER_NEXT;
-		if (what == RENDER_NEXT && !forward) store_forget_ahead();
+		for (int i = 0; what == RENDER_NEXT && !forward && i < count; i++) store_forget_ahead(monitors[i]);
 		if (what == RENDER_NEXT) {
 			if (wanted) seed = *wanted;
-			given = wanted || store_take_wanted(&seed);
+			given = wanted || (!only_on && store_take_wanted(&seed));
 			/* The same for all: what the first that has any went back from. */
 			for (int i = count - 1; for_all && forward && i >= 0; i--)
 				if (store_ahead(monitors[i], &ahead, true)) seed = ahead, given = true;
@@ -558,7 +639,7 @@ bool desktop_render(enum Render what, const uint64_t *wanted) {
 		} else if (for_all) {
 			for_all = seed_for_all(desktop, monitors, count, what, &seed);
 		}
-		Whole whole = {0}, *one = settings.span && count > 1 && for_all ? &whole : NULL;
+		Whole whole = {0}, *one = settings.span && count > 1 && count == attached_count && for_all ? &whole : NULL;
 		if (one) {
 			Look look = look_now(&settings);
 			whole.pattern = look_colors(store_pick(&settings, seed, &whole.seed), &look);
@@ -567,7 +648,7 @@ bool desktop_render(enum Render what, const uint64_t *wanted) {
 		for (int i = 0; i < count; i++) {
 			if (!for_all && forward) {
 				if (!store_ahead(monitors[i], &seed, true)) continue; /* it's at its newest already */
-			} else if (!for_all) seed = chosen[i] = seed_unlike(&settings, monitors[i], chosen, i);
+			} else if (!for_all) seed = chosen[others] = seed_unlike(&settings, monitors[i], chosen, others), others++;
 			any |= draw_monitor(desktop, &settings, monitors[i], i, what, seed, for_all, one);
 		}
 		free(whole.pixels);
@@ -575,9 +656,10 @@ bool desktop_render(enum Render what, const uint64_t *wanted) {
 		if (settings.night_dims) {
 			SYSTEMTIME now;
 			GetLocalTime(&now);
-			store_set(L"state", L"night", night_at(now.wHour * 60 + now.wMinute) ? L"1" : L"0");
+			store_set(L"state", L"night", night_at(&settings, now.wHour * 60 + now.wMinute) ? L"1" : L"0");
 		} else store_set(L"state", L"night", NULL);
-		if (count) store_set_attached(monitors, count);
+		if (attached_count) store_set_attached(attached, attached_count);
+		note_screens(desktop, &settings, attached, attached_count);
 		for (int i = 0; i < all_count; i++) com_free(all[i]);
 	}
 	if (desktop) IDesktopWallpaper_Release(desktop);
@@ -620,7 +702,7 @@ static int shown_now(Shown shown[MOST_MONITORS], bool wide) {
 	for (int i = 0; i < monitor_count; i++) {
 		RECT place;
 		Shown one = {.percent = settings.look.size};
-		if (IDesktopWallpaper_GetMonitorRECT(desktop, monitors[i], &place) == S_OK &&
+		if (IDesktopWallpaper_GetMonitorRECT(desktop, monitors[i], &place) == S_OK && is_for(monitors[i]) &&
 			shows_ours(desktop, monitors[i]) && store_seed(monitors[i], &one.seed)) {
 			one.w = place.right - place.left;
 			one.h = place.bottom - place.top;
@@ -638,7 +720,7 @@ static int shown_now(Shown shown[MOST_MONITORS], bool wide) {
 	}
 	/* One picture across all of them is as large as they are together. */
 	RECT box;
-	if (settings.span && monitor_count > 1 && count && !wide && box_of(desktop, monitors, monitor_count, &box)) {
+	if (settings.span && !only_on && monitor_count > 1 && count && !wide && box_of(desktop, monitors, monitor_count, &box)) {
 		shown[0].w = box.right - box.left;
 		shown[0].h = box.bottom - box.top;
 		count = 1;
@@ -746,7 +828,8 @@ int desktop_favourite(void) {
 	uint64_t seeds[MOST_MONITORS];
 	for (int i = 0; i < count; i++) {
 		uint64_t seed, used;
-		if (is_attached(desktop, monitors[i]) && shows_ours(desktop, monitors[i]) && store_seed(monitors[i], &seed)) {
+		if (is_attached(desktop, monitors[i]) && is_for(monitors[i]) && shows_ours(desktop, monitors[i]) &&
+			store_seed(monitors[i], &seed)) {
 			/* As it is now, whatever is chosen later. */
 			if (!seed_is_link(seed)) {
 				store_accent(monitors[i], settings.accent_colors);

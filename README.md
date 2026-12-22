@@ -16,12 +16,13 @@ for a new version once a week, which you can turn off, and when you open a short
   accent colour. Pattern size, brightness and colour strength can be adjusted.
 - **Variety:** each new wallpaper differs in pattern and colours from the last few.
 - **In step with the clock:** a change every minute to once a day. Changes wait while the PC is
-  locked or its display is off, while something is full screen and, if you choose, while on battery. Win+Alt+N changes it
-  at any time.
-- **Several monitors:** a pattern for each, the same on all, or one picture across all of them.
+  locked or its display is off, while something is full screen and, if you choose, while on battery. A key
+  combination of your choice changes it at any time.
+- **Several monitors:** a pattern for each, the same on all, or one picture across all of them. Each can be changed, saved
+  or kept by itself, and a picture of your own stays until you ask for another.
 - **Favourites:** keep as many as you like, and have them come back now and then, or only those. The
   gallery shows them with what your monitors showed lately.
-- **Dimmer at night,** if you choose, from 8 pm to 7 am.
+- **Dimmer at night,** if you choose, between the times you set.
 - **Screensaver and lock screen:** both optional, and drawn from the same choices.
 - **Save and share:** save a wallpaper in 8K, or copy a link that opens it on
   [Linjal](https://linjal.app/patterns), where it can be edited. Links copied from Linjal open in

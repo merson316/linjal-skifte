@@ -338,19 +338,37 @@ static void keeps_exact_seeds(void) {
 	CHECK(seed_set_of(seed_exact(5, SET_LINK)) == -1 && seed_set_of(seed_exact(5, -1)) == -1);
 }
 
+static Look at(Look look, bool night_dims, int minute) {
+	Settings s = settings_default();
+	s.look = look;
+	s.night_dims = night_dims;
+	return look_at(&s, minute);
+}
+
 static void dims_at_night(void) {
+	Settings s = settings_default();
 	Look look = {100, 100, 100};
-	CHECK(look_at(look, false, 23 * 60).brightness == 100);
-	CHECK(look_at(look, true, 12 * 60).brightness == 100);
-	CHECK(look_at(look, true, NIGHT_STARTS).brightness == 60 && look_at(look, true, 0).brightness == 60);
-	CHECK(look_at(look, true, NIGHT_ENDS - 1).brightness == 60 && look_at(look, true, NIGHT_ENDS).brightness == 100);
+	CHECK(at(look, false, 23 * 60).brightness == 100);
+	CHECK(at(look, true, 12 * 60).brightness == 100);
+	CHECK(at(look, true, (20 * 60)).brightness == 60 && at(look, true, 0).brightness == 60);
+	CHECK(at(look, true, (7 * 60) - 1).brightness == 60 && at(look, true, (7 * 60)).brightness == 100);
 	look.brightness = 50;
-	CHECK(look_at(look, true, 0).brightness == look.brightness * 60 / 100 && look_at(look, true, 0).size == 100);
+	CHECK(at(look, true, 0).brightness == look.brightness * 60 / 100 && at(look, true, 0).size == 100);
 	/* When it changes next, in minutes. */
-	CHECK(night_at(0) && night_at(NIGHT_STARTS) && !night_at(NIGHT_ENDS) && !night_at(12 * 60));
-	CHECK(night_change_in(12 * 60) == NIGHT_STARTS - 12 * 60);
-	CHECK(night_change_in(NIGHT_STARTS) == 24 * 60 - NIGHT_STARTS + NIGHT_ENDS);
-	CHECK(night_change_in(0) == NIGHT_ENDS && night_change_in(NIGHT_ENDS) == NIGHT_STARTS - NIGHT_ENDS);
+	CHECK(night_at(&s, 0) && night_at(&s, 20 * 60) && !night_at(&s, 7 * 60) && !night_at(&s, 12 * 60));
+	CHECK(night_change_in(&s, 12 * 60) == 8 * 60 && night_change_in(&s, 20 * 60) == 11 * 60);
+	CHECK(night_change_in(&s, 0) == 7 * 60 && night_change_in(&s, 7 * 60) == 13 * 60);
+	/* As the user has set it: over midnight or not, or never. */
+	s.night_from = 30;
+	s.night_to = 5 * 60 + 30;
+	CHECK(!night_at(&s, 0) && night_at(&s, 30) && !night_at(&s, 5 * 60 + 30) && !night_at(&s, 23 * 60));
+	CHECK(night_change_in(&s, 23 * 60) == 90 && night_change_in(&s, 30) == 5 * 60);
+	s.night_to = 30;
+	CHECK(!night_at(&s, 30) && !night_at(&s, 12 * 60) && night_change_in(&s, 12 * 60) > 0);
+	s.night_from = 1440;
+	s.night_to = -1;
+	settings_fix(&s);
+	CHECK(s.night_from == 20 * 60 && s.night_to == 7 * 60);
 }
 
 static void takes_over_old_choices(void) {
@@ -368,6 +386,29 @@ static void takes_over_old_choices(void) {
 	CHECK(settings_more_kinds((1u << V13_KIND_COUNT) - 1, V13_KIND_COUNT) == (1u << KIND_COUNT) - 1);
 	CHECK(settings_more_kinds(1u << K_RINGS | 1, V13_KIND_COUNT) == (1u << K_RINGS | 1));
 	CHECK(settings_more_kinds((1u << V13_KIND_COUNT) - 1, KIND_COUNT) == (1u << V13_KIND_COUNT) - 1); /* turned off since */
+}
+
+/* Which kind and colours seeds of each version give when there are others than the sets: as they have
+ * since 1.0, or wallpapers in use would change. */
+static void gives_seeds_their_colors(void) {
+	Settings s = settings_default();
+	s.made_up = s.own = s.accent = true;
+	s.sets = 1u << 3 | 1u << 9 | 1;
+	static const struct {
+		uint64_t seed;
+		int kind, set;
+	} wanted[] = {
+		{11749833u, 20, 19}, {720151243u, 27, 0}, {1885888168u, 29, 19}, {4284340230u, 18, 18}, {917466229u,
+		14, 0}, {2479667446u, 8, 3}, {8589982107u, 28, 17}, {2659834277u, 2, 3}, {1667267958u, 22, 9},
+		{3978463199u, 24, 18}, {2744713929u, 26, 18}, {641288677u, 20, 18}, {1617762421u, 24, 17},
+		{1500094695u, 29, 0}, {1803409197u, 12, 0}, {2553462153u, 4, 17}, {1886439915u, 8, 3}, {109175483u,
+		20, 17}, {210036890u, 26, 0}, {798012123u, 22, 19}, {158381u, 30, 18}, {3324611081u, 27, 9},
+		{2353202381u, 29, 19}, {12885084026u, 11, 3}};
+	for (size_t i = 0; i < sizeof wanted / sizeof *wanted; i++) {
+		uint64_t used;
+		Pattern p = settings_pick(&s, wanted[i].seed, &used);
+		CHECK(used == wanted[i].seed && (int)p.kind == wanted[i].kind && p.set == wanted[i].set);
+	}
 }
 
 static void reads_seeds_as_kept(void) {
@@ -412,14 +453,14 @@ static void changes_colours(void) {
 	b.night_dims = !a.night_dims;
 	CHECK(!settings_look_alike(&a, &b));
 	b = a;
-	b.hotkey = !a.hotkey;
+	b.hotkey = HOTKEY_N;
 	b.favourites = FAVOURITES_ONLY;
 	CHECK(settings_look_alike(&a, &b));
 }
 
 static void fixes_the_new_choices(void) {
 	Settings s = settings_default();
-	CHECK(s.updates && s.hotkey && !s.span && !s.night_dims && s.favourites == FAVOURITES_SOMETIMES);
+	CHECK(s.updates && s.hotkey == HOTKEY_W && !s.span && !s.night_dims && s.favourites == FAVOURITES_SOMETIMES);
 	s.favourites = 9;
 	s.span = true;
 	settings_fix(&s);
@@ -449,6 +490,7 @@ int main(void) {
 	fixes_the_new_choices();
 	dims_at_night();
 	takes_over_old_choices();
+	gives_seeds_their_colors();
 	reads_seeds_as_kept();
 	changes_colours();
 	CHECK_DONE();

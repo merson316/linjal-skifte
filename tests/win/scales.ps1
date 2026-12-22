@@ -110,7 +110,7 @@ public static class Screen {
 $null = [Screen]::SetProcessDpiAwarenessContext(-4)
 Write-Host "---  display: $([Screen]::Size(1600, 1200))"
 $null = [Screen]::SystemParametersInfo(0x1043, 0, 1, 3) # controls that fade
-Set-Content (Join-Path $data 'settings.ini') "[settings]`r`nkinds=536870902" # all but Triangles and Cells
+Set-Content (Join-Path $data 'settings.ini') "[settings]`r`nkinds=536870902" # all but Triangles and Squares
 Start-Sleep 2
 $null = Start-Process $Source -ArgumentList '/c'
 function Dialog { [Screen]::FindWindow('SkifteSettings', [NullString]::Value) }

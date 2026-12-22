@@ -148,7 +148,10 @@ Copy-Item $png $before
 $desktop = $false
 try { Set-Wallpaper $before; $desktop = (Wallpaper) -eq $before } catch { Write-Host "---  $_" }
 if ($desktop) { $desktop = (Run '--self-test', 'desktop') -eq 0 }
-if (-not $desktop) { Write-Host 'SKIPPED: desktop (none to set a wallpaper on here)' }
+if (-not $desktop) {
+    Write-Host 'SKIPPED: desktop (none to set a wallpaper on here)'
+    if ($env:CI) { Check $false 'has a desktop, so that what follows is checked' }
+}
 else {
     Check ((Run '--render', 'next') -eq 0) 'sets a new wallpaper'
     $first = Drawn
@@ -200,10 +203,11 @@ else {
     Set-Clipboard 'Look: https://linjal.app/p/ls89MxtxORdg thanks' # a permanent share of Linjal's
     $code = Run '--open-link'
     $kept = "$(Get-Content (Join-Path $data 'link-2.txt') -ErrorAction SilentlyContinue)"
-    Check ($code -eq 0 -and $kept -like 'https://linjal.app/patterns#eyJ*' -and (Pattern $kept) -like '*"kind":"flow"*') "opens a short link, and keeps its long one (exit $code)"
+    if ($code -eq 4) { Write-Host '::warning::linjal.app could not be reached, so short links were not checked.' }
+    else { Check ($code -eq 0 -and $kept -like 'https://linjal.app/patterns#eyJ*' -and (Pattern $kept) -like '*"kind":"flow"*') "opens a short link, and keeps its long one (exit $code)" }
     Set-Clipboard 'https://linjal.app/p/AAAAAAAAAAAA'
     $code = Run '--open-link'
-    Check ($code -eq 3) "says when a short link has expired (exit $code)"
+    if ($code -ne 4) { Check ($code -eq 3) "says when a short link has expired (exit $code)" }
     $newer = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('{"v":99,"pattern":{"kind":"waves"}}')).TrimEnd('=').Replace('+', '-').Replace('/', '_')
     Set-Clipboard "https://linjal.app/patterns#$newer"
     $code = Run '--open-link'
@@ -236,6 +240,22 @@ else {
     Check ($picture.Width -eq 7680 -and $picture.Height -eq 4320) "saves it in 16:9 when asked ($($picture.Width) x $($picture.Height))"
     $picture.Dispose()
     Remove-Item $saved -Recurse -Force
+    $shows = (Get-Content (Join-Path $data 'state.ini')) -match '^0=[0-9a-f]{16} \d+ \d+ 0$'
+    Check (@($shows).Count -eq 1) "notes what the monitor shows ($shows)"
+    $key = "$shows".Substring(2, 16)
+    $shown = (Drawn)[0].Name
+    Check ((Run '--render', 'next', '--on', '0000000000000000') -eq 1 -and (Drawn)[0].Name -eq $shown) 'changes no other monitor than the one asked for'
+    Check ((Run '--render', 'next', '--on', $key) -eq 0 -and (Drawn)[0].Name -ne $shown) 'and that one'
+    $mine = Join-Path $folder 'mine.png'
+    Copy-Item $png $mine
+    Set-Wallpaper $mine
+    $null = Run '--render', 'due'
+    Check ((Wallpaper) -eq $mine) 'leaves a picture that the user has chosen alone when it is time for another'
+    Check ((Run '--render', 'forward') -eq 0 -and (Wallpaper) -ne $mine) 'but not when asked for the next'
+    Check ((Run '--self-test', 'restore') -eq 0 -and (Wallpaper) -eq $mine) 'and puts that one back when it goes'
+    Remove-Item $data -Recurse -Force
+    Set-Wallpaper $before
+    $null = Run '--render', 'next'
     Check ((Run '--self-test', 'restore') -eq 0) 'puts the old wallpaper back'
     Check ((Wallpaper) -eq $before) 'the old wallpaper is the one from before'
     Remove-Item $data -Recurse -Force
@@ -313,7 +333,7 @@ function Changed {
     if ($line) { [long]($line -replace 'changed=', '') } else { 0 }
 }
 Check ((Run '--self-test', 'settings-usual') -eq 0) 'saves usual settings'
-if ((Get-Date).Minute -eq 59) { Start-Sleep 65 } # it changes on the hour
+if ((Get-Date).Minute -ge 58) { Start-Sleep 125 } # it changes on the hour
 $tray = Start-Process $exe -PassThru
 $null = $tray.Handle
 Check (Until { (Tray) -ne 0 } 10) 'starts'
