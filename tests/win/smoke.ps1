@@ -544,6 +544,7 @@ $changed = Until { May-Save } 5
 $null = [Native]::PostMessage($switch, 0xf5, 0, 0)
 Check (-not $saved -and $changed -and (Until { -not (May-Save) } 5)) 'Save is there only while there is something to save'
 Photo (Dialog) 'saved.png'
+Check (-not [Native]::IsWindowVisible([Native]::GetDlgItem((Dialog), 135))) 'and the first start''s tick box gone, on other pages too'
 $null = [Native]::PostMessage((Dialog), 0x111, 2, 0)
 Check (Until { (Dialog) -eq 0 } 10) 'which Close closes, as there is nothing to save'
 function Seen { "$((Get-Content (Join-Path $data 'state.ini')) -match '^kinds-seen=')" }

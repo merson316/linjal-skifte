@@ -185,8 +185,8 @@ static struct {
 #define IN_VIEW_MOST 80 /* pictures of the gallery */
 
 /* A seed for each kind that makes a picture which shows well in a tile. */
-static const uint32_t SEEDS[KIND_COUNT] = {2, 4, 7, 10, 3, 14, 11, 14, 7, 12, 10, 10, 2, 10, 10,
-	14, 2, 14, 4, 7, 7, 7, 4, 10, 7, 16, 4, 12, 12, 7, 25};
+static const uint32_t SEEDS[KIND_COUNT] = {52, 4, 7, 10, 3, 14, 11, 14, 7, 12, 10, 10, 2, 10, 10,
+	14, 43, 14, 4, 7, 7, 7, 4, 10, 7, 16, 4, 12, 12, 7, 25};
 
 /* Takes the next picture to draw; the preview goes first. False if there's none. */
 static bool next_picture(int *number, int *turn, Pattern *pattern, int *percent, SIZE *screen, SIZE *size) {
@@ -415,6 +415,12 @@ static void allow_save(void) {
 	enable(IDOK, is_possible() && (dialog.first_run || dialog.saver_old || is_changed()));
 }
 
+/* Only until the first save. Why nothing can be saved is said in the same place. */
+static void show_startup_first(void) {
+	const Control *c = control_of(IDC_STARTUP_FIRST);
+	if (c) ShowWindow(c->window, why_not() || !dialog.first_run ? SW_HIDE : SW_SHOWNA);
+}
+
 /* After any choice: shows what comes of it. */
 static void show_choice(void) {
 	const Settings *s = &dialog.settings;
@@ -444,8 +450,7 @@ static void show_choice(void) {
 	name_heart();
 	invalidate(0, 0, RAIL, 230);
 	invalidate(LEFT, HEIGHT - 50, ACROSS - 240, 32);
-	/* Why nothing can be saved is said in the same place. */
-	if (control_of(IDC_STARTUP_FIRST)) ShowWindow(control_of(IDC_STARTUP_FIRST)->window, why_not() || !dialog.first_run ? SW_HIDE : SW_SHOWNA);
+	show_startup_first();
 }
 
 static void fill_gallery(void);
@@ -1357,6 +1362,7 @@ static void show_page(int page) {
 		if (c->page == page && c->scrolls) place(c);
 		ShowWindow(c->window, (c->page == P_ALWAYS || c->page == page) && !empty ? SW_SHOWNA : SW_HIDE);
 	}
+	show_startup_first();
 	ShowWindow(dialog.scroller, scrolls(page) ? SW_SHOWNA : SW_HIDE);
 	InvalidateRect(dialog.scroller, NULL, FALSE);
 	invalidate(RAIL, 0, WIDTH - RAIL, HEIGHT);
