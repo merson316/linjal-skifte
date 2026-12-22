@@ -16,6 +16,7 @@
 
 #include "core/worth.h"
 #include "core/raster.h"
+#include "desktop.h"
 #include "png.h"
 #include "store.h"
 
@@ -212,27 +213,51 @@ static bool looks_older(LockScreen *screen, const Settings *settings) {
 	return wcscmp(shown, now) == 0;
 }
 
-/* Draws a pattern as large as the main monitor, where Windows shows the picture. */
-static bool draw(const Settings *settings, const wchar_t *path, bool again) {
-	int w = GetSystemMetrics(SM_CXSCREEN), h = GetSystemMetrics(SM_CYSCREEN);
-	if (w < 1 || h < 1 || w > RASTER_MOST || h > RASTER_MOST) return false;
-	/* Unlike the desktop, and unlike the last one here. */
+/* The pattern to show, and its seed as text; `again` for the one there is. */
+static Pattern choose(Settings *settings, bool again, int w, int h, wchar_t kept[PATH_ROOM]) {
 	uint64_t others[2], seed, last = 0;
+	bool same = !again && settings->lock_screen == LOCK_SAME && desktop_main_seed(&seed, settings->accent_colors);
+	/* Or else unlike the desktop, and unlike the last one here. */
 	int count = store_any_seed(&others[0]);
 	wchar_t text[PATH_ROOM];
 	store_get(SECTION, L"seed", text);
 	if (*text) others[count++] = last = seed_kept(_wcstoui64(text, NULL, 10));
 	Pattern pattern;
-	if (again && *text) pattern = store_pick(settings, last, &seed);
+	if (same) pattern = store_pick(settings, seed, &seed);
+	else if (again && *text) pattern = store_pick(settings, last, &seed);
 	else if (store_bring_back(settings, others, count, *text ? &last : NULL, &seed)) pattern = store_pick(settings, seed, &seed);
 	else pattern = settings_pick_good(settings, store_new_seed(), others, count, w, h, &seed);
-	Look look = look_now(settings);
 	/* Exact, so that it's the same if it's drawn again. */
-	_snwprintf(text, PATH_ROOM, L"%I64u", (unsigned long long)seed_kept(seed_exact(seed, pattern.set)));
+	_snwprintf(kept, PATH_ROOM, L"%I64u", (unsigned long long)seed_kept(seed_is_link(seed) ? seed : seed_exact(seed, pattern.set)));
+	return pattern;
+}
+
+/* Whether what's to be shown is there already, and as it's to look. */
+static bool is_shown(LockScreen *screen, const wchar_t *seed, const wchar_t *look) {
+	wchar_t text[PATH_ROOM], now[PATH_ROOM];
+	store_get(SECTION, L"seed", text);
+	if (wcscmp(text, seed) != 0) return false;
+	store_get(SECTION, L"look", text);
+	if (wcscmp(text, look) != 0) return false;
+	store_get(SECTION, L"shown", text);
+	mark_now(screen, now);
+	return *now && wcscmp(text, now) == 0;
+}
+
+/* Draws a pattern as large as the main monitor, where Windows shows the picture. `there` is set, and
+ * nothing drawn, if it's shown already. */
+static bool draw(LockScreen *screen, Settings *settings, const wchar_t *path, bool again, bool *there) {
+	int w = GetSystemMetrics(SM_CXSCREEN), h = GetSystemMetrics(SM_CYSCREEN);
+	if (w < 1 || h < 1 || w > RASTER_MOST || h > RASTER_MOST) return false;
+	wchar_t text[PATH_ROOM], like[PATH_ROOM];
+	Pattern pattern = choose(settings, again, w, h, text);
+	Look look = look_now(settings);
+	look_text(&look, like);
+	*there = settings->lock_screen == LOCK_SAME && is_shown(screen, text, like);
+	if (*there) return true;
 	pattern = look_colors(pattern, &look);
 	store_set(SECTION, L"seed", text);
-	look_text(&look, text);
-	store_set(SECTION, L"look", text);
+	store_set(SECTION, L"look", like);
 	uint8_t *pixels = malloc((size_t)w * h * 4);
 	bool drawn = pixels && draw_pattern_sized(&pattern, settings->look.size, w, h, pixels) &&
 		png_write(path, pixels, w, h);
@@ -246,9 +271,11 @@ static bool set_next(bool again) {
 	LockScreen *screen = open_lock_screen();
 	Settings settings = store_load();
 	wchar_t path[PATH_ROOM] = L"", mark[PATH_ROOM];
+	bool there = false;
 	bool done = screen && settings.lock_screen && (!again || looks_older(screen, &settings)) &&
-		store_path(DRAWN, path) && backup(screen) && draw(&settings, path, again) && store_set(SECTION, L"shown", OURS) && set_picture(screen, path);
-	if (done) {
+		store_path(DRAWN, path) && backup(screen) && draw(screen, &settings, path, again, &there) &&
+		(there || (store_set(SECTION, L"shown", OURS) && set_picture(screen, path)));
+	if (done && !there) {
 		mark_now(screen, mark);
 		if (*mark) store_set(SECTION, L"shown", mark);
 	}

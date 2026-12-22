@@ -3,24 +3,35 @@
 #include <math.h>
 #include <stdlib.h>
 
+#include "color.h"
 #include "num.h"
 #include "raster.h"
 
-enum { AREA = 192 * 108, ACROSS = 8, DOWN = 6, PASSES = 4 };
+enum { AREA = 192 * 108, ACROSS = 8, DOWN = 6, PASSES = 4, MODE_PASSES = 24 };
 /* Chosen by eye, from 12,400 patterns: about 1 in 200 is below one of these. */
 #define FAINTEST 5.0   /* how far colours are from their average, of 255 */
 #define FEWEST 7       /* of the 48 parts of the screen, how many have anything in them */
 #define SEEN 12        /* a difference in a colour that shows */
 
-double pattern_worth(const Pattern *pattern, int percent, int screen_w, int screen_h) {
-	if (screen_w < 1 || screen_h < 1) return 1;
+/* How light a pattern may be on the whole to go with a dark Windows, and has to be with a light one: of
+ * random ones a good third are either way, and the rest between. */
+#define DARK_MOST 0.5
+#define LIGHT_LEAST 0.62
+
+typedef struct {
+	double worth, lightness;
+} Measure;
+
+static Measure measure(const Pattern *pattern, int percent, int screen_w, int screen_h) {
+	const Measure unknown = {1, 0.5};
+	if (screen_w < 1 || screen_h < 1) return unknown;
 	double aspect = fmin(fmax((double)screen_w / screen_h, 0.1), 10);
 	int w = (int)sqrt(AREA * aspect), h = AREA / w;
 	uint8_t *pixels = malloc((size_t)w * h * 4);
 	/* Without the memory for this there's none to draw it large either. */
 	if (!pixels || !draw_preview_of(pattern, percent, screen_w, screen_h, w, h, pixels)) {
 		free(pixels);
-		return 1;
+		return unknown;
 	}
 	uint8_t low[ACROSS * DOWN][3], high[ACROSS * DOWN][3];
 	for (int i = 0; i < ACROSS * DOWN; i++)
@@ -45,7 +56,20 @@ double pattern_worth(const Pattern *pattern, int percent, int screen_w, int scre
 		for (int c = 0; c < 3; c++) any |= high[i][c] - low[i][c] > SEEN;
 		parts += any;
 	}
-	return fmin(sqrt(fmax(squares - same, 0) / count) / FAINTEST, (double)parts / FEWEST);
+	Rgba mean = {(uint8_t)(sum[2] / count), (uint8_t)(sum[1] / count), (uint8_t)(sum[0] / count), 255};
+	return (Measure){fmin(sqrt(fmax(squares - same, 0) / count) / FAINTEST, (double)parts / FEWEST), color_lightness(mean)};
+}
+
+double pattern_worth(const Pattern *pattern, int percent, int screen_w, int screen_h) {
+	return measure(pattern, percent, screen_w, screen_h).worth;
+}
+
+static double suits(double lightness, bool dark) {
+	return dark ? 1 + DARK_MOST - lightness : 1 + lightness - LIGHT_LEAST;
+}
+
+double pattern_suits(const Pattern *pattern, int percent, int screen_w, int screen_h, bool dark) {
+	return suits(measure(pattern, percent, screen_w, screen_h).lightness, dark);
 }
 
 typedef struct {
@@ -57,12 +81,14 @@ typedef struct {
 static Pattern pick_good(const Wish *wish, uint64_t seed, int w, int h, uint64_t *used) {
 	Rng rng = rng_make((double)(uint32_t)seed * 17 + 29);
 	Pattern best = {0};
-	double most = -1;
-	for (int i = 0; i < PASSES && most < 1; i++) {
+	const bool by_mode = wish->others && wish->settings->by_mode;
+	double most = -10;
+	for (int i = 0; i < (by_mode ? MODE_PASSES : PASSES) && most < 1; i++) {
 		uint64_t tried;
 		Pattern p = wish->others ? settings_pick_unlike(wish->settings, seed, wish->others, wish->count, &tried) :
 			settings_try(wish->settings, wish->kind, wish->set, seed, &tried);
-		double worth = pattern_worth(&p, wish->settings->look.size, w, h);
+		Measure m = measure(&p, wish->settings->look.size, w, h);
+		double worth = by_mode ? fmin(m.worth, suits(m.lightness, wish->settings->dark_now)) : m.worth;
 		if (worth > most) {
 			most = worth;
 			best = p;

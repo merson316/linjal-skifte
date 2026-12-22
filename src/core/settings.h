@@ -16,8 +16,21 @@ extern const int FADES[FADES_COUNT];     /* from one picture to the next, in mil
 #define SET_MADE_UP SET_COUNT
 #define SET_OWN (SET_COUNT + 1)
 #define SET_ACCENT (SET_COUNT + 2)
+/* The user's own colours are several sets of four. The others came later, after the numbers above
+ * and those of pattern.h, as seeds are kept with these. */
+#define OWN_COUNT 4
+#define SET_OWN_MORE (SET_COUNT + 5)
+#define SET_NUMBERS (SET_OWN_MORE + OWN_COUNT - 1) /* all of them, with two that can't be chosen */
+#define ALL_OWN ((1u << OWN_COUNT) - 1)
+/* The set of one of them, by its place, and back: -1 if it's none. */
+static inline int set_of_own(int place) { return place ? SET_OWN_MORE + place - 1 : SET_OWN; }
+static inline int own_of_set(int set) {
+	return set == SET_OWN ? 0 : set >= SET_OWN_MORE && set < SET_NUMBERS ? set - SET_OWN_MORE + 1 : -1;
+}
+/* Whether it can be chosen, and so whether it has a tile. */
+static inline bool set_is_offered(int set) { return (set >= 0 && set <= SET_ACCENT) || own_of_set(set) > 0; }
 
-enum { SAVE_AS_MONITOR, SAVE_WIDE, SAVE_SHAPES_COUNT }; /* the shape of saved pictures */
+enum { SAVE_AS_MONITOR, SAVE_WIDE, SAVE_PHONE, SAVE_SHAPES_COUNT }; /* the shape of saved pictures */
 
 /* How patterns are drawn, in percent of how Linjal draws them. */
 typedef struct {
@@ -35,14 +48,14 @@ typedef struct {
 	int wallpaper_minutes, saver_seconds;
 	uint32_t kinds, sets; /* which are used: a bit for each, by its number */
 	bool made_up;         /* colours made up as well as from the sets */
-	bool own;             /* the user's own colours too */
-	uint32_t own_colors[4]; /* 0xrrggbb, the background first */
+	uint32_t own;         /* the user's own colours too: a bit for each four of them */
+	uint32_t own_colors[OWN_COUNT][4]; /* 0xrrggbb, the background first */
 	bool accent;            /* shades of Windows' accent colour too */
 	uint32_t accent_colors[4]; /* as Windows has them now: filled in on loading, never saved */
 	Look look;
 	bool one_for_all; /* the same pattern on every monitor */
-	bool battery_waits; /* no changes while on battery */
-	bool lock_screen;   /* changes the lock screen's picture as well */
+	int battery_waits; /* when changes wait: one of the BATTERYs */
+	int lock_screen;   /* changes the lock screen's picture as well: one of the LOCKs */
 	int save_shape;
 	int fade_ms;
 	bool paused;
@@ -52,10 +65,18 @@ typedef struct {
 	int hotkey;      /* for the next wallpaper: one of the HOTKEYs */
 	int favourites;  /* how often they come back */
 	bool updates;    /* looks for a new version once a week, and says so */
+	bool by_mode;    /* dark patterns while Windows is dark, and light ones while it's light */
+	bool dark_now;   /* whether it is: filled in on loading, never saved */
+	bool all_desktops; /* the same on every virtual desktop */
+	bool saver_span;   /* one picture of the screensaver across all monitors */
 } Settings;
 
-/* With Win and Alt. The first was all there was up to 1.4, and OneNote has it too. */
-/* Windows 11 keeps W and most others with Win+Alt to itself. */
+/* The numbers are those in settings.ini, where the first two were off and on up to 1.4. */
+enum { BATTERY_NEVER, BATTERY_ALWAYS, BATTERY_SAVER, BATTERY_CHOICES };
+enum { LOCK_OFF, LOCK_ITS_OWN, LOCK_SAME, LOCK_CHOICES };
+
+/* With Win and Alt. N was all there was up to 1.4, and OneNote has it too. Windows 11 keeps W and most
+ * others with Win+Alt to itself. */
 enum { HOTKEY_NONE, HOTKEY_N, HOTKEY_S, HOTKEY_P, HOTKEY_CHOICES };
 
 enum { FAVOURITES_NEVER, FAVOURITES_SOMETIMES, FAVOURITES_OFTEN, FAVOURITES_ONLY, FAVOURITES_CHOICES };
@@ -75,6 +96,14 @@ uint32_t settings_more_kinds(uint32_t kinds, int known);
 /* A random pattern of the kinds and colours wanted. `used` is the seed it came from, which
  * gives the same one again (with the same settings). */
 Pattern settings_pick(const Settings *settings, uint64_t seed, uint64_t *used);
+
+/* Whether colours are chosen, by their set, and choosing them or not. */
+bool settings_uses(const Settings *settings, int set);
+void settings_use(Settings *settings, int set, bool on);
+int settings_sets(const Settings *settings); /* how many are */
+
+/* The colours that settings have for a set, if they're the user's own or the accent's; or else NULL. */
+uint32_t *settings_colors(Settings *settings, int set);
 
 /* What has been shown lately, the newest first. */
 #define RECENT_COUNT 3

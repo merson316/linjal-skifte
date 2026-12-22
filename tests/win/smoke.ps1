@@ -73,6 +73,11 @@ $state = Get-Content (Join-Path $data 'state.ini') -ErrorAction SilentlyContinue
 Check ($code -eq 0 -and "$($state -match '^update=')" -match '^update=\d+\.\d+') "looks for one ($code, $($state -match '^update'))"
 Remove-Item $data -Recurse -Force
 
+$personal = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
+function Set-Dark([int]$dark) { $null = New-Item $personal -Force -ErrorAction SilentlyContinue; Set-ItemProperty $personal AppsUseLightTheme (1 - $dark) -Type DWord }
+$pictures = Join-Path (Get-Location) 'pictures'
+$null = New-Item -ItemType Directory $pictures -Force
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Write-Host '--- wallpaper'
 Add-Type @'
 using System; using System.Runtime.InteropServices; using System.Text;
@@ -102,6 +107,10 @@ public static class Native {
     public static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     public static extern uint RegisterWindowMessage(string name);
+    [DllImport("user32.dll")]
+    public static extern void keybd_event(byte key, byte scan, uint flags, IntPtr extra);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern IntPtr SendMessageTimeout(IntPtr window, uint message, IntPtr a, string b, uint flags, uint ms, out IntPtr result);
 }
 [ComImport, Guid("B92B56A9-8B55-4E14-9A89-0199BBB6F93B"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
 public interface IDesktopWallpaper {
@@ -239,6 +248,31 @@ else {
     $picture = [Drawing.Image]::FromFile((Get-ChildItem $saved)[0].FullName)
     Check ($picture.Width -eq 7680 -and $picture.Height -eq 4320) "saves it in 16:9 when asked ($($picture.Width) x $($picture.Height))"
     $picture.Dispose()
+    Remove-Item "$saved\*"
+    Set-Content (Join-Path $data 'settings.ini') "[settings]`r`nsave-shape=2"
+    $code = Run '--save', '42'
+    $picture = [Drawing.Image]::FromFile((Get-ChildItem $saved)[0].FullName)
+    Check ($code -eq 0 -and $picture.Width -eq 2160 -and $picture.Height -eq 4680) "saves one of the gallery's for a phone ($($picture.Width) x $($picture.Height))"
+    $picture.Save((Join-Path $pictures 'phone.png'))
+    $picture.Dispose()
+    Set-Clipboard 'nothing'
+    $code = Run '--link', '42'
+    Check ($code -eq 0 -and (Pattern "$(Get-Clipboard)") -eq (Pattern $wanted)) "copies a link to one of the gallery's"
+    $code = Run '--copy'
+    $copied = [Windows.Forms.Clipboard]::GetImage()
+    $now = [Drawing.Image]::FromFile((Drawn)[0].FullName)
+    $apart = 0
+    foreach ($i in 1..60) {
+        $x = [int]($now.Width * $i / 61); $y = [int]($now.Height * ($i * 7 % 61) / 61)
+        if ($copied -and $copied.GetPixel($x, $y).ToArgb() -ne $now.GetPixel($x, $y).ToArgb()) { $apart++ }
+    }
+    Check ($code -eq 0 -and $copied.Width -eq $now.Width -and $copied.Height -eq $now.Height -and $apart -eq 0) "copies the picture itself ($code, $($copied.Width) x $($copied.Height), $apart apart)"
+    $now.Dispose()
+    $code = Run '--self-test', 'picture'
+    Check ($code -eq 0) "takes colours from a picture ($code)"
+    $code = Run '--self-test', 'lock-same'
+    Check ($code -eq 0) "gives the lock screen the wallpaper's pattern ($code)"
+    Remove-Item (Join-Path $data 'settings.ini')
     Remove-Item $saved -Recurse -Force
     $shows = (Get-Content (Join-Path $data 'state.ini')) -match '^0=[0-9a-f]{16} \d+ \d+ 0$'
     Check (@($shows).Count -eq 1) "notes what the monitor shows ($shows)"
@@ -375,6 +409,59 @@ if (Until { (Tray) -ne 0 } 10) {
 }
 if (-not $tray.WaitForExit(10000)) { $tray.Kill() }
 
+Write-Host '--- following Windows'
+function State([string]$name) { "$((Get-Content (Join-Path $data 'state.ini') -ErrorAction SilentlyContinue) -match "^$name=")" }
+function Key([int[]]$keys) {
+    foreach ($key in $keys) { [Native]::keybd_event($key, 0, 0, 0) }
+    foreach ($key in $keys) { [Native]::keybd_event($key, 0, 2, 0) }
+    Start-Sleep 3
+}
+function Current { "$((Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops' -ErrorAction SilentlyContinue).CurrentVirtualDesktop)" }
+Set-Dark 0
+Set-Content (Join-Path $data 'settings.ini') "[settings]`r`nby-mode=1`r`nall-desktops=1"
+$null = Run '--render', 'next'
+Check ((State 'mode') -eq 'mode=0') 'notes that a pattern was chosen for a light Windows'
+Key 0x5b, 0x11, 0x44 # another virtual desktop, so that Windows keeps which one is shown
+$tray = Start-Process $exe -PassThru
+$null = $tray.Handle
+$null = Until { (Tray) -ne 0 } 10
+Start-Sleep 5
+$last = Changed
+Set-Dark 1
+$answer = [IntPtr]::Zero
+$null = [Native]::SendMessageTimeout(0xffff, 0x1a, 0, 'ImmersiveColorSet', 2, 2000, [ref]$answer)
+Check ((Until { (Changed) -gt $last } 30) -and (Until { (State 'mode') -eq 'mode=1' } 20)) 'changes when Windows goes dark'
+Start-Sleep 3
+$last = State '[0-9a-f]{16}'
+$null = [Native]::PostMessage((Tray), 0x8004, 0, 0x202)
+$null = [Native]::PostMessage((Tray), 0x8004, 0, 0x203)
+$null = [Native]::PostMessage((Tray), 0x8004, 0, 0x202)
+$null = Until { (State '[0-9a-f]{16}') -ne $last } 20
+Start-Sleep 5
+$seeds = (State '[0-9a-f]{16}') -replace '^.*=', '' -split '[ ,]'
+Check ($seeds[1] -eq (($last -replace '^.*=', '' -split '[ ,]')[0])) 'a double click on its icon gives one new wallpaper'
+$last = State '[0-9a-f]{16}'
+Start-Sleep 1
+$null = [Native]::PostMessage((Tray), 0x8004, 0, 0x202)
+Check (Until { (State '[0-9a-f]{16}') -ne $last } 20) 'and so does a click'
+Start-Sleep 3
+if (Current) {
+    $ours = Wallpaper
+    Set-Wallpaper $before
+    $was = Current
+    Key 0x5b, 0x11, 0x25
+    Check ((Current) -ne $was -and (Until { (Wallpaper) -eq $ours } 10)) 'the same wallpaper on the other virtual desktop'
+    $tray.Refresh()
+    $busy = $tray.TotalProcessorTime.TotalMilliseconds
+    Start-Sleep 10
+    $tray.Refresh()
+    Check ($tray.TotalProcessorTime.TotalMilliseconds -eq $busy -and $tray.PrivateMemorySize64 -lt 3MB) 'waiting for that takes no CPU either'
+}
+else { Write-Host '---  no virtual desktops here' }
+$null = [Native]::PostMessage((Tray), 0x8002, 0, 0)
+if (-not $tray.WaitForExit(10000)) { $tray.Kill() }
+Set-Dark 0
+
 Write-Host '--- screensaver'
 function Saver { [Native]::FindWindow('SkifteSaver', [NullString]::Value) }
 $saver = Start-Process $exe -ArgumentList '/s' -PassThru
@@ -391,7 +478,6 @@ if (-not $saver.HasExited) {
     $null = [Native]::PostMessage((Saver), 0x100, 0x20, 0)
     Check ($saver.WaitForExit(1000) -and $saver.ExitCode -eq 0) 'ends at a key'
 }
-Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 $form = New-Object Windows.Forms.Form -Property @{ Width = 300; Height = 240; TopMost = $true }
 $form.Show()
 $preview = Start-Process $exe -ArgumentList '/p', $form.Handle -PassThru
@@ -408,8 +494,6 @@ Write-Host '--- settings window'
 Remove-Item $data -Recurse -Force
 Set-Wallpaper $before
 function Dialog { [Native]::FindWindow('SkifteSettings', [NullString]::Value) }
-$pictures = Join-Path (Get-Location) 'pictures'
-$null = New-Item -ItemType Directory $pictures -Force
 function Photo([IntPtr]$window, [string]$file) {
     $place = New-Object Native+Place
     $null = [Native]::GetWindowRect($window, [ref]$place)
@@ -431,8 +515,6 @@ function Pages([string]$name) {
         Photo (Dialog) "$name-$i.png"
     }
 }
-$personal = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
-function Set-Dark([int]$dark) { $null = New-Item $personal -Force -ErrorAction SilentlyContinue; Set-ItemProperty $personal AppsUseLightTheme (1 - $dark) -Type DWord }
 Pages 'light'
 Check (-not (Test-Path (Join-Path $data 'wall-*.png'))) 'nothing is changed before they are given'
 $null = [Native]::PostMessage((Dialog), 0x111, 2, 0)

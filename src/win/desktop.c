@@ -22,6 +22,7 @@
 #include "core/worth.h"
 
 static const wchar_t BEFORE[] = L"before"; /* where state.ini keeps what Remove puts back */
+static const wchar_t FILES[] = L"files";   /* and the picture that each monitor was last given */
 #define MOST_MONITORS 32
 #define WHOLE_MOST (16384 * 8640) /* pixels of a picture across all monitors */
 
@@ -434,6 +435,9 @@ static bool draw_monitor(IDesktopWallpaper *desktop, const Settings *settings,
 		DeleteFileW(path);
 		return false;
 	}
+	wchar_t key[SCREEN_KEY];
+	store_key(monitor, key);
+	store_set(FILES, key, name);
 	if (what == RENDER_PREVIOUS) {
 		if (drawn) keep_exact(settings, monitor, before);
 		store_go_back(monitor);
@@ -478,9 +482,17 @@ static uint64_t seed_unlike(IDesktopWallpaper *desktop, const Settings *settings
 	return seed;
 }
 
-/* Takes away those pictures that no monitor shows any more. */
-static void tidy(IDesktopWallpaper *desktop, wchar_t **monitors, int count, const wchar_t *which) {
-	wchar_t pattern[PATH_ROOM], path[PATH_ROOM];
+/* The picture that a monitor was last given, on whichever virtual desktop, if it's still there. */
+static bool last_given(const wchar_t *monitor, wchar_t path[PATH_ROOM]) {
+	wchar_t key[SCREEN_KEY], name[PATH_ROOM];
+	store_key(monitor, key);
+	store_get(FILES, key, name);
+	return *name && !wcschr(name, L'\\') && store_path(name, path) && is_file(path);
+}
+
+/* Takes away those pictures that no monitor shows any more; `all` also those that were given last. */
+static void tidy(IDesktopWallpaper *desktop, wchar_t **monitors, int count, const wchar_t *which, bool all) {
+	wchar_t pattern[PATH_ROOM], path[PATH_ROOM], given[PATH_ROOM];
 	if (!store_path(which, pattern)) return;
 	wchar_t *shown[MOST_MONITORS] = {0};
 	bool known = true;
@@ -491,7 +503,9 @@ static void tidy(IDesktopWallpaper *desktop, wchar_t **monitors, int count, cons
 	if (search != INVALID_HANDLE_VALUE) {
 		do {
 			bool used = !store_path(found.cFileName, path);
-			for (int i = 0; i < count; i++) used |= shown[i] && lstrcmpiW(shown[i], path) == 0;
+			for (int i = 0; i < count; i++)
+				used |= (shown[i] && lstrcmpiW(shown[i], path) == 0) ||
+					(!all && last_given(monitors[i], given) && lstrcmpiW(given, path) == 0);
 			if (!used) DeleteFileW(path);
 		} while (FindNextFileW(search, &found));
 		FindClose(search);
@@ -504,9 +518,9 @@ void desktop_forget(void) {
 	if (!desktop) return;
 	wchar_t *monitors[MOST_MONITORS];
 	int count = monitors_of(desktop, monitors);
-	tidy(desktop, monitors, count, L"wall-*.png");
-	tidy(desktop, monitors, count, L"before-*");
-	tidy(desktop, monitors, count, L"link-*.txt");
+	tidy(desktop, monitors, count, L"wall-*.png", true);
+	tidy(desktop, monitors, count, L"before-*", true);
+	tidy(desktop, monitors, count, L"link-*.txt", true);
 	for (int i = 0; i < count; i++) com_free(monitors[i]);
 	IDesktopWallpaper_Release(desktop);
 }
@@ -655,12 +669,15 @@ bool desktop_render(enum Render what, const uint64_t *wanted) {
 			any |= draw_monitor(desktop, &settings, monitors[i], i, what, seed, for_all, one);
 		}
 		free(whole.pixels);
-		tidy(desktop, all, all_count, L"wall-*.png");
+		tidy(desktop, all, all_count, L"wall-*.png", false);
 		if (settings.night_dims) {
 			SYSTEMTIME now;
 			GetLocalTime(&now);
 			store_set(L"state", L"night", night_at(&settings, now.wHour * 60 + now.wMinute) ? L"1" : L"0");
 		} else store_set(L"state", L"night", NULL);
+		/* Which of the two they were chosen for. */
+		if (!settings.by_mode) store_set(L"state", L"mode", NULL);
+		else if (what == RENDER_NEXT && any) store_set(L"state", L"mode", settings.dark_now ? L"1" : L"0");
 		if (attached_count) store_set_attached(attached, attached_count);
 		note_screens(desktop, &settings, attached, attached_count);
 		for (int i = 0; i < all_count; i++) com_free(all[i]);
@@ -668,6 +685,57 @@ bool desktop_render(enum Render what, const uint64_t *wanted) {
 	if (desktop) IDesktopWallpaper_Release(desktop);
 	end_turn(turn);
 	return any;
+}
+
+#define DESKTOP_LOOKS 3
+#define DESKTOP_LOOK_MS 400
+
+void desktop_same_here(void) {
+	HANDLE turn = take_turn();
+	if (!turn) return;
+	IDesktopWallpaper *desktop = open_desktop();
+	wchar_t *monitors[MOST_MONITORS], path[PATH_ROOM];
+	int count = desktop ? monitors_of(desktop, monitors) : 0;
+	/* Explorer may only say which picture this desktop has some time after it was switched to. */
+	for (int look = 0; look < DESKTOP_LOOKS && count; look++) {
+		if (look) Sleep(DESKTOP_LOOK_MS);
+		for (int i = 0; i < count; i++) {
+			wchar_t *now = NULL;
+			if (!is_attached(desktop, monitors[i]) || !last_given(monitors[i], path) ||
+				FAILED(IDesktopWallpaper_GetWallpaper(desktop, monitors[i], &now)))
+				continue;
+			if (!now || lstrcmpiW(now, path) != 0) {
+				IDesktopWallpaper_SetPosition(desktop, DWPOS_FILL);
+				IDesktopWallpaper_SetWallpaper(desktop, monitors[i], path);
+			}
+			com_free(now);
+		}
+	}
+	for (int i = 0; i < count; i++) com_free(monitors[i]);
+	if (desktop) IDesktopWallpaper_Release(desktop);
+	end_turn(turn);
+}
+
+/* Whether a monitor is the main one, which has the corner that places are counted from. */
+static bool is_main(const RECT *place) { return place->left == 0 && place->top == 0; }
+
+bool desktop_main_seed(uint64_t *seed, uint32_t accent[4]) {
+	IDesktopWallpaper *desktop = open_desktop();
+	if (!desktop) return false;
+	wchar_t *monitors[MOST_MONITORS];
+	int count = monitors_of(desktop, monitors);
+	bool found = false;
+	for (int i = 0; i < count; i++) {
+		RECT place;
+		if (!found && IDesktopWallpaper_GetMonitorRECT(desktop, monitors[i], &place) == S_OK && is_main(&place) &&
+			shows_ours(desktop, monitors[i]) && store_seed(monitors[i], seed)) {
+			found = true;
+			store_accent(monitors[i], accent);
+		}
+		com_free(monitors[i]);
+	}
+	IDesktopWallpaper_Release(desktop);
+	return found;
 }
 
 /* Shows a file in its folder. */
@@ -686,17 +754,36 @@ static const GUID PICTURES = {0x33e28130, 0x4e1e, 0x4676,
 
 #define SAVED_SIDE 7680 /* the longer side of a saved picture, unless the monitor's is longer */
 #define WIDE_H 4320      /* and the other, when it's to be 16:9 */
+#define PHONE_W 1080     /* a phone's screen, whose shapes are as large as on a monitor */
+#define PHONE_H 2340
+#define PHONE_SIDE 4680  /* and how high its picture is saved */
 
 /* A pattern on the desktop, as seeds and settings have it, and the monitor it's on. */
 typedef struct {
 	uint64_t seed;
 	int w, h, percent;
+	int side; /* the longer side that it's saved with, if that isn't SAVED_SIDE */
+	bool main;
 	Pattern pattern;
 } Shown;
 
-/* The patterns that the monitors show now, each once for a size; `wide` takes them all to be on
- * monitors of 7680 x 4320. */
-static int shown_now(Shown shown[MOST_MONITORS], bool wide) {
+/* As large as the screen it's for: that of a monitor, unless another shape is asked for. */
+static void give_shape(Shown *shown, int shape) {
+	if (shape == SAVE_WIDE) shown->w = SAVED_SIDE, shown->h = WIDE_H;
+	if (shape == SAVE_PHONE) shown->w = PHONE_W, shown->h = PHONE_H, shown->side = PHONE_SIDE;
+}
+
+/* A pattern that needn't be on the desktop, as the main monitor would have it. */
+static int one_shown(Shown shown[], uint64_t seed, int shape) {
+	Settings settings = store_load();
+	*shown = (Shown){.w = GetSystemMetrics(SM_CXSCREEN), .h = GetSystemMetrics(SM_CYSCREEN), .percent = settings.look.size, .main = true};
+	shown->pattern = look_colors(store_pick(&settings, seed, &shown->seed), &settings.look);
+	give_shape(shown, shape);
+	return shown->w > 0 && shown->h > 0;
+}
+
+/* The patterns that the monitors show now, each once for a size. */
+static int shown_now(Shown shown[MOST_MONITORS], int shape) {
 	IDesktopWallpaper *desktop = open_desktop();
 	if (!desktop) return 0;
 	Settings settings = store_load();
@@ -709,13 +796,11 @@ static int shown_now(Shown shown[MOST_MONITORS], bool wide) {
 			shows_ours(desktop, monitors[i]) && store_seed(monitors[i], &one.seed)) {
 			one.w = place.right - place.left;
 			one.h = place.bottom - place.top;
+			one.main = is_main(&place);
 			store_accent(monitors[i], settings.accent_colors);
 			one.pattern = look_colors(store_pick(&settings, one.seed, &one.seed), &settings.look);
 			bool again = one.w < 1 || one.h < 1;
-			if (wide && !again) {
-				one.w = SAVED_SIDE;
-				one.h = WIDE_H;
-			}
+			if (!again) give_shape(&one, shape);
 			for (int k = 0; k < count; k++)
 				again |= shown[k].seed == one.seed && shown[k].w == one.w && shown[k].h == one.h;
 			if (!again) shown[count++] = one;
@@ -723,7 +808,7 @@ static int shown_now(Shown shown[MOST_MONITORS], bool wide) {
 	}
 	/* One picture across all of them is as large as they are together. */
 	RECT box;
-	if (settings.span && !only_on && monitor_count > 1 && count && !wide && box_of(desktop, monitors, monitor_count, &box)) {
+	if (settings.span && !only_on && monitor_count > 1 && count && shape == SAVE_AS_MONITOR && box_of(desktop, monitors, monitor_count, &box)) {
 		shown[0].w = box.right - box.left;
 		shown[0].h = box.bottom - box.top;
 		count = 1;
@@ -736,7 +821,7 @@ static int shown_now(Shown shown[MOST_MONITORS], bool wide) {
 /* Draws one large into a new file in a folder. */
 static bool save_large(const Shown *shown, const wchar_t *folder, wchar_t path[PATH_ROOM]) {
 	int longer = shown->w > shown->h ? shown->w : shown->h;
-	int side = longer > SAVED_SIDE ? longer : SAVED_SIDE;
+	int side = shown->side ? shown->side : longer > SAVED_SIDE ? longer : SAVED_SIDE;
 	int w = MulDiv(shown->w, side, longer), h = MulDiv(shown->h, side, longer);
 	if (w < 1 || h < 1) return false;
 	/* One that's there stays: it may have been drawn with other choices. */
@@ -759,19 +844,37 @@ static bool save_large(const Shown *shown, const wchar_t *folder, wchar_t path[P
 	return done;
 }
 
-bool desktop_save_pictures(void) {
+bool desktop_save_pictures(const uint64_t *seed) {
 	wchar_t folder[PATH_ROOM], path[PATH_ROOM], *found = NULL;
 	if (FAILED(SHGetKnownFolderPath(&PICTURES, KF_FLAG_CREATE, NULL, &found))) return false;
 	int length = _snwprintf(folder, PATH_ROOM, L"%ls\\" APP_NAME, found);
 	com_free(found);
 	if (length < 0 || length >= PATH_ROOM) return false;
 	Shown shown[MOST_MONITORS];
-	int count = shown_now(shown, store_load().save_shape == SAVE_WIDE);
+	int shape = store_load().save_shape, count = seed ? one_shown(shown, *seed, shape) : shown_now(shown, shape);
 	if (count) CreateDirectoryW(folder, NULL);
 	bool all = count > 0;
 	for (int i = 0; i < count && all; i++) all = save_large(&shown[i], folder, path);
 	if (all) show_file(path);
 	return all;
+}
+
+/* Puts something on the clipboard, which has the memory from then on; it's freed if it can't be. */
+static bool copy(UINT format, HGLOBAL memory) {
+	/* The clipboard wants a window for its owner, and may be in use for a moment. */
+	HWND owner = CreateWindowExW(0, L"STATIC", NULL, 0, 0, 0, 0, 0, HWND_MESSAGE, NULL, NULL, NULL);
+	bool open = false, done = false;
+	for (int tries = 0; owner && !open && tries < 20; tries++) {
+		open = OpenClipboard(owner);
+		if (!open) Sleep(50);
+	}
+	if (open) {
+		done = EmptyClipboard() && SetClipboardData(format, memory);
+		CloseClipboard();
+	}
+	if (!done) GlobalFree(memory); /* or else it's the clipboard's now */
+	if (owner) DestroyWindow(owner);
+	return done;
 }
 
 static bool copy_text(const char *text) {
@@ -781,25 +884,44 @@ static bool copy_text(const char *text) {
 	if (!wide) return false;
 	for (size_t i = 0; i < length; i++) wide[i] = (wchar_t)text[i];
 	GlobalUnlock(memory);
-	/* The clipboard wants a window for its owner, and may be in use for a moment. */
-	HWND owner = CreateWindowExW(0, L"STATIC", NULL, 0, 0, 0, 0, 0, HWND_MESSAGE, NULL, NULL, NULL);
-	bool open = false, done = false;
-	for (int tries = 0; owner && !open && tries < 20; tries++) {
-		open = OpenClipboard(owner);
-		if (!open) Sleep(50);
-	}
-	if (open) {
-		done = EmptyClipboard() && SetClipboardData(CF_UNICODETEXT, memory);
-		CloseClipboard();
-	}
-	if (!done) GlobalFree(memory); /* or else it's the clipboard's now */
-	if (owner) DestroyWindow(owner);
-	return done;
+	return copy(CF_UNICODETEXT, memory);
 }
 
-int desktop_copy_links(void) {
+bool desktop_copy_picture(const uint64_t *seed) {
 	Shown shown[MOST_MONITORS];
-	int count = shown_now(shown, false);
+	int count = seed ? one_shown(shown, *seed, SAVE_AS_MONITOR) : shown_now(shown, SAVE_AS_MONITOR), at = 0;
+	if (!count) return false;
+	/* There's room for one: the main monitor's. */
+	for (int i = 0; i < count; i++)
+		if (shown[i].main) at = i;
+	int w = shown[at].w, h = shown[at].h;
+	size_t stride = ((size_t)w * 3 + 3) / 4 * 4;
+	uint8_t *pixels = malloc((size_t)w * h * 4);
+	HGLOBAL memory = GlobalAlloc(GMEM_MOVEABLE, sizeof(BITMAPINFOHEADER) + stride * h);
+	BITMAPINFOHEADER *header = memory ? GlobalLock(memory) : NULL;
+	bool drawn = pixels && header && draw_preview_of(&shown[at].pattern, shown[at].percent, w, h, w, h, pixels);
+	if (drawn) {
+		/* Three bytes for each pixel, as some programs would take the fourth for how opaque it is. The
+		 * bottom row comes first. */
+		*header = (BITMAPINFOHEADER){.biSize = sizeof *header, .biWidth = w, .biHeight = h, .biPlanes = 1,
+			.biBitCount = 24, .biCompression = BI_RGB, .biSizeImage = (DWORD)(stride * h)};
+		for (int y = 0; y < h; y++) {
+			uint8_t *to = (uint8_t *)(header + 1) + stride * (size_t)(h - 1 - y);
+			const uint8_t *from = &pixels[(size_t)y * w * 4];
+			for (int x = 0; x < w; x++) memcpy(&to[x * 3], &from[x * 4], 3);
+			memset(&to[w * 3], 0, stride - (size_t)w * 3);
+		}
+	}
+	free(pixels);
+	if (header) GlobalUnlock(memory);
+	if (drawn) return copy(CF_DIB, memory);
+	if (memory) GlobalFree(memory);
+	return false;
+}
+
+int desktop_copy_links(const uint64_t *seed) {
+	Shown shown[MOST_MONITORS];
+	int count = seed ? one_shown(shown, *seed, SAVE_AS_MONITOR) : shown_now(shown, SAVE_AS_MONITOR);
 	char *text = calloc((size_t)count + 1, LINK_ROOM + 2);
 	bool done = text && count > 0;
 	for (int i = 0; i < count && done; i++) {

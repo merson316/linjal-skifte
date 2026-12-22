@@ -58,17 +58,20 @@ bool ui_accent_follows_wallpaper(void) {
 	return follows != 0;
 }
 
+bool ui_is_dark(void) {
+	DWORD light = 1, size = sizeof light;
+	RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+		L"AppsUseLightTheme", RRF_RT_REG_DWORD, NULL, &light, &size);
+	return !light;
+}
+
 Palette ui_palette(void) {
 	HIGHCONTRASTW contrast = {.cbSize = sizeof contrast};
 	if (SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof contrast, &contrast, 0) &&
 		contrast.dwFlags & HCF_HIGHCONTRASTON)
 		return contrast_palette();
-	DWORD light = 1, size = sizeof light;
-	RegGetValueW(HKEY_CURRENT_USER,
-		L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", L"AppsUseLightTheme",
-		RRF_RT_REG_DWORD, NULL, &light, &size);
 	Palette p;
-	if (light)
+	if (!ui_is_dark())
 		p = (Palette){.dark = false, .page = RGB(249, 249, 249), .rail = RGB(241, 241, 241),
 			.card = RGB(255, 255, 255), .card_hot = RGB(246, 246, 246), .card_down = RGB(240, 240, 240),
 			.border = RGB(226, 226, 226), .text = RGB(27, 27, 27), .faint = RGB(96, 96, 96),

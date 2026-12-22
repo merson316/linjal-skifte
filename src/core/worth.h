@@ -6,8 +6,13 @@
  * faint or it's nearly all empty. It's drawn small to tell, which takes some milliseconds. */
 double pattern_worth(const Pattern *pattern, int percent, int screen_w, int screen_h);
 
+/* Whether a pattern goes with Windows being dark or light, on the whole: 1 or more if so, and less the
+ * further it is from it. */
+double pattern_suits(const Pattern *pattern, int percent, int screen_w, int screen_h, bool dark);
+
 /* As settings_pick_unlike, but it passes over patterns with next to nothing to see. Of a few in a row
- * the best is taken, as there may be no others with these settings. */
+ * the best is taken, as there may be no others with these settings. With `by_mode`, one that goes with how
+ * Windows is now is looked for longer, and matters more. */
 Pattern settings_pick_good(const Settings *settings, uint64_t seed, const uint64_t *others, int count, int screen_w,
 	int screen_h, uint64_t *used);
 /* The same for settings_try. */

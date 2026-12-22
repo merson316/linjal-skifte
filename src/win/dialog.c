@@ -14,7 +14,9 @@
 #include "desktop.h"
 #include "core/worth.h"
 #include "core/raster.h"
+#include "core/swatch.h"
 #include "install.h"
+#include "png.h"
 #include "store.h"
 #include "tray.h"
 #include "ui.h"
@@ -56,8 +58,13 @@ static const struct {
 static const wchar_t *const SECONDS_TEXT[SECONDS_COUNT] = {L"10 seconds", L"30 seconds",
 	L"1 minute", L"5 minutes"};
 static const wchar_t *const FADES_TEXT[FADES_COUNT] = {L"None", L"1 second", L"3 seconds"};
-static const int SHAPES[SAVE_SHAPES_COUNT] = {SAVE_AS_MONITOR, SAVE_WIDE};
-static const wchar_t *const SHAPES_TEXT[SAVE_SHAPES_COUNT] = {L"Same as my monitor", L"16:9 (7680 x 4320)"};
+static const int SHAPES[SAVE_SHAPES_COUNT] = {SAVE_AS_MONITOR, SAVE_WIDE, SAVE_PHONE};
+static const wchar_t *const SHAPES_TEXT[SAVE_SHAPES_COUNT] = {L"Same as my monitor", L"16:9 (7680 x 4320)",
+	L"Phone (2160 x 4680)"};
+static const int BATTERY[BATTERY_CHOICES] = {BATTERY_NEVER, BATTERY_SAVER, BATTERY_ALWAYS};
+static const wchar_t *const BATTERY_TEXT[BATTERY_CHOICES] = {L"Never", L"In Energy saver", L"On battery"};
+static const int LOCKS[LOCK_CHOICES] = {LOCK_OFF, LOCK_SAME, LOCK_ITS_OWN};
+static const wchar_t *const LOCKS_TEXT[LOCK_CHOICES] = {L"No", L"Same as wallpaper", L"A pattern of its own"};
 enum { EACH_OWN, ALL_ALIKE, ACROSS_ALL, MONITORS_CHOICES };
 static const int MONITORS_VALUES[MONITORS_CHOICES] = {EACH_OWN, ALL_ALIKE, ACROSS_ALL};
 static const wchar_t *const MONITORS_TEXT[MONITORS_CHOICES] = {L"A pattern for each",
@@ -98,9 +105,9 @@ typedef struct {
 
 #define MOST_CONTROLS 520
 _Static_assert(KIND_COUNT < 32 && SET_COUNT < 32, "the chosen ones are bits of a uint32_t");
-_Static_assert(KIND_COUNT + SET_COUNT + 3 <= 100 && IDC_SETS - IDC_KINDS >= KIND_COUNT && IDC_TRY_SETS - IDC_TRY_KINDS >= KIND_COUNT,
+_Static_assert(IDC_SETS + SET_NUMBERS <= IDC_OWN && IDC_TRY_SETS + SET_NUMBERS <= IDC_GROUP_ALL && KIND_COUNT + SET_NUMBERS <= 100 && IDC_SETS - IDC_KINDS >= KIND_COUNT && IDC_TRY_SETS - IDC_TRY_KINDS >= KIND_COUNT,
 	"each has a number of its own");
-_Static_assert(2 * (KIND_COUNT + SET_COUNT + 3) + GALLERY_COUNT + 60 <= MOST_CONTROLS, "there's room for all controls");
+_Static_assert(2 * (KIND_COUNT + SET_NUMBERS) + GALLERY_COUNT + 60 <= MOST_CONTROLS, "there's room for all controls");
 
 /* The headings over the tiles: the families of patterns, then Linjal's colours and the user's. */
 enum { GROUP_SETS = FAMILY_COUNT, GROUP_YOURS, GROUP_COUNT };
@@ -129,8 +136,10 @@ static struct {
 	Settings settings;
 	bool first_run, startup, saver;
 	/* As they were before the user changed them here; they can be changed elsewhere too. */
-	bool startup_before, saver_before, lock_before, asked_to_update;
-	int minutes_before;
+	bool startup_before, saver_before, asked_to_update;
+	int minutes_before, lock_before;
+	int own;         /* which of the user's own colours are shown to be changed, by their place */
+	int text_scale;  /* how large Windows is to have text, in percent */
 	uint64_t seed; /* of the preview */
 	uint64_t past[32]; /* those it showed before, the last at the end */
 	int past_count;
@@ -342,7 +351,7 @@ static bool is_kind(int id) {
 }
 
 static bool is_set(int id) {
-	return (id >= IDC_SETS && id < IDC_SETS + SET_COUNT + 3) || (id >= IDC_TRY_SETS && id < IDC_TRY_SETS + SET_COUNT + 3);
+	return (id >= IDC_SETS && id < IDC_SETS + SET_NUMBERS) || (id >= IDC_TRY_SETS && id < IDC_TRY_SETS + SET_NUMBERS);
 }
 
 static int number_of(int id) {
@@ -364,7 +373,7 @@ static bool tile_on(int id) {
 	const Settings *s = &dialog.settings;
 	int n = number_of(id);
 	if (is_kind(id)) return s->kinds >> n & 1;
-	return n < SET_COUNT ? s->sets >> n & 1 : n == SET_MADE_UP ? s->made_up : n == SET_OWN ? s->own : s->accent;
+	return settings_uses(s, n);
 }
 
 static bool tile_shown(int id) {
@@ -405,8 +414,8 @@ static void show_choice(void) {
 		if (!seed_is_link(used)) dialog.seed = seed_exact(used, dialog.shown.set);
 		repaint_tile(IDC_TRY_KINDS + was.kind);
 		repaint_tile(IDC_TRY_KINDS + dialog.shown.kind);
-		if (was.set <= SET_ACCENT) repaint_tile(IDC_TRY_SETS + was.set);
-		if (dialog.shown.set <= SET_ACCENT) repaint_tile(IDC_TRY_SETS + dialog.shown.set);
+		if (set_is_offered(was.set)) repaint_tile(IDC_TRY_SETS + was.set);
+		if (set_is_offered(dialog.shown.set)) repaint_tile(IDC_TRY_SETS + dialog.shown.set);
 		repaint_tile(IDC_TRY_SETS + SET_MADE_UP); /* its colours come from the seed */
 		repaint(IDC_HEART);
 		for (int i = 0; i < GALLERY_COUNT; i++) repaint(IDC_RECENT + i);
@@ -430,11 +439,12 @@ static int favourites_shown(void);
 static void fill(void) {
 	const Settings *s = &dialog.settings;
 	for (int i = 0; i < KIND_COUNT; i++) tick(IDC_KINDS + i, s->kinds >> i & 1);
-	for (int i = 0; i < SET_COUNT; i++) tick(IDC_SETS + i, s->sets >> i & 1);
-	tick(IDC_SETS + SET_MADE_UP, s->made_up);
-	tick(IDC_SETS + SET_OWN, s->own);
-	tick(IDC_SETS + SET_ACCENT, s->accent);
-	tick(IDC_LOCK, s->lock_screen);
+	for (int i = 0; i < SET_NUMBERS; i++)
+		if (set_is_offered(i)) tick(IDC_SETS + i, settings_uses(s, i));
+	tick(IDC_MODE, s->by_mode);
+	tick(IDC_DESKTOPS, s->all_desktops);
+	tick(IDC_SAVER_SPAN, s->saver_span);
+	name_choice(IDC_LOCK);
 	dialog.monitors = s->span ? ACROSS_ALL : s->one_for_all ? ALL_ALIKE : EACH_OWN;
 	tick(IDC_NIGHT, s->night_dims);
 	name_choice(IDC_HOTKEY);
@@ -445,7 +455,7 @@ static void fill(void) {
 	tick(IDC_UPDATES, s->updates);
 	name_choice(IDC_MONITORS);
 	name_choice(IDC_FAVOURITES);
-	tick(IDC_BATTERY, s->battery_waits);
+	name_choice(IDC_BATTERY);
 	tick_startup(dialog.startup);
 	tick(IDC_SAVER, dialog.saver);
 	name_choice(IDC_MINUTES);
@@ -519,6 +529,8 @@ static List list_of(int id) {
 	case IDC_SHAPE: return (List){SHAPES, SHAPES_TEXT, SAVE_SHAPES_COUNT, &s->save_shape};
 	case IDC_MONITORS: return (List){MONITORS_VALUES, MONITORS_TEXT, MONITORS_CHOICES, &dialog.monitors};
 	case IDC_HOTKEY: return (List){HOTKEYS, HOTKEYS_TEXT, HOTKEY_CHOICES, &s->hotkey};
+	case IDC_BATTERY: return (List){BATTERY, BATTERY_TEXT, BATTERY_CHOICES, &s->battery_waits};
+	case IDC_LOCK: return (List){LOCKS, LOCKS_TEXT, LOCK_CHOICES, &s->lock_screen};
 	case IDC_FAVOURITES: return (List){FAVOURITES_VALUES, FAVOURITES_TEXT, FAVOURITES_CHOICES, &s->favourites};
 	default: return (List){FADES, FADES_TEXT, FADES_COUNT, &s->fade_ms};
 	}
@@ -623,11 +635,10 @@ static void draw_kind(Canvas *c, const Control *control, State state) {
 static int colors_of_tile(int number, COLORREF out[MOST_COLORS]) {
 	Rgba made_up[4] = {0};
 	int count = number < SET_COUNT ? SETS[number].count : 4;
+	const uint32_t *changing = settings_colors(&dialog.settings, number);
 	if (number == SET_MADE_UP) pattern_made_up_colors(dialog.seed, made_up);
 	for (int i = 0; i < count; i++)
-		out[i] = number == SET_OWN ? of_number(dialog.settings.own_colors[i]) :
-			number == SET_ACCENT ? of_number(dialog.settings.accent_colors[i]) :
-			number == SET_MADE_UP ? of_rgba(made_up[i]) : of_number(SETS[number].colors[i]);
+		out[i] = changing ? of_number(changing[i]) : number == SET_MADE_UP ? of_rgba(made_up[i]) : of_number(SETS[number].colors[i]);
 	return count;
 }
 
@@ -715,7 +726,7 @@ static void draw_own(Canvas *c, const Control *control, State state) {
 	canvas_fill(c, p->card);
 	canvas_round(c, 0, 0, c->w, c->h, px(6), state.hot ? p->text : p->border);
 	canvas_round(c, px(1), px(1), c->w - px(2), c->h - px(2), px(5),
-		of_number(dialog.settings.own_colors[control->id - IDC_OWN]));
+		of_number(dialog.settings.own_colors[dialog.own][control->id - IDC_OWN]));
 }
 
 static void draw_line(Canvas *c, const Control *control, State state) {
@@ -1053,8 +1064,10 @@ static void paint_scroller(HWND window) {
 		if (dialog.page == P_GALLERY) draw_gallery_words(&c, top);
 		if (dialog.page == P_COLORS) {
 			int y = top + px(dialog.own_y - VIEW_TOP);
+			wchar_t own[24];
+			_snwprintf(own, ARRAYSIZE(own), L"%hs", colors_name(set_of_own(dialog.own)));
 			card(&c, x, y, px(ACROSS), px(CARD_H), p->card);
-			card_words(&c, x, y, px(260), L"Your colours", L"The background first", p->text);
+			card_words(&c, x, y, px(260), own, L"The background first", p->text);
 		}
 		RECT thumb;
 		if (scroll_thumb(&thumb))
@@ -1133,14 +1146,14 @@ static void add_slider(int id, int y, const wchar_t *text, const wchar_t *more, 
 }
 
 static const wchar_t *wide(const char *name, int number) {
-	static wchar_t names[KIND_COUNT + SET_COUNT][24];
+	static wchar_t names[KIND_COUNT + SET_NUMBERS][24];
 	_snwprintf(names[number], 24, L"%hs", name);
 	return names[number];
 }
 
 /* What screen readers say of a tick. */
 static const wchar_t *use(const wchar_t *name, int number) {
-	static wchar_t names[KIND_COUNT + SET_COUNT + 3][40];
+	static wchar_t names[KIND_COUNT + SET_NUMBERS][40];
 	_snwprintf(names[number], 40, L"Use %ls", name);
 	return names[number];
 }
@@ -1204,34 +1217,45 @@ static void add_all(void) {
 	}
 	dialog.tall[P_PATTERNS] = y - VIEW_TOP;
 
-	y = add_group(GROUP_SETS, VIEW_TOP + 4);
+	add(IDC_MODE, T_SWITCH, P_COLORS, LEFT, VIEW_TOP + 4, ACROSS, CARD_H, L"Go with light and dark mode",
+		L"Dark wallpapers while Windows is dark, light ones while it's light");
+	y = add_group(GROUP_SETS, VIEW_TOP + 4 + CARD_H + 14);
 	for (int i = 0; i < SET_COUNT; i++)
 		add_tile(IDC_TRY_SETS + i, IDC_SETS + i, T_SET, P_COLORS, i, y, SET_H, wide(SETS[i].name, KIND_COUNT + i),
 			KIND_COUNT + i);
 	dialog.group_count[GROUP_SETS] = SET_COUNT;
 	y = add_group(GROUP_YOURS, y + (SET_COUNT + TILES - 1) / TILES * (SET_H + 8) + 14);
-	static const wchar_t *const yours[3] = {L"Made-up colours", L"Your colours", L"Accent colour"};
-	for (int i = 0; i < 3; i++)
-		add_tile(IDC_TRY_SETS + SET_COUNT + i, IDC_SETS + SET_COUNT + i, T_SET, P_COLORS, i, y, SET_H, yours[i],
-			KIND_COUNT + SET_COUNT + i);
-	dialog.group_count[GROUP_YOURS] = 3;
-	dialog.own_y = y + SET_H + 12;
+	int yours[OWN_COUNT + 2], count = 0;
+	for (int i = 0; i < OWN_COUNT; i++) yours[count++] = set_of_own(i);
+	yours[count++] = SET_MADE_UP;
+	yours[count++] = SET_ACCENT;
+	for (int i = 0; i < count; i++)
+		add_tile(IDC_TRY_SETS + yours[i], IDC_SETS + yours[i], T_SET, P_COLORS, i, y, SET_H,
+			wide(colors_name(yours[i]), KIND_COUNT + yours[i]), KIND_COUNT + yours[i]);
+	dialog.group_count[GROUP_YOURS] = count;
+	dialog.own_y = y + (count + TILES - 1) / TILES * (SET_H + 8) + 4;
 	static const wchar_t *const own[4] = {L"Background", L"Second colour", L"Third colour", L"Fourth colour"};
 	for (int i = 0; i < 4; i++)
 		add(IDC_OWN + i, T_OWN, P_COLORS, right - 196 + i * 46, dialog.own_y + 11, 38, 38, own[i], NULL);
-	dialog.tall[P_COLORS] = dialog.own_y + CARD_H + 14 - VIEW_TOP;
+	add(IDC_OWN_PICTURE, T_ACTION, P_COLORS, LEFT, dialog.own_y + CARD_H + 8, ACROSS, CARD_H, L"Take them from a picture...",
+		L"A photo, say. Only its colours are used");
+	dialog.tall[P_COLORS] = dialog.own_y + 2 * (CARD_H + 8) + 6 - VIEW_TOP;
 
+	/* Seven, so a little closer together. */
+	const int step = CARD_H + 4;
 	add(IDC_MINUTES, T_CHOICE, P_SCHEDULE, LEFT, 72, ACROSS, CARD_H, L"Change the wallpaper every", NULL);
-	add(IDC_MONITORS, T_CHOICE, P_SCHEDULE, LEFT, 140, ACROSS, CARD_H, L"With more than one monitor",
+	add(IDC_MONITORS, T_CHOICE, P_SCHEDULE, LEFT, 72 + step, ACROSS, CARD_H, L"With more than one monitor",
 		L"One across all is a single picture");
-	add(IDC_BATTERY, T_SWITCH, P_SCHEDULE, LEFT, 208, ACROSS, CARD_H, L"Wait while on battery",
-		L"The wallpaper changes once you plug in");
-	add(IDC_STARTUP, T_SWITCH, P_SCHEDULE, LEFT, 276, ACROSS, CARD_H, L"Start when I sign in", NULL);
-	add(IDC_LOCK, T_SWITCH, P_SCHEDULE, LEFT, 344, ACROSS, CARD_H, L"Change the lock screen too",
-		L"With a pattern of its own each time");
+	add(IDC_DESKTOPS, T_SWITCH, P_SCHEDULE, LEFT, 72 + 2 * step, ACROSS, CARD_H, L"The same on every virtual desktop",
+		L"In place of a picture set for one of them");
+	add(IDC_BATTERY, T_CHOICE, P_SCHEDULE, LEFT, 72 + 3 * step, ACROSS, CARD_H, L"Wait to save power",
+		L"The wallpaper changes once that's over");
+	add(IDC_STARTUP, T_SWITCH, P_SCHEDULE, LEFT, 72 + 4 * step, ACROSS, CARD_H, L"Start when I sign in", NULL);
+	add(IDC_LOCK, T_CHOICE, P_SCHEDULE, LEFT, 72 + 5 * step, ACROSS, CARD_H, L"Change the lock screen too",
+		L"Along with the wallpaper");
 	static wchar_t taken[PATH_ROOM];
 	store_get(L"state", L"hotkey-taken", taken);
-	add(IDC_HOTKEY, T_CHOICE, P_SCHEDULE, LEFT, 412, ACROSS, CARD_H, L"Next wallpaper from anywhere",
+	add(IDC_HOTKEY, T_CHOICE, P_SCHEDULE, LEFT, 72 + 6 * step, ACROSS, CARD_H, L"Next wallpaper from anywhere",
 		*taken ? L"Another app has these keys now" : L"By pressing these keys");
 
 	add(IDC_SAVER, T_SWITCH, P_SAVER, LEFT, 72, ACROSS, CARD_H, L"Use as my screensaver",
@@ -1241,6 +1265,8 @@ static void add_all(void) {
 	add(IDC_WAIT_TIME, T_ACTION, P_SAVER, LEFT, 276, ACROSS, CARD_H, L"When it starts",
 		L"Opens Windows' screensaver settings");
 	add(IDC_TRY_SAVER, T_ACTION, P_SAVER, LEFT, 344, ACROSS, CARD_H, L"See it now", L"With the settings that are saved");
+	add(IDC_SAVER_SPAN, T_SWITCH, P_SAVER, LEFT, 412, ACROSS, CARD_H, L"One picture across all monitors",
+		L"If off, a pattern for each or the same on all, as on the desktop");
 
 	static wchar_t recent[RECENT_SHOWN][20];
 	for (int i = 0; i < RECENT_SHOWN; i++) {
@@ -1255,8 +1281,7 @@ static void add_all(void) {
 	/* The favourites' own are made when there are some, and come after these to the Tab key. */
 	dialog.tall[P_GALLERY] = FAVOURITES_Y + PICK_H + 14 - VIEW_TOP;
 
-	/* Seven, so a little closer together. */
-	const int step = CARD_H + 4;
+	/* Seven here too. */
 	add_slider(IDC_LOOK_SIZE, 72, L"Pattern size", L"Finer or larger shapes", SIZE_LEAST, SIZE_MOST);
 	add_slider(IDC_BRIGHTNESS, 72 + step, L"Brightness", L"Dimmer is easier on the eyes", BRIGHTNESS_LEAST,
 		BRIGHTNESS_MOST);
@@ -1362,9 +1387,19 @@ static void take_looks(void) {
 	RedrawWindow(dialog.window, NULL, NULL, RDW_INVALIDATE | RDW_ALLCHILDREN);
 }
 
+/* How large text is to be, in percent, as Windows' accessibility settings have it. */
+static int text_scale(void) {
+	DWORD scale = 100, size = sizeof scale;
+	RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Accessibility", L"TextScaleFactor", RRF_RT_REG_DWORD, NULL, &scale, &size);
+	return scale < 100 ? 100 : scale > 225 ? 225 : (int)scale;
+}
+
 /* Sizes the window for its monitor, and puts it where Windows says or else in the middle. */
 static void place_window(int dpi, const RECT *place) {
 	MONITORINFO monitor = {.cbSize = sizeof monitor};
+	/* The whole window grows with the text, or that wouldn't fit. */
+	dialog.text_scale = text_scale();
+	dpi = MulDiv(dpi, dialog.text_scale, 100);
 	GetMonitorInfoW(place ? MonitorFromRect(place, MONITOR_DEFAULTTONEAREST) :
 		MonitorFromWindow(dialog.window, MONITOR_DEFAULTTONEAREST), &monitor);
 	RECT work = monitor.rcWork;
@@ -1425,6 +1460,8 @@ static void start(void) {
 	dialog.startup = dialog.startup_before = install_startup_get();
 	dialog.saver = dialog.saver_before = install_saver_get();
 	if (dialog.first_run && !install_is_temporary()) dialog.startup = true; /* it's in sight, to be turned off */
+	if (dialog.first_run) dialog.settings.lock_screen = settings_default().lock_screen;
+	while (dialog.own < OWN_COUNT - 1 && dialog.settings.own && !(dialog.settings.own >> dialog.own & 1)) dialog.own++;
 	if (!store_any_seed(&dialog.seed)) dialog.seed = store_new_seed();
 	dialog.kinds_seen = store_kinds_seen();
 	HINSTANCE instance = dialog.instance;
@@ -1659,8 +1696,17 @@ static void go_back(void) {
 	show_choice();
 }
 
+/* The colours to change are those that were clicked last. */
+static void show_own(int set) {
+	if (own_of_set(set) < 0 || own_of_set(set) == dialog.own) return;
+	dialog.own = own_of_set(set);
+	for (int i = 0; i < 4; i++) repaint(IDC_OWN + i);
+	InvalidateRect(dialog.scroller, NULL, FALSE);
+}
+
 /* Shows a pattern of the kind and colours given in the preview, chosen or not. */
 static void try_in_preview(int kind, int set) {
+	show_own(set);
 	remember();
 	settings_try_good(&dialog.settings, kind, set, store_new_seed(), GetSystemMetrics(SM_CXSCREEN),
 		GetSystemMetrics(SM_CYSCREEN), &dialog.seed);
@@ -1671,23 +1717,52 @@ static void try_in_preview(int kind, int set) {
 	show_choice();
 }
 
+/* After the user's own colours were changed: they're used from now on, and shown. */
+static void own_changed(void) {
+	int set = set_of_own(dialog.own);
+	settings_use(&dialog.settings, set, true);
+	tick(IDC_SETS + set, true);
+	repaint_tile(IDC_SETS + set);
+	for (int i = 0; i < 4; i++) repaint(IDC_OWN + i);
+	draw_gallery_again();
+	try_in_preview(dialog.shown.kind, set);
+}
+
+/* A function of Windows' library of dialogs. */
+static void *windows_dialog(const char *name) {
+	HMODULE library = LoadLibraryExW(L"comdlg32.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
+	return library ? (void *)GetProcAddress(library, name) : NULL;
+}
+
 static void choose_color(int number) {
 	static COLORREF custom[16];
-	uint32_t *color = &dialog.settings.own_colors[number];
-	for (int i = 0; i < 4; i++) custom[i] = of_number(dialog.settings.own_colors[i]);
+	uint32_t *color = &dialog.settings.own_colors[dialog.own][number];
+	for (int i = 0; i < 16; i++) custom[i] = of_number(dialog.settings.own_colors[i / 4 % OWN_COUNT][i % 4]);
 	CHOOSECOLORW choose = {.lStructSize = sizeof choose, .hwndOwner = dialog.window,
 		.rgbResult = of_number(*color), .lpCustColors = custom, .Flags = CC_RGBINIT | CC_FULLOPEN};
-	HMODULE library = LoadLibraryExW(L"comdlg32.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32);
-	BOOL(WINAPI *ask)(CHOOSECOLORW *) = library ? (void *)GetProcAddress(library, "ChooseColorW") : NULL;
+	BOOL(WINAPI *ask)(CHOOSECOLORW *) = windows_dialog("ChooseColorW");
 	if (!ask || !ask(&choose)) return;
 	COLORREF c = choose.rgbResult;
 	*color = (uint32_t)GetRValue(c) << 16 | (uint32_t)GetGValue(c) << 8 | GetBValue(c);
-	dialog.settings.own = true;
-	tick(IDC_SETS + SET_OWN, true);
-	repaint_tile(IDC_SETS + SET_OWN);
-	repaint(IDC_OWN + number);
-	draw_gallery_again();
-	try_in_preview(dialog.shown.kind, SET_OWN);
+	own_changed();
+}
+
+static void choose_colors_from_picture(void) {
+	enum { SIDE = 128 }; /* enough to tell its colours by */
+	static uint8_t pixels[SIDE * SIDE * 4];
+	wchar_t path[PATH_ROOM] = L"";
+	OPENFILENAMEW choose = {.lStructSize = sizeof choose, .hwndOwner = dialog.window, .lpstrFile = path, .nMaxFile = PATH_ROOM,
+		.lpstrFilter = L"Pictures\0*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.webp;*.heic;*.avif;*.tif;*.tiff;*.jxr\0All files\0*.*\0",
+		.lpstrTitle = L"Take colours from a picture", .Flags = OFN_FILEMUSTEXIST | OFN_HIDEREADONLY | OFN_NOCHANGEDIR | OFN_EXPLORER};
+	bool com = com_start();
+	BOOL(WINAPI *ask)(OPENFILENAMEW *) = windows_dialog("GetOpenFileNameW");
+	if (!ask || !ask(&choose)) return;
+	if (!com || !picture_read(path, pixels, SIDE, SIDE)) {
+		say(dialog.window, L"Windows can't read that file as a picture.", MB_ICONINFORMATION);
+		return;
+	}
+	swatch_of(pixels, SIDE * SIDE, dialog.settings.own_colors[dialog.own]);
+	own_changed();
 }
 
 static void set_bit(uint32_t *bits, int number, bool on) {
@@ -1698,10 +1773,10 @@ static void set_bit(uint32_t *bits, int number, bool on) {
 static bool ticked(int id, bool on) {
 	Settings *s = &dialog.settings;
 	if (id >= IDC_KINDS && id < IDC_KINDS + KIND_COUNT) set_bit(&s->kinds, id - IDC_KINDS, on);
-	else if (id >= IDC_SETS && id < IDC_SETS + SET_COUNT) set_bit(&s->sets, id - IDC_SETS, on);
-	else if (id == IDC_SETS + SET_MADE_UP) s->made_up = on;
-	else if (id == IDC_SETS + SET_OWN) s->own = on;
-	else if (id == IDC_SETS + SET_ACCENT) s->accent = on;
+	else if (id >= IDC_SETS && id < IDC_SETS + SET_NUMBERS) {
+		settings_use(s, id - IDC_SETS, on);
+		show_own(id - IDC_SETS);
+	}
 	else {
 		if (id == IDC_NIGHT) {
 			s->night_dims = on;
@@ -1709,9 +1784,10 @@ static bool ticked(int id, bool on) {
 			enable(IDC_NIGHT_TO, on);
 			want_pictures(false);
 		}
-		else if (id == IDC_LOCK) s->lock_screen = on;
+		else if (id == IDC_MODE) s->by_mode = on;
+		else if (id == IDC_DESKTOPS) s->all_desktops = on;
+		else if (id == IDC_SAVER_SPAN) s->saver_span = on;
 		else if (id == IDC_UPDATES) s->updates = on;
-		else if (id == IDC_BATTERY) s->battery_waits = on;
 		else if (id == IDC_STARTUP || id == IDC_STARTUP_FIRST) {
 			dialog.startup = on;
 			tick_startup(on);
@@ -1732,7 +1808,7 @@ static void command(int id);
 static void double_clicked(int id) {
 	if (id >= IDC_RECENT && id < IDC_RECENT + GALLERY_COUNT) {
 		if (dialog.gallery[id - IDC_RECENT] && use_preview()) EndDialog(dialog.window, IDOK);
-	} else if (id >= IDC_TRY_KINDS && id < IDC_TRY_SETS + SET_COUNT + 3) {
+	} else if (id >= IDC_TRY_KINDS && id < IDC_TRY_SETS + SET_NUMBERS) {
 		command(id);
 	} else if (is_kind(id) || is_set(id)) {
 		bool on = IsDlgButtonChecked(GetParent(control_of(id)->window), id) != BST_CHECKED;
@@ -1759,7 +1835,10 @@ static void choose_group(int group, bool on) {
 		for (int k = 0; k < KIND_COUNT; k++)
 			if (KINDS[k].family == (enum Family)group) set_bit(&s->kinds, k, on);
 	} else if (group == GROUP_SETS) s->sets = on ? (1u << SET_COUNT) - 1 : 0;
-	else s->made_up = s->own = s->accent = on;
+	else {
+		s->made_up = s->accent = on;
+		s->own = on ? ALL_OWN : 0;
+	}
 	fill();
 }
 
@@ -1841,9 +1920,21 @@ static void gallery_menu(HWND window) {
 	AppendMenuW(menu, MF_STRING, 1, L"Show in the preview");
 	AppendMenuW(menu, MF_STRING, 2, L"Use as my wallpaper");
 	AppendMenuW(menu, MF_STRING, 3, favourite ? L"Remove from favourites" : L"Add to favourites");
+	AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
+	static const struct {
+		const wchar_t *text, *word;
+	} others[] = {{L"Save this picture", L"--save"}, {L"Copy this picture", L"--copy"}, {L"Copy a link to it", L"--link"}};
+	for (int i = 0; i < (int)ARRAYSIZE(others); i++) AppendMenuW(menu, MF_STRING, (UINT_PTR)(4 + i), others[i].text);
 	int chosen = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY, at.left + px(8), at.bottom - px(8), 0,
 		dialog.window, NULL);
 	DestroyMenu(menu);
+	if (chosen >= 4) {
+		/* By a process of its own, as from the tray's menu: a large picture takes a while. */
+		wchar_t words[48];
+		_snwprintf(words, ARRAYSIZE(words), L"%ls %I64u", others[chosen - 4].word, (unsigned long long)seed);
+		HANDLE process = start_self(words);
+		if (process) CloseHandle(process);
+	}
 	if (chosen == 1 || chosen == 2) preview(seed);
 	if (chosen == 2 && use_preview()) EndDialog(dialog.window, IDOK);
 	if (chosen == 3) {
@@ -1897,7 +1988,7 @@ static void command(int id) {
 		try_in_preview(id - IDC_TRY_KINDS, dialog.shown.set);
 		return;
 	}
-	if (id >= IDC_TRY_SETS && id < IDC_TRY_SETS + SET_COUNT + 3) {
+	if (id >= IDC_TRY_SETS && id < IDC_TRY_SETS + SET_NUMBERS) {
 		try_in_preview(dialog.shown.kind, id - IDC_TRY_SETS);
 		return;
 	}
@@ -1937,6 +2028,7 @@ static void command(int id) {
 	case IDC_REMOVE:
 		if (take_away(dialog.window)) EndDialog(dialog.window, IDCANCEL);
 		return;
+	case IDC_OWN_PICTURE: choose_colors_from_picture(); return;
 	case IDC_WAIT_TIME: open_wait_time(dialog.window); return;
 	case IDC_TRY_SAVER: {
 		HANDLE process = start_self(L"/s");
@@ -1959,6 +2051,8 @@ static void command(int id) {
 		return;
 	case IDC_SECONDS:
 	case IDC_SHAPE:
+	case IDC_BATTERY:
+	case IDC_LOCK:
 	case IDC_FADE:
 	case IDC_FAVOURITES: choose_from_list(id); return;
 	case IDC_MONITORS:
@@ -2082,9 +2176,14 @@ static INT_PTR CALLBACK on_message(HWND window, UINT message, WPARAM w, LPARAM l
 		return TRUE;
 	case WM_SETTINGCHANGE:
 	case WM_SYSCOLORCHANGE:
+		if (text_scale() != dialog.text_scale) {
+			place_window((int)GetDpiForWindow(window), NULL);
+			want_pictures(true);
+		}
 		if (message == WM_SYSCOLORCHANGE || (l && lstrcmpiW((const wchar_t *)l, L"ImmersiveColorSet") == 0)) {
 			take_looks();
 			ui_accent_shades(dialog.settings.accent_colors);
+			dialog.settings.dark_now = dialog.loaded.dark_now = ui_is_dark();
 			if (dialog.settings.accent) show_choice();
 		}
 		return TRUE;

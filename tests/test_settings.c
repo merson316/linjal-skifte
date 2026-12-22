@@ -54,10 +54,10 @@ static void keeps_what_is_allowed(void) {
 	CHECK(s.sets == 0); /* nor with one's own */
 	s.look = (Look){0, -3, 900};
 	s.fade_ms = 12;
-	s.own_colors[2] = 0xff123456;
+	s.own_colors[0][2] = 0xff123456;
 	settings_fix(&s);
 	CHECK(s.look.size == SIZE_LEAST && s.look.brightness == BRIGHTNESS_LEAST);
-	CHECK(s.look.strength == STRENGTH_MOST && s.fade_ms == 1000 && s.own_colors[2] == 0x123456);
+	CHECK(s.look.strength == STRENGTH_MOST && s.fade_ms == 1000 && s.own_colors[0][2] == 0x123456);
 }
 
 static void picks_as_linjal_by_default(void) {
@@ -101,8 +101,8 @@ static void makes_up_colours_among_the_sets(void) {
 static void uses_own_colours(void) {
 	Settings s = settings_default();
 	s.sets = 1u << 5;
-	s.made_up = s.own = true;
-	s.own_colors[0] = 0x102030;
+	s.made_up = true, s.own = 1;
+	s.own_colors[0][0] = 0x102030;
 	int counts[3] = {0};
 	for (uint32_t seed = 0; seed < 600; seed++) {
 		uint64_t used, again;
@@ -118,9 +118,9 @@ static void uses_own_colours(void) {
 
 static void uses_the_accent_colours(void) {
 	Settings s = settings_default();
-	CHECK(!s.accent && s.save_shape == SAVE_AS_MONITOR && !s.lock_screen);
+	CHECK(!s.accent && s.save_shape == SAVE_AS_MONITOR && s.lock_screen == LOCK_SAME);
 	s.sets = 1u << 5;
-	s.made_up = s.own = s.accent = true;
+	s.made_up = s.accent = true, s.own = 1;
 	s.accent_colors[0] = 0x102030;
 	s.accent_colors[3] = 0xa0b0c0;
 	int count = 0;
@@ -134,7 +134,7 @@ static void uses_the_accent_colours(void) {
 	}
 	CHECK(count > 100 && count < 200);
 	s.sets = 0;
-	s.made_up = s.own = false;
+	s.made_up = false, s.own = 0;
 	settings_fix(&s);
 	CHECK(s.sets == 0); /* it's enough by itself */
 	uint64_t used;
@@ -170,7 +170,7 @@ static void keeps_old_seeds(void) {
 	CHECK(kept > 0 && kept < 20);
 	/* Own and made up colours were dealt over the twelve sets there were. */
 	s = settings_default();
-	s.made_up = s.own = true;
+	s.made_up = true, s.own = 1;
 	int counts[3] = {0};
 	for (uint32_t seed = 0; seed < 4000; seed++) {
 		Pattern p = settings_pick(&s, SEED_FIRST | seed, &used);
@@ -253,7 +253,7 @@ static void picks_unlike_the_last(void) {
 	for (int i = 0; i < FAMILY_COUNT; i++) CHECK(r.families[i] > 800 && r.families[i] < 1200);
 	/* Own and made up colours are sets like others. */
 	s.sets = 1 | 1u << 4;
-	s.made_up = s.own = true;
+	s.made_up = true, s.own = 1;
 	r = repeats_in(&s, 500, RECENT_COUNT);
 	CHECK(r.kinds == 0 && r.sets == 0);
 	/* With less to choose from it's at least not the same twice in a row. */
@@ -273,7 +273,7 @@ static void picks_unlike_the_last(void) {
 
 static void picks_what_is_asked(void) {
 	Settings s = settings_default();
-	s.made_up = s.own = s.accent = true;
+	s.made_up = s.accent = true, s.own = 1;
 	for (int i = 0; i < KIND_COUNT * 2; i++) { /* each kind, and each set, twice */
 			int kind = i % KIND_COUNT, set = i % (SET_COUNT + 3);
 			uint64_t used, again;
@@ -286,7 +286,7 @@ static void picks_what_is_asked(void) {
 	CHECK(settings_pick_like(&s, -1, 3, 5, &used).set == 3);
 	/* A set that isn't wanted can't be had: the kind still is. */
 	s.sets = 1;
-	s.made_up = s.own = s.accent = false;
+	s.made_up = s.accent = false, s.own = 0;
 	Pattern p = settings_pick_like(&s, K_RINGS, 4, 5, &used);
 	CHECK(p.kind == K_RINGS && p.set == 0);
 }
@@ -295,7 +295,7 @@ static void tries_what_is_not_chosen(void) {
 	Settings s = settings_default();
 	s.kinds = 1u << K_TRIANGLES;
 	s.sets = 1u << 0;
-	s.made_up = s.own = s.accent = false;
+	s.made_up = s.accent = false, s.own = 0;
 	for (int i = 0; i < KIND_COUNT; i++) {
 		int set = i % (SET_COUNT + 3);
 		uint64_t used, again;
@@ -315,7 +315,7 @@ static void tries_what_is_not_chosen(void) {
 
 static void keeps_exact_seeds(void) {
 	Settings s = settings_default();
-	s.made_up = s.own = true;
+	s.made_up = true, s.own = 1;
 	for (uint32_t i = 0; i < 300; i++) {
 		uint64_t used, again;
 		Pattern p = settings_pick(&s, i, &used);
@@ -336,7 +336,7 @@ static void keeps_exact_seeds(void) {
 	}
 	/* Its own colours are as they are now. */
 	Settings mine = s;
-	mine.own_colors[0] = 0x123456;
+	mine.own_colors[0][0] = 0x123456;
 	uint64_t used;
 	CHECK(settings_pick(&mine, seed_exact(5, SET_OWN), &used).colors[0].g == 0x34);
 	/* Those that seeds can't give aren't kept. */
@@ -397,7 +397,7 @@ static void takes_over_old_choices(void) {
  * since 1.0, or wallpapers in use would change. */
 static void gives_seeds_their_colors(void) {
 	Settings s = settings_default();
-	s.made_up = s.own = s.accent = true;
+	s.made_up = s.accent = true, s.own = 1;
 	s.sets = 1u << 3 | 1u << 9 | 1;
 	static const struct {
 		uint64_t seed;
@@ -444,7 +444,7 @@ static void changes_colours(void) {
 	}
 	Settings a = settings_default(), b = a;
 	b.wallpaper_minutes = 5;
-	b.own_colors[0] = 1;
+	b.own_colors[0][0] = 1;
 	CHECK(settings_look_alike(&a, &b));
 	b.look.size = 150;
 	CHECK(!settings_look_alike(&a, &b));
@@ -477,7 +477,68 @@ static void fixes_the_new_choices(void) {
 	CHECK(!seed_is_link(seed_exact(7, SET_OWN)));
 }
 
+static void has_several_own_colours(void) {
+	Settings s = settings_default();
+	CHECK(!s.own && settings_sets(&s) == SET_COUNT && s.own_colors[0][0] == 0x10243d);
+	s.sets = 0;
+	s.own = 1u << 2 | 1u << 3 | 1u << 9;
+	settings_fix(&s);
+	CHECK(s.own == (1u << 2 | 1u << 3) && s.sets == 0 && settings_sets(&s) == 2);
+	s.own_colors[2][0] = 0x102030;
+	s.own_colors[3][0] = 0x405060;
+	int counts[2] = {0};
+	for (uint32_t seed = 0; seed < 200; seed++) {
+		uint64_t used, again;
+		Pattern p = settings_pick(&s, seed, &used);
+		int place = own_of_set(p.set);
+		CHECK(place == 2 || place == 3);
+		CHECK(p.colors[0].r == (place == 2 ? 0x10 : 0x40));
+		counts[place - 2]++;
+		/* Kept exact it has the same colours whatever is chosen, in files too. */
+		uint64_t exact = seed_kept(seed_kept(seed_exact(used, p.set)));
+		Settings other = settings_default();
+		memcpy(other.own_colors, s.own_colors, sizeof s.own_colors);
+		CHECK(seed_set_of(exact) == p.set && same(settings_pick(&other, exact, &again), p) && again == exact);
+	}
+	CHECK(counts[0] > 60 && counts[1] > 60);
+	for (int i = 0; i < OWN_COUNT; i++) {
+		int set = set_of_own(i);
+		CHECK(own_of_set(set) == i && set_is_offered(set) && settings_colors(&s, set) == s.own_colors[i]);
+		uint64_t used;
+		CHECK(settings_try(&s, K_RINGS, set, 9, &used).set == set && seed_set_of(used) == set);
+		settings_use(&s, set, true);
+		CHECK(settings_uses(&s, set));
+		settings_use(&s, set, false);
+		CHECK(!settings_uses(&s, set));
+	}
+	CHECK(own_of_set(SET_ACCENT) == -1 && own_of_set(SET_LINK) == -1 && !set_is_offered(SET_LINK) && !set_is_offered(SET_RETIRED));
+	CHECK(settings_colors(&s, 3) == NULL && settings_colors(&s, SET_ACCENT) == s.accent_colors);
+	CHECK(!strcmp(colors_name(set_of_own(3)), "Your colours 4"));
+	/* The others don't change what the first gives, nor what a seed from before gives. */
+	Settings a = settings_default(), b = a;
+	a.own = 1;
+	b.own = 1;
+	b.own_colors[1][0] ^= 1;
+	CHECK(settings_look_alike(&a, &b));
+	b.own_colors[0][0] ^= 1;
+	CHECK(!settings_look_alike(&a, &b));
+}
+
+static void fixes_the_choices_of_1_5(void) {
+	Settings s = settings_default();
+	CHECK(s.lock_screen == LOCK_SAME && s.battery_waits == BATTERY_NEVER && !s.by_mode && !s.all_desktops && !s.saver_span);
+	s.battery_waits = 7;
+	s.lock_screen = -1;
+	s.save_shape = 9;
+	settings_fix(&s);
+	CHECK(s.lock_screen == LOCK_SAME && s.battery_waits == BATTERY_NEVER && s.save_shape == SAVE_AS_MONITOR);
+	/* What was on in 1.4 means what it did. */
+	CHECK(BATTERY_ALWAYS == 1 && LOCK_ITS_OWN == 1);
+}
+
 int main(void) {
+	has_several_own_colours();
+	fixes_the_choices_of_1_5();
 	puts_back_defaults();
 	keeps_what_is_allowed();
 	picks_as_linjal_by_default();

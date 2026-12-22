@@ -1,6 +1,7 @@
 /* A still pattern on each monitor, fading to another now and then. Between fades nothing runs. */
 #include "saver.h"
 
+#include <limits.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -25,7 +26,7 @@ typedef struct {
 
 typedef struct {
 	HWND window;
-	int w, h;
+	int w, h, x, y; /* on the desktop */
 	Picture shown, next;
 	uint64_t shown_seed, next_seed;
 	Recent recent;
@@ -64,25 +65,69 @@ static bool make(Picture *picture, int w, int h) {
 	return true;
 }
 
+#define WHOLE_MOST (16384 * 8640) /* pixels of a picture across all monitors */
+
+static Look look_now(void) {
+	SYSTEMTIME now;
+	GetLocalTime(&now);
+	return look_at(&saver.settings, now.wHour * 60 + now.wMinute);
+}
+
+/* A new one of this size for a screen, unlike what the screen has had and `others`, which has room for
+ * that as well. */
+static uint64_t choose(Display *screen, uint64_t *others, int count, int w, int h) {
+	const Settings *s = &saver.settings;
+	const Recent *recent = &screen->recent;
+	uint64_t seed = 0;
+	memcpy(&others[count], recent->seeds, sizeof recent->seeds);
+	if (!store_bring_back(s, others, count + recent->count, recent->count ? recent->seeds : NULL, &seed))
+		settings_pick_good(s, store_new_seed(), others, count + recent->count, w, h, &seed);
+	recent_add(&screen->recent, seed);
+	return seed;
+}
+
+/* One picture for all screens, each of which gets its part. False if it's too large. */
+static bool draw_across(void) {
+	int left = INT_MAX, top = INT_MAX, right = INT_MIN, bottom = INT_MIN;
+	for (int i = 0; i < saver.count; i++) {
+		const Display *screen = &saver.screens[i];
+		if (screen->x < left) left = screen->x;
+		if (screen->y < top) top = screen->y;
+		if (screen->x + screen->w > right) right = screen->x + screen->w;
+		if (screen->y + screen->h > bottom) bottom = screen->y + screen->h;
+	}
+	int w = right - left, h = bottom - top;
+	if (w > RASTER_MOST || h > RASTER_MOST || (int64_t)w * h > WHOLE_MOST) return false;
+	uint8_t *pixels = malloc((size_t)w * h * 4);
+	if (!pixels) return false;
+	uint64_t others[MOST_SCREENS + RECENT_COUNT], seed = choose(&saver.screens[0], others, 0, w, h);
+	Look look = look_now();
+	Pattern pattern = look_colors(store_pick(&saver.settings, seed, &seed), &look);
+	bool drawn = draw_pattern_sized(&pattern, saver.settings.look.size, w, h, pixels);
+	for (int i = 0; drawn && i < saver.count; i++) {
+		Display *screen = &saver.screens[i];
+		if (!make(&screen->next, screen->w, screen->h)) continue;
+		screen->next_seed = seed_is_link(seed) ? seed : seed_exact(seed, pattern.set);
+		for (int row = 0; row < screen->h; row++)
+			memcpy(&screen->next.pixels[(size_t)row * screen->w * 4],
+				&pixels[((size_t)(screen->y - top + row) * w + (size_t)(screen->x - left)) * 4], (size_t)screen->w * 4);
+	}
+	free(pixels);
+	return drawn;
+}
+
 static DWORD WINAPI draw_next(void *unused) {
 	(void)unused;
 	const Settings *s = &saver.settings;
 	uint64_t others[MOST_SCREENS + RECENT_COUNT], seed = 0;
-	for (int i = 0; i < saver.count; i++) {
+	bool across = s->saver_span && saver.count > 1 && draw_across();
+	for (int i = 0; i < saver.count && !across; i++) {
 		Display *screen = &saver.screens[i];
 		/* Unlike what the screens before it are getting, and what it had itself. */
-		if (i == 0 || !s->one_for_all) {
-			memcpy(&others[i], screen->recent.seeds, sizeof screen->recent.seeds);
-			const Recent *recent = &screen->recent;
-			if (!store_bring_back(s, others, i + recent->count, recent->count ? recent->seeds : NULL, &seed))
-				settings_pick_good(s, store_new_seed(), others, i + recent->count, screen->w, screen->h, &seed);
-			recent_add(&screen->recent, seed);
-		}
+		if (i == 0 || !s->one_for_all) seed = choose(screen, others, i, screen->w, screen->h);
 		others[i] = seed;
 		if (!make(&screen->next, screen->w, screen->h)) continue;
-		SYSTEMTIME now;
-		GetLocalTime(&now);
-		Look look = look_at(s, now.wHour * 60 + now.wMinute);
+		Look look = look_now();
 		Pattern pattern = look_colors(store_pick(s, seed, &seed), &look);
 		screen->next_seed = seed_is_link(seed) ? seed : seed_exact(seed, pattern.set);
 		if (!draw_pattern_sized(&pattern, s->look.size, screen->w, screen->h, screen->next.pixels)) drop(&screen->next);
@@ -236,7 +281,7 @@ static void add_screen(HWND parent, RECT place) {
 	HWND window = CreateWindowExW(parent ? 0 : WS_EX_TOPMOST | WS_EX_TOOLWINDOW, SAVER_CLASS,
 		APP_TITLE, (parent ? WS_CHILD : WS_POPUP) | WS_VISIBLE, place.left, place.top, w, h, parent,
 		NULL, saver.instance, NULL);
-	if (window) saver.screens[saver.count++] = (Display){.window = window, .w = w, .h = h};
+	if (window) saver.screens[saver.count++] = (Display){.window = window, .w = w, .h = h, .x = place.left, .y = place.top};
 }
 
 static BOOL CALLBACK add_monitor(HMONITOR monitor, HDC dc, RECT *place, LPARAM unused) {

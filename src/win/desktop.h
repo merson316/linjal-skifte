@@ -33,11 +33,24 @@ void desktop_only_on(const wchar_t *key);
 
 bool desktop_render(enum Render what, const uint64_t *wanted);
 
-/* Draws what's on the desktop again, in 8K, into the user's own pictures and shows them there. */
-bool desktop_save_pictures(void);
+/* Gives the virtual desktop that's shown now the pictures that the monitors were last given, in place of
+ * any others there. Takes about a second, as it looks more than once. */
+void desktop_same_here(void);
 
-/* Copies a link to each pattern on the desktop, on a line of its own. How many; 0 if it failed. */
-int desktop_copy_links(void);
+/* What the main monitor shows, if it's Skifte's, and the accent colours it was drawn with, which stay
+ * if they aren't known. */
+bool desktop_main_seed(uint64_t *seed, uint32_t accent[4]);
+
+/* These are for what's on the desktop, or for the pattern of a seed if there's one. */
+
+/* Draws it again, large, into the user's own pictures and shows them there. */
+bool desktop_save_pictures(const uint64_t *seed);
+
+/* Copies a link to each pattern, on a line of its own. How many; 0 if it failed. */
+int desktop_copy_links(const uint64_t *seed);
+
+/* Copies the picture itself, as large as the monitor: the main one's, if there are several. */
+bool desktop_copy_picture(const uint64_t *seed);
 
 /* Adds what the monitors show to the favourites, or takes it away if it's there: how many were added,
  * less than 0 for those taken away, 0 if nothing could be, FAVOURITES_NO_ROOM if there are too many. */

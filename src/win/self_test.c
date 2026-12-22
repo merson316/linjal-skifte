@@ -11,7 +11,9 @@
 #include "lock.h"
 #include "store.h"
 #include "update.h"
+#include "png.h"
 #include "core/link.h"
+#include "core/swatch.h"
 
 #define EXPECT(x) \
 	do { \
@@ -22,16 +24,22 @@
 static int settings(void) {
 	Settings usual = settings_default(), got = store_load();
 	memcpy(usual.accent_colors, got.accent_colors, sizeof usual.accent_colors); /* Windows' own */
+	usual.dark_now = got.dark_now;
+	usual.lock_screen = LOCK_OFF; /* unless it's chosen */
 	EXPECT(memcmp(&got, &usual, sizeof got) == 0);
 	Settings mine = usual;
 	mine.wallpaper_minutes = 1440;
 	mine.saver_seconds = 10;
 	mine.kinds = 1u << K_WASH | 1;
 	mine.sets = 1u << 11;
-	mine.made_up = mine.own = mine.one_for_all = mine.battery_waits = mine.paused = true;
-	mine.accent = mine.lock_screen = true;
+	mine.made_up = mine.one_for_all = mine.paused = mine.accent = true;
+	mine.own = 1 | 1u << 3;
+	mine.own_colors[3][2] = 0xabcdef;
+	mine.battery_waits = BATTERY_SAVER;
+	mine.lock_screen = LOCK_ITS_OWN;
+	mine.by_mode = mine.all_desktops = mine.saver_span = true;
 	mine.save_shape = SAVE_WIDE;
-	mine.own_colors[3] = 0xfedcba;
+	mine.own_colors[0][3] = 0xfedcba;
 	mine.look = (Look){150, 60, 20};
 	mine.fade_ms = 3000;
 	mine.span = mine.night_dims = true;
@@ -106,7 +114,7 @@ static int settings(void) {
 	EXPECT(store_change_favourites(kept, 2, true, &mine) == 2 && store_favourites(favourites) == 2);
 	/* Its colours stay, whatever the user's own become. */
 	Settings others = mine;
-	others.own_colors[3] = 0x123456;
+	others.own_colors[0][3] = 0x123456;
 	EXPECT(store_pick(&others, kept[0], &used).colors[3].b == 0xba);
 	EXPECT(favourites[0] == kept[0] && favourites[1] == kept[1] && store_is_favourite(seed));
 	EXPECT(store_pick(&mine, kept[0], &used).colors[3].b == 0xba && used == kept[0]);
@@ -290,6 +298,42 @@ static int restore(void) {
 	return 0;
 }
 
+/* The colours of a picture that's written here: half black, half orange. */
+static int picture(void) {
+	enum { W = 200, H = 60, SIDE = 32 };
+	static uint8_t pixels[W * H * 4], small[SIDE * SIDE * 4];
+	wchar_t path[PATH_ROOM];
+	uint32_t colors[4];
+	EXPECT(com_start() && store_path(L"colours.png", path));
+	for (int i = W * H / 2; i < W * H; i++) pixels[i * 4 + 1] = 0x80, pixels[i * 4 + 2] = 0xff;
+	EXPECT(png_write(path, pixels, W, H) && picture_read(path, small, SIDE, SIDE));
+	EXPECT(small[0] == 0 && small[2] == 0 && small[sizeof small - 4] == 0 && small[sizeof small - 3] == 0x80 && small[sizeof small - 2] == 0xff);
+	swatch_of(small, SIDE * SIDE, colors);
+	EXPECT(colors[0] == 0x000000 || colors[0] == 0xff8000);
+	DeleteFileW(path);
+	EXPECT(!picture_read(path, small, SIDE, SIDE));
+	return 0;
+}
+
+/* The lock screen is to be what the main monitor shows. */
+static int lock_same(void) {
+	Settings s = settings_default();
+	uint64_t seed;
+	uint32_t accent[4];
+	wchar_t kept[PATH_ROOM], first[PATH_ROOM], second[PATH_ROOM], text[24];
+	EXPECT(s.lock_screen == LOCK_SAME && com_start() && store_save(&s));
+	EXPECT(desktop_main_seed(&seed, accent) && lock_next());
+	_snwprintf(text, ARRAYSIZE(text), L"%I64u", (unsigned long long)seed_kept(seed));
+	store_get(L"lock-screen", L"seed", kept);
+	EXPECT(wcscmp(kept, text) == 0);
+	store_get(L"lock-screen", L"shown", first);
+	EXPECT(lock_next()); /* there's nothing to change */
+	store_get(L"lock-screen", L"shown", second);
+	EXPECT(*first && wcscmp(first, second) == 0);
+	EXPECT(lock_restore() != RESTORE_FAILED);
+	return 0;
+}
+
 static int64_t size_of(const wchar_t *path) {
 	WIN32_FILE_ATTRIBUTE_DATA about;
 	if (!GetFileAttributesExW(path, GetFileExInfoStandard, &about)) return -1;
@@ -301,7 +345,7 @@ static int lock_screen(void) {
 	wchar_t first[PATH_ROOM], second[PATH_ROOM], path[PATH_ROOM];
 	EXPECT(com_start());
 	EXPECT(!lock_next()); /* not while it isn't chosen */
-	s.lock_screen = true;
+	s.lock_screen = LOCK_ITS_OWN;
 	EXPECT(store_save(&s));
 	EXPECT(lock_next());
 	store_get(L"lock-screen", L"shown", first);
@@ -353,6 +397,8 @@ static int update(void) {
 
 int self_test(const wchar_t *part) {
 	if (lstrcmpiW(part, L"lock-screen") == 0) return lock_screen();
+	if (lstrcmpiW(part, L"lock-same") == 0) return lock_same();
+	if (lstrcmpiW(part, L"picture") == 0) return picture();
 	if (lstrcmpiW(part, L"update") == 0) return update();
 	if (lstrcmpiW(part, L"settings") == 0) return settings();
 	if (lstrcmpiW(part, L"old-files") == 0) return old_files();

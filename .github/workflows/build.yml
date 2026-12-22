@@ -11,6 +11,10 @@ jobs:
   build:
     runs-on: ubuntu-26.04
     timeout-minutes: 25
+    permissions:
+      contents: read
+      id-token: write     # these two are for the proof of origin
+      attestations: write
     steps:
       - uses: actions/checkout@v7
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64-win32
@@ -21,6 +25,11 @@ jobs:
         with:
           name: Skifte
           path: build/Skifte.exe
+      # GitHub signs that this file was made here, from this commit. `gh attestation verify` checks it.
+      - if: github.ref == 'refs/heads/main'
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: build/Skifte.exe
   windows:
     needs: build
     runs-on: windows-2025

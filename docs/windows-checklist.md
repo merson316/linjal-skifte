@@ -10,7 +10,13 @@ signed: choose "More info", then "Run anyway".
 - [ ] Start `Skifte.exe` for the first time. The settings open, and nothing changes until Save.
 - [ ] Press Save. The pattern from the preview appears within a few seconds, on every monitor, and
       the icon is by the clock (perhaps behind the small arrow).
-- [ ] Double-click the icon. The wallpaper changes, to a different one on each monitor.
+- [ ] Click the icon. The wallpaper changes, to a different one on each monitor. A double click changes it once too.
+- [ ] Choose "Copy this picture", and paste it into Paint or a chat. It's as large as the main monitor.
+- [ ] Turn on "The same on every virtual desktop", make a second desktop (Win+Ctrl+D) and change the wallpaper. Switch
+      between the two: within about a second both show the newest one.
+- [ ] Turn on "Go with light and dark mode", save, and switch Windows to dark. A dark wallpaper comes within
+      a few seconds, and a light one when you switch back.
+- [ ] Choose "In Energy saver" under "Wait to save power" and turn Energy saver on. The menu says that changes wait.
 - [ ] Right-click the icon. The menu is dark if Windows is. Previous brings the last one back; Save
       this picture opens `Pictures\Skifte` with an 8K copy.
 - [ ] Choose "Copy a link to it". A note says it's copied; pasted in a browser, it opens the same
@@ -33,6 +39,7 @@ signed: choose "More info", then "Run anyway".
 
 - [ ] Turn on "Use as my screensaver" and press Save. Windows asks for approval. "When it starts"
       opens Windows' own dialog with Skifte chosen and a small preview running.
+- [ ] With two monitors, turn on "One picture across all monitors": it goes on from one to the next.
 - [ ] Press Preview there. A pattern covers each monitor and fades to others; a key, a click or
       the mouse ends it.
 
@@ -43,6 +50,10 @@ signed: choose "More info", then "Run anyway".
       only the tick changes. "Use this as my wallpaper" puts the previewed pattern on the desktop.
 - [ ] After an update from 1.3 with every pattern ticked, Heat map and Dither are ticked, and marked New until
       they're tried.
+- [ ] Under Colours, click "Your colours 2", then "Take them from a picture..." and choose a photo. The four swatches
+      and the tile get its colours, and the first palette stays.
+- [ ] Right-click a picture in the gallery. Save, Copy this picture and Copy a link are for that one, not the wallpaper.
+- [ ] Set Windows' text size (Accessibility) to 150%. The whole window grows, up to what the screen has room for.
 - [ ] Another shows a new take on the preview's pattern; Random, any of the ticked ones.
 - [ ] Scroll the patterns with the wheel, by dragging the thin bar and with Tab. Nothing is clicked by
       scrolling, and the tick's corner looks right when the mouse is over it.
@@ -55,7 +66,7 @@ signed: choose "More info", then "Run anyway".
 - [ ] Change Windows between light and dark while it's open. It follows.
 - [ ] With Tab, the arrows and Space everything can be reached and chosen, and you see where you are.
 - [ ] Drag it to a monitor with another scaling, if you have one. It changes size once, smoothly.
-- [ ] On a laptop, turn on "Wait while on battery" and unplug. It changes once you plug in.
+- [ ] On a laptop, choose "On battery" under "Wait to save power" and unplug. It changes once you plug in.
 
 **Several monitors**
 
@@ -69,7 +80,9 @@ signed: choose "More info", then "Run anyway".
 - [ ] Choose each of the keys under Schedule, save, and press them from another program.
 - [ ] On the first start, "Start when I sign in" is ticked at the bottom. Sign out and in: Skifte runs, without a note.
 - [ ] With 1.4 running, start this one: it offers to take over, and does.
-- [ ] Turn on the lock screen. Change the brightness and save: the lock screen has the same pattern with the new brightness.
+- [ ] Lock the PC after a first start: the lock screen has the main monitor's pattern, and follows Next and Previous.
+- [ ] After an update from 1.4 the lock screen is as it was, whether it was on or off.
+- [ ] Choose "A pattern of its own" for the lock screen. Change the brightness and save: the lock screen has the same pattern with the new brightness.
 
 **Looks and weight**
 

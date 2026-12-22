@@ -49,8 +49,8 @@ static void gives_what_there_is(void) {
 	/* Nothing but one colour to choose from: it's given all the same. */
 	Settings s = settings_default();
 	s.sets = 0;
-	s.own = true;
-	for (int i = 0; i < 4; i++) s.own_colors[i] = 0x204060;
+	s.own = 1;
+	for (int i = 0; i < 4; i++) s.own_colors[0][i] = 0x204060;
 	uint64_t used, none = 0;
 	CHECK(settings_pick_good(&s, 5, &none, 0, 1920, 1080, &used).set == SET_OWN);
 	CHECK(settings_try_good(&s, K_RINGS, 3, 5, 1080, 1920, &used).kind == K_RINGS);
@@ -58,7 +58,37 @@ static void gives_what_there_is(void) {
 	CHECK(pattern_worth(&p, 100, 0, 0) == 1 && pattern_worth(&p, 200, 30000, 10) >= 0);
 }
 
+static void goes_with_windows(void) {
+	Settings s = settings_default();
+	s.by_mode = true;
+	for (int dark = 0; dark < 2; dark++) {
+		s.dark_now = dark;
+		int suited = 0;
+		for (uint32_t i = 0; i < 60; i++) {
+			uint64_t used, again, none = 0;
+			Pattern p = settings_pick_good(&s, i * 7919, &none, 0, 1920, 1080, &used);
+			suited += pattern_suits(&p, 100, 1920, 1080, dark) >= 1;
+			/* A seed gives the same whichever way Windows is. */
+			s.dark_now = !dark;
+			CHECK(settings_pick(&s, used, &again).seed == p.seed && again == used);
+			s.dark_now = dark;
+		}
+		if (suited < 60) printf("dark %d: %d of 60\n", dark, suited);
+		CHECK(suited >= 59);
+	}
+	/* With nothing but dark colours there's still one for a light Windows. */
+	s.sets = 0;
+	s.own = 1;
+	for (int i = 0; i < 4; i++) s.own_colors[0][i] = 0x101010 * (uint32_t)(i + 1);
+	s.dark_now = false;
+	uint64_t used, none = 0;
+	CHECK(settings_pick_good(&s, 5, &none, 0, 1920, 1080, &used).set == SET_OWN);
+	/* It takes no part in trying one out. */
+	CHECK(settings_try_good(&s, K_RINGS, 0, 5, 1920, 1080, &used).set == 0);
+}
+
 int main(void) {
+	goes_with_windows();
 	tells_empty_ones();
 	passes_over_them();
 	gives_what_there_is();

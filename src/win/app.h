@@ -43,8 +43,12 @@
 #define IDC_NIGHT_TO 134
 #define IDC_STARTUP_FIRST 135 /* the same as IDC_STARTUP, in sight on the first start */
 #define IDC_BACK 132 /* the pattern that the preview showed before */
+#define IDC_OWN_PICTURE 136
+#define IDC_DESKTOPS 137
+#define IDC_SAVER_SPAN 138
+#define IDC_MODE 139
 #define IDC_KINDS 200 /* and on, the tick of each */
-#define IDC_SETS 300  /* the same, then the made up colours, the user's own and the accent's */
+#define IDC_SETS 300  /* the same, by the numbers in core/settings.h, which leave two out */
 #define IDC_OWN 330   /* the four colours */
 #define IDC_PAGES 400
 #define IDC_TRY_KINDS 600 /* the tiles, to try one in the preview */

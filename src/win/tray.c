@@ -6,6 +6,7 @@
 #include <wtsapi32.h>
 
 #include <stdio.h>
+#include <string.h>
 
 #include "core/schedule.h"
 #include "desktop.h"
@@ -18,21 +19,28 @@
 #define RENDER_MOST_MS 60000 /* then it's taken to have hung */
 #define SETTLE_MS 2000       /* for a change of monitors to be over */
 
-enum { TIMER_CHANGE = 1, TIMER_SETTLE, TIMER_ACCENT, TIMER_NIGHT, TIMER_ICON };
+enum { TIMER_CHANGE = 1, TIMER_SETTLE, TIMER_ACCENT, TIMER_NIGHT, TIMER_ICON, TIMER_MODE };
 #define ICON_AGAIN_MS 5000
 #define ICON_TRIES 24
 #define HOTKEY_NEXT 1
 enum {
-	MENU_NEXT = 1, MENU_PREVIOUS, MENU_SAVE, MENU_LINK, MENU_FAVOURITE, MENU_OPEN_LINK, MENU_PAUSE,
+	MENU_NEXT = 1, MENU_PREVIOUS, MENU_SAVE, MENU_COPY, MENU_LINK, MENU_FAVOURITE, MENU_OPEN_LINK, MENU_PAUSE,
 	MENU_SETTINGS, MENU_UPDATE, MENU_QUIT,
 	MENU_MINUTES = 100, /* and on, one for each of MINUTES */
 	MENU_SCREEN = 200,  /* and on, ten for each monitor: these */
 };
 
-enum { ON_NEXT, ON_PREVIOUS, ON_SAVE, ON_LINK, ON_FAVOURITE, ON_NO_KIND, ON_NO_SET };
+enum { ON_NEXT, ON_PREVIOUS, ON_SAVE, ON_LINK, ON_FAVOURITE, ON_NO_KIND, ON_NO_SET, ON_COPY };
 
 const wchar_t *const MINUTES_TEXT[MINUTES_COUNT] = {L"1 minute", L"5 minutes", L"15 minutes",
 	L"30 minutes", L"1 hour", L"4 hours", L"12 hours", L"1 day"};
+
+/* GUID_SESSION_DISPLAY_STATUS: of this user's own session, so also right over Remote Desktop. */
+static const GUID DISPLAY_STATUS = {0x2b84c20e, 0xad23, 0x4ddf, {0x93, 0xdb, 0x05, 0xff, 0xbd, 0x7e, 0xfc, 0xa5}};
+/* GUID_POWER_SAVING_STATUS, and GUID_ENERGY_SAVER_STATUS, which is in its place since Windows 11 24H2.
+ * Both are 0 while it's off. */
+static const GUID BATTERY_SAVER_STATUS = {0xe00958c0, 0xc213, 0x4ace, {0xac, 0x77, 0xfe, 0xcc, 0xed, 0x2e, 0xee, 0xa5}};
+static const GUID ENERGY_SAVER_STATUS = {0x550e8400, 0xe29b, 0x41d4, {0xa7, 0x16, 0x44, 0x66, 0x55, 0x44, 0x00, 0x00}};
 
 static struct {
 	HWND window;
@@ -48,6 +56,13 @@ static struct {
 	enum Render asked; /* what the user asked for while it was drawing */
 	uint64_t seed;     /* the pattern asked for, if has_seed */
 	int night;         /* whether it was night when last looked: 1 if so, 0 if not, -1 not yet */
+	int mode;          /* the same of Windows being dark, when the last new pattern was chosen */
+	bool saving[2];    /* Windows' Energy saver is on, by each of the two ways it says so */
+	bool clicked_twice; /* the button that's let go next was for a double click, which has been seen to */
+	DWORD clicked;     /* when the icon was last clicked, by the time of messages */
+	HKEY desktops;     /* where Windows keeps which virtual desktop is shown; NULL while that isn't watched */
+	HANDLE switched;   /* set when it changes */
+	BYTE desktop[16];  /* the one that was shown last */
 	bool has_seed;
 	wchar_t on[SCREEN_KEY];       /* the one monitor that's asked for, if it isn't all */
 	Screen screens[SCREENS_MOST]; /* as the menu has them */
@@ -74,7 +89,7 @@ static bool show_icon(DWORD action) {
 		.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP | NIF_SHOWTIP, .uCallbackMessage = TRAY_ICON,
 		.hIcon = tray.icon};
 	lstrcpynW(data.szTip, tray.settings.paused ? APP_TITLE L" (paused)\nRight-click to resume" :
-		APP_TITLE L"\nDouble-click for another wallpaper, right-click for more",
+		APP_TITLE L"\nClick for another wallpaper, right-click for more",
 		ARRAYSIZE(data.szTip));
 	return Shell_NotifyIconW(action, &data);
 }
@@ -150,6 +165,7 @@ static void told(int what, int count) {
 	if (what == TOLD_LEFT_OUT)
 		tell(L"Opened, but not all of it", count & LEFT_MOTION ? L"The pattern moves on Linjal. Here it stands still." :
 			L"Skifte leaves out the margin or borders it has on Linjal.");
+	if (what == TOLD_PICTURE) tell(L"Picture copied", L"Paste it wherever you like.");
 	if (what == TOLD_REMOVED) tell(L"Taken out of your favourites", L"It won't come back by itself.");
 	if (what == TOLD_NO_FAVOURITE) tell(L"Nothing to add", L"There's no pattern of Skifte's on the desktop.");
 	if (what == TOLD_NO_LINK)
@@ -189,9 +205,30 @@ static void wait_for_night(void) {
 	SetCoalescableTimer(tray.window, TIMER_NIGHT, (UINT)(minutes * 60 - now.wSecond + 1) * 1000, NULL, 1000);
 }
 
-static bool on_battery(void) {
+/* Whether changes are to wait to save power. */
+static bool saves_power(void) {
 	SYSTEM_POWER_STATUS power;
-	return GetSystemPowerStatus(&power) && power.ACLineStatus == 0;
+	if (!tray.settings.battery_waits) return false;
+	if (tray.saving[0] || tray.saving[1]) return true;
+	return tray.settings.battery_waits == BATTERY_ALWAYS && GetSystemPowerStatus(&power) && power.ACLineStatus == 0;
+}
+
+/* Has the tray hear of it when another virtual desktop is shown, if that's to have the same picture.
+ * It costs nothing while nothing happens. Windows makes the key with the second desktop. */
+static void watch_desktops(void) {
+	if (tray.settings.all_desktops && !tray.desktops) {
+		if (!tray.switched) tray.switched = CreateEventW(NULL, FALSE, FALSE, NULL);
+		if (!tray.switched || RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\VirtualDesktops",
+				0, KEY_NOTIFY | KEY_QUERY_VALUE, &tray.desktops) != ERROR_SUCCESS)
+			tray.desktops = NULL;
+		else if (RegNotifyChangeKeyValue(tray.desktops, FALSE, REG_NOTIFY_CHANGE_LAST_SET, tray.switched, TRUE) != ERROR_SUCCESS) {
+			RegCloseKey(tray.desktops);
+			tray.desktops = NULL;
+		}
+	} else if (!tray.settings.all_desktops && tray.desktops) {
+		RegCloseKey(tray.desktops);
+		tray.desktops = NULL;
+	}
 }
 
 static bool is_new(enum Render what) { return what != RENDER_SAME && what != RENDER_PREVIOUS; }
@@ -225,6 +262,7 @@ static void render(enum Render what) {
 		GetLocalTime(&now);
 		tray.night = night_at(&tray.settings, now.wHour * 60 + now.wMinute);
 	}
+	if (is_new(what)) tray.mode = tray.settings.by_mode ? ui_is_dark() : -1;
 	/* Failed or not, the next try is an interval away. */
 	if (what != RENDER_SAME) {
 		store_set_last_change(store_now());
@@ -284,9 +322,16 @@ static void look_for_update(void) {
 		start_and_forget(L"--look-for-update");
 }
 
+/* Whether Windows has gone from light to dark or back since the last new pattern, and there's to be one
+ * that goes with it. */
+static bool is_other_mode(void) {
+	return tray.settings.by_mode && !tray.settings.paused && store_last_change() && tray.mode != ui_is_dark();
+}
+
 /* Works out what's next, after anything that could change it. */
 static void plan(void) {
 	KillTimer(tray.window, TIMER_CHANGE);
+	watch_desktops();
 	if (tray.asked && !tray.drawing) {
 		enum Render what = tray.asked;
 		tray.asked = RENDER_NONE;
@@ -294,18 +339,24 @@ static void plan(void) {
 		render(what);
 	}
 	bool away = tray.locked || tray.dark;
+	bool other_mode = !tray.drawing && !away && !saves_power() && is_other_mode();
 	/* A game may have changed the monitors itself: not while it's running. */
-	if (tray.redraw && !tray.drawing && !away && desktop_is_busy()) {
+	if ((tray.redraw || other_mode) && !tray.drawing && !away && desktop_is_busy()) {
 		SetCoalescableTimer(tray.window, TIMER_CHANGE, 60000, NULL, 1000);
 		return;
 	}
 	look_for_update();
+	if (other_mode) {
+		tray.redraw = false;
+		render(RENDER_DUE);
+		if (tray.drawing) return;
+	}
 	int64_t now = store_now(), last = store_last_change(), anchor = schedule_anchor(last, now);
 	if (anchor != last) store_set_last_change(anchor);
 	Moment moment = {.last_change = anchor, .now = now, .offset = clock_offset(), .offset_then = offset_then(anchor),
 		.minutes = tray.settings.wallpaper_minutes, .paused = tray.settings.paused,
 		.locked = away, .by_hand = store_by_hand(),
-		.on_battery = tray.settings.battery_waits && on_battery(), .drawing = tray.drawing != NULL};
+		.on_battery = saves_power(), .drawing = tray.drawing != NULL};
 	Plan next = schedule_plan(&moment);
 	/* The same again, unless there's to be another anyway. */
 	if (tray.redraw && !tray.drawing && !away) {
@@ -361,7 +412,7 @@ static void tell_next(wchar_t text[64]) {
 	int minutes = left > 0 ? (int)((left + 59) / 60) : 0;
 	if (tray.settings.paused) wcscpy(text, L"Paused");
 	else if (desktop_is_busy()) wcscpy(text, L"Waiting while a full-screen app runs");
-	else if (tray.settings.battery_waits && on_battery()) wcscpy(text, L"Waiting while on battery");
+	else if (saves_power()) wcscpy(text, tray.saving[0] || tray.saving[1] ? L"Waiting while Energy saver is on" : L"Waiting while on battery");
 	else if (minutes < 1) wcscpy(text, L"Next change soon");
 	else if (minutes == 60) wcscpy(text, L"Next change in an hour");
 	else if (minutes < 120)
@@ -375,11 +426,6 @@ static int count_of(uint32_t bits) {
 	int count = 0;
 	for (; bits; bits &= bits - 1) count++;
 	return count;
-}
-
-static bool uses_set(const Settings *s, int set) {
-	return set < SET_COUNT ? s->sets >> set & 1 : set == SET_MADE_UP ? s->made_up : set == SET_OWN ? s->own :
-		set == SET_ACCENT && s->accent;
 }
 
 /* A menu of its own for each monitor that shows something else, named by what that is. */
@@ -399,6 +445,7 @@ static void add_screens(HMENU menu) {
 			AppendMenuW(own, MF_STRING, base + ON_NEXT, L"&Next here");
 			AppendMenuW(own, MF_STRING | (one->any_before ? 0 : MF_GRAYED), base + ON_PREVIOUS, L"Pre&vious here");
 			AppendMenuW(own, MF_STRING, base + ON_SAVE, L"Save this pi&cture");
+			AppendMenuW(own, MF_STRING, base + ON_COPY, L"Cop&y this picture");
 			AppendMenuW(own, MF_STRING, base + ON_LINK, L"Copy a &link to it");
 			AppendMenuW(own, MF_STRING, base + ON_FAVOURITE, one->is_favourite ? L"Remove from &favourites" : L"Add to &favourites");
 			AppendMenuW(own, MF_SEPARATOR, 0, NULL);
@@ -406,9 +453,9 @@ static void add_screens(HMENU menu) {
 		_snwprintf(text, ARRAYSIZE(text), L"Stop using %hs", KINDS[one->kind].name);
 		bool last = !(s->kinds >> one->kind & 1) || count_of(s->kinds) < 2;
 		AppendMenuW(own, MF_STRING | (last ? MF_GRAYED : 0), base + ON_NO_KIND, text);
-		if (one->set <= SET_ACCENT) {
+		if (set_is_offered(one->set)) {
 			_snwprintf(text, ARRAYSIZE(text), L"Stop using %hs", colors_name(one->set));
-			last = !uses_set(s, one->set) || count_of(s->sets) + s->made_up + s->own + s->accent < 2;
+			last = !settings_uses(s, one->set) || settings_sets(s) < 2;
 			AppendMenuW(own, MF_STRING | (last ? MF_GRAYED : 0), base + ON_NO_SET, text);
 		}
 		_snwprintf(text, ARRAYSIZE(text), L"%ls%hs  \x00b7  %hs", place, KINDS[one->kind].name, colors_name(one->set));
@@ -433,6 +480,7 @@ static void show_menu(void) {
 	add_item(menu, MENU_NEXT, L"&Next wallpaper", 0xe72a, icons, dark, false);
 	add_item(menu, MENU_PREVIOUS, L"Pre&vious wallpaper", 0xe72b, icons, dark, !store_any_before());
 	add_item(menu, MENU_SAVE, L"Save this pi&cture", 0xe74e, icons, dark, store_last_change() == 0);
+	add_item(menu, MENU_COPY, L"Cop&y this picture", 0xe8c8, icons, dark, store_last_change() == 0);
 	add_item(menu, MENU_LINK, L"Copy a &link to it", 0xe71b, icons, dark, store_last_change() == 0);
 	bool favourite = store_last_change() && store_shown_are_favourites();
 	add_item(menu, MENU_FAVOURITE, favourite ? L"Remove from &favourites" : L"Add to &favourites",
@@ -489,11 +537,8 @@ static void stop_using(const Screen *one, bool kind) {
 	Settings *s = &tray.settings;
 	*s = store_load();
 	if (kind) s->kinds &= ~(1u << one->kind);
-	else if (one->set < SET_COUNT) s->sets &= ~(1u << one->set);
-	else if (one->set == SET_MADE_UP) s->made_up = false;
-	else if (one->set == SET_OWN) s->own = false;
-	else s->accent = false;
-	if (!s->kinds || !(s->sets || s->made_up || s->own || s->accent) || !store_save(s)) {
+	else settings_use(s, one->set, false);
+	if (!s->kinds || !settings_sets(s) || !store_save(s)) {
 		*s = store_load();
 		return;
 	}
@@ -505,7 +550,7 @@ static void stop_using(const Screen *one, bool kind) {
 
 /* One of the items for a single monitor. */
 static void choose_on(const Screen *one, int what) {
-	static const wchar_t *const words[] = {[ON_SAVE] = L"--save", [ON_LINK] = L"--link", [ON_FAVOURITE] = L"--favourite"};
+	static const wchar_t *const words[] = {[ON_SAVE] = L"--save", [ON_LINK] = L"--link", [ON_COPY] = L"--copy", [ON_FAVOURITE] = L"--favourite"};
 	wchar_t line[64];
 	switch (what) {
 	case ON_NEXT: ask_on(RENDER_FORWARD, NULL, one->key); return;
@@ -514,6 +559,7 @@ static void choose_on(const Screen *one, int what) {
 	case ON_NO_SET: stop_using(one, false); return;
 	case ON_SAVE:
 	case ON_LINK:
+	case ON_COPY:
 	case ON_FAVOURITE:
 		_snwprintf(line, ARRAYSIZE(line), L"%ls --on %ls", words[what], one->key);
 		start_and_forget(line);
@@ -529,6 +575,7 @@ static void choose(int item) {
 	case MENU_PREVIOUS: ask(RENDER_PREVIOUS, NULL); break;
 	case MENU_SAVE: start_and_forget(L"--save"); break;
 	case MENU_LINK: start_and_forget(L"--link"); break;
+	case MENU_COPY: start_and_forget(L"--copy"); break;
 	case MENU_FAVOURITE: start_and_forget(L"--favourite"); break;
 	case MENU_OPEN_LINK: start_and_forget(L"--open-link"); break;
 	case MENU_SETTINGS: start_and_forget(L"--settings"); break;
@@ -558,6 +605,20 @@ static void reload(void) {
 	plan();
 }
 
+/* A click gives another wallpaper, and so does a double click: one, not two. */
+static void clicked(UINT message) {
+	DWORD now = (DWORD)GetMessageTime();
+	bool lately = tray.clicked && now - tray.clicked < GetDoubleClickTime() + 200;
+	if (message == WM_LBUTTONDBLCLK) tray.clicked_twice = true;
+	else if (tray.clicked_twice) {
+		tray.clicked_twice = false;
+		return;
+	}
+	if (message == WM_LBUTTONDBLCLK && lately) return;
+	tray.clicked = now ? now : 1;
+	choose(MENU_NEXT);
+}
+
 static LRESULT CALLBACK on_message(HWND window, UINT message, WPARAM w, LPARAM l) {
 	switch (message) {
 	case WM_TIMER:
@@ -575,10 +636,11 @@ static LRESULT CALLBACK on_message(HWND window, UINT message, WPARAM w, LPARAM l
 			return 0;
 		}
 		if (w == TIMER_NIGHT) wait_for_night();
+		if (w == TIMER_MODE) KillTimer(window, TIMER_MODE);
 		plan();
 		return 0;
 	case TRAY_ICON:
-		if (l == WM_LBUTTONDBLCLK) choose(MENU_NEXT);
+		if (l == WM_LBUTTONUP || l == WM_LBUTTONDBLCLK) clicked((UINT)l);
 		else if (l == WM_RBUTTONUP) show_menu();
 		else if (l == NIN_BALLOONUSERCLICK && tray.told_update) choose(MENU_UPDATE);
 		return 0;
@@ -614,14 +676,18 @@ static LRESULT CALLBACK on_message(HWND window, UINT message, WPARAM w, LPARAM l
 		}
 		if (w == PBT_POWERSETTINGCHANGE) {
 			const POWERBROADCAST_SETTING *setting = (const POWERBROADCAST_SETTING *)l;
-			bool dark = setting->DataLength >= sizeof(DWORD) && *(const DWORD UNALIGNED *)setting->Data == 0;
-			if (dark == tray.dark) return TRUE;
-			tray.dark = dark;
+			DWORD value = setting->DataLength >= sizeof(DWORD) ? *(const DWORD UNALIGNED *)setting->Data : 1;
+			bool display = IsEqualGUID(&setting->PowerSetting, &DISPLAY_STATUS), now = display ? value == 0 : value != 0;
+			bool *known = display ? &tray.dark : &tray.saving[IsEqualGUID(&setting->PowerSetting, &ENERGY_SAVER_STATUS)];
+			if (setting->DataLength < sizeof(DWORD) || now == *known) return TRUE;
+			*known = now;
 			plan();
 		}
 		if (w == PBT_APMPOWERSTATUSCHANGE && tray.settings.battery_waits) plan();
 		return TRUE;
 	case WM_SETTINGCHANGE:
+		if (tray.settings.by_mode && l && lstrcmpiW((const wchar_t *)l, L"ImmersiveColorSet") == 0)
+			SetTimer(window, TIMER_MODE, SETTLE_MS, NULL);
 		/* Windows says so several times. When it takes the accent colour from the wallpaper, drawing
 		 * that again could go on for ever: then only new ones take it over. */
 		if (tray.settings.accent && l && lstrcmpiW((const wchar_t *)l, L"ImmersiveColorSet") == 0 &&
@@ -671,13 +737,10 @@ static void watch_session(void) {
 	FreeLibrary(library);
 }
 
-/* GUID_SESSION_DISPLAY_STATUS: of this user's own session, so also right over Remote Desktop. */
-static const GUID DISPLAY_STATUS = {0x2b84c20e, 0xad23, 0x4ddf, {0x93, 0xdb, 0x05, 0xff, 0xbd, 0x7e, 0xfc, 0xa5}};
-
-/* Whether what's on the desktop was drawn for the night; -1 if that isn't known. */
-static int drawn_for_night(void) {
+/* Whether what's on the desktop was drawn for the night, or for a dark Windows; -1 if that isn't known. */
+static int drawn_for(const wchar_t *what) {
 	wchar_t text[PATH_ROOM];
-	store_get(L"state", L"night", text);
+	store_get(L"state", what, text);
 	return *text == L'1' ? 1 : *text == L'0' ? 0 : -1;
 }
 
@@ -715,6 +778,18 @@ static bool takes_over(void) {
 	return wanted;
 }
 
+/* Which virtual desktop is shown may have changed. */
+static void desktop_switched(void) {
+	BYTE now[sizeof tray.desktop] = {0};
+	DWORD size = sizeof now;
+	RegNotifyChangeKeyValue(tray.desktops, FALSE, REG_NOTIFY_CHANGE_LAST_SET, tray.switched, TRUE);
+	if (RegGetValueW(tray.desktops, NULL, L"CurrentVirtualDesktop", RRF_RT_REG_BINARY, NULL, now, &size) != ERROR_SUCCESS ||
+		memcmp(now, tray.desktop, sizeof now) == 0)
+		return;
+	memcpy(tray.desktop, now, sizeof now);
+	if (store_last_change()) start_and_forget(L"--same-desktop");
+}
+
 int tray_run(HINSTANCE instance, bool by_hand) {
 	HANDLE only = CreateMutexW(NULL, TRUE, L"Local\\SkifteTray");
 	DWORD error = GetLastError();
@@ -733,7 +808,8 @@ int tray_run(HINSTANCE instance, bool by_hand) {
 	install_refresh();
 	store_note_kinds();
 	tray.settings = store_load();
-	tray.night = drawn_for_night();
+	tray.night = drawn_for(L"night");
+	tray.mode = drawn_for(L"mode");
 	load_icon(instance);
 	tray.taskbar_created = RegisterWindowMessageW(L"TaskbarCreated");
 	WNDCLASSW kind = {.lpfnWndProc = on_message, .hInstance = instance, .lpszClassName = TRAY_CLASS};
@@ -748,8 +824,11 @@ int tray_run(HINSTANCE instance, bool by_hand) {
 	ChangeWindowMessageFilterEx(tray.window, tray.taskbar_created, MSGFLT_ALLOW, NULL);
 	RegisterSuspendResumeNotification(tray.window, DEVICE_NOTIFY_WINDOW_HANDLE);
 	RegisterPowerSettingNotification(tray.window, &DISPLAY_STATUS, DEVICE_NOTIFY_WINDOW_HANDLE);
+	/* A Windows that knows only one of these says nothing of the other. */
+	RegisterPowerSettingNotification(tray.window, &BATTERY_SAVER_STATUS, DEVICE_NOTIFY_WINDOW_HANDLE);
+	RegisterPowerSettingNotification(tray.window, &ENERGY_SAVER_STATUS, DEVICE_NOTIFY_WINDOW_HANDLE);
 	add_icon();
-	if (by_hand) tell(L"Skifte is here", L"Double-click its icon for another wallpaper, or right-click it for everything else.");
+	if (by_hand) tell(L"Skifte is here", L"Click its icon for another wallpaper, or right-click it for everything else.");
 	take_hotkey();
 	wait_for_night();
 	plan();
@@ -759,14 +838,18 @@ int tray_run(HINSTANCE instance, bool by_hand) {
 			if (message.message == WM_QUIT) return (int)message.wParam;
 			DispatchMessageW(&message);
 		}
-		DWORD wait = INFINITE, count = tray.drawing ? 1 : 0;
+		HANDLE waited[2];
+		DWORD wait = INFINITE, count = tray.drawing ? 1 : 0, all = count;
+		if (count) waited[0] = tray.drawing;
+		if (tray.desktops) waited[all++] = tray.switched;
 		if (count) {
 			ULONGLONG spent = awake_ms() - tray.started;
 			wait = spent < RENDER_MOST_MS ? (DWORD)(RENDER_MOST_MS - spent) : 0;
 		}
-		DWORD why = MsgWaitForMultipleObjectsEx(count, &tray.drawing, wait, QS_ALLINPUT,
+		DWORD why = MsgWaitForMultipleObjectsEx(all, waited, wait, QS_ALLINPUT,
 			MWMO_INPUTAVAILABLE);
 		if (count && why == WAIT_TIMEOUT) TerminateProcess(tray.drawing, EXIT_FAILED);
 		if (count && (why == WAIT_OBJECT_0 || why == WAIT_TIMEOUT)) finish_drawing();
+		else if (tray.desktops && why == WAIT_OBJECT_0 + count) desktop_switched();
 	}
 }

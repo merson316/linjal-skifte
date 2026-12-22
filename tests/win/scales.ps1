@@ -169,7 +169,18 @@ foreach ($scale in 100, 125, 150, 175) {
         Check ($first -eq 0 -and $on -eq 0 -and $off -eq 0 -and $left -eq 0) "a tile under the mouse leaves its tick alone at $scale% (kind $kind`: $first, $on, $off, $left)"
     }
 }
-$null = [Screen]::PostMessage((Dialog), 0x111, 2, 0)
 $null = [Screen]::Scale(100)
+Start-Sleep 4
+$usual = [Screen]::Of((Dialog)).Width
+$null = New-Item 'HKCU:\Software\Microsoft\Accessibility' -Force
+Set-ItemProperty 'HKCU:\Software\Microsoft\Accessibility' TextScaleFactor 130 -Type DWord
+$null = [Screen]::SystemParametersInfo(0x1043, 0, 1, 3) # tells every window that a setting has changed
+Start-Sleep 3
+$window = [Screen]::Of((Dialog))
+$photo = [Screen]::Take($window)
+$photo.Save("$pictures\text-130.png")
+$photo.Dispose()
+Check ([math]::Abs($window.Width / $usual - 1.3) -lt 0.03) "grows with Windows' text ($usual to $($window.Width))"
+$null = [Screen]::PostMessage((Dialog), 0x111, 2, 0)
 Write-Host "--- $script:failed failed"
 exit [int]($script:failed -gt 0)

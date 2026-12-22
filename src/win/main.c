@@ -6,10 +6,12 @@
  *   --render previous | forward | due | same
  *                                            draws and sets the wallpapers, then ends
  *   --render-file seed w h file      draws one PNG
- *   ... --on key                     only for one monitor: with --render next, forward or previous, --save, --link
- *                                    and --favourite
- *   --save                           saves what's on the desktop as large pictures
- *   --link                           copies links to it
+ *   ... --on key                     only for one monitor: with --render next, forward or previous, --save, --link,
+ *                                    --copy and --favourite
+ *   --save [seed]                    saves what's on the desktop, or a seed's pattern, as large pictures
+ *   --link [seed]                    copies links to it
+ *   --copy [seed]                    copies the picture itself
+ *   --same-desktop                   gives the virtual desktop that's shown now the same as the others
  *   --favourite                      adds it to the favourites, or takes it away
  *   --open-link                      shows the pattern of a link on the clipboard
  *   --look-for-update                asks GitHub for the newest version, and says if it's newer
@@ -59,11 +61,21 @@ static int render(enum Render what, const uint64_t *wanted) {
 	if (!com_start()) return EXIT_FAILED;
 	bool done = desktop_render(what, wanted);
 	dialog_gallery_changed();
-	if (store_load().lock_screen) {
-		if (what != RENDER_SAME && what != RENDER_PREVIOUS && !for_one) lock_next();
-		if (what == RENDER_SAME) lock_again();
-	}
+	int lock_screen = store_load().lock_screen;
+	if (lock_screen && what == RENDER_SAME) lock_again();
+	else if (lock_screen == LOCK_SAME || (lock_screen == LOCK_ITS_OWN && what != RENDER_PREVIOUS && !for_one)) lock_next();
 	return done ? EXIT_DONE : EXIT_FAILED;
+}
+
+static void tell_tray(WPARAM what, LPARAM value) {
+	HWND tray = FindWindowW(TRAY_CLASS, NULL);
+	if (tray) PostMessageW(tray, TRAY_TOLD, what, value);
+}
+
+static int same_desktop(void) {
+	if (!com_start()) return EXIT_FAILED;
+	desktop_same_here();
+	return EXIT_DONE;
 }
 
 /* After the choice about the lock screen was changed. */
@@ -81,26 +93,31 @@ static int change_lock_screen(void) {
 	return restored == RESTORE_FAILED ? EXIT_FAILED : EXIT_DONE;
 }
 
-static int save_pictures(void) {
-	if (com_start() && desktop_save_pictures()) return EXIT_DONE;
+static int save_pictures(const uint64_t *seed) {
+	if (com_start() && desktop_save_pictures(seed)) return EXIT_DONE;
 	MessageBoxW(NULL, L"The picture couldn't be saved. There may be none of Skifte's on the desktop, or "
 		L"Windows may not let Skifte write to your Pictures folder.", APP_TITLE, MB_OK | MB_ICONWARNING);
 	return EXIT_FAILED;
 }
 
-static int copy_links(void) {
-	int count = com_start() ? desktop_copy_links() : 0;
+static int copy_picture(const uint64_t *seed) {
+	if (com_start() && desktop_copy_picture(seed)) {
+		tell_tray(TOLD_PICTURE, 0);
+		return EXIT_DONE;
+	}
+	MessageBoxW(NULL, L"The picture couldn't be copied. There may be none of Skifte's on the desktop, or "
+		L"another program may be using the clipboard.", APP_TITLE, MB_OK | MB_ICONWARNING);
+	return EXIT_FAILED;
+}
+
+static int copy_links(const uint64_t *seed) {
+	int count = com_start() ? desktop_copy_links(seed) : 0;
 	HWND tray = FindWindowW(TRAY_CLASS, NULL);
 	if (count && tray) PostMessageW(tray, TRAY_COPIED, (WPARAM)count, 0);
 	if (count) return EXIT_DONE;
 	MessageBoxW(NULL, L"The link couldn't be copied. There may be no pattern of Skifte's on the desktop, or "
 		L"another program may be using the clipboard.", APP_TITLE, MB_OK | MB_ICONWARNING);
 	return EXIT_FAILED;
-}
-
-static void tell_tray(WPARAM what, LPARAM value) {
-	HWND tray = FindWindowW(TRAY_CLASS, NULL);
-	if (tray) PostMessageW(tray, TRAY_TOLD, what, value);
 }
 
 static int favourite(void) {
@@ -175,9 +192,13 @@ static int run(HINSTANCE instance, int count, wchar_t **words) {
 	}
 	if (is(words[0], L"--self-test") && count == 2) return self_test(words[1]);
 	if (is(words[0], L"--settings") && count == 1) return dialog_run(instance, NULL);
-	if (is(words[0], L"--save") && count == 1) return save_pictures();
+	/* Of what's on the desktop, or of a seed, as from the gallery. */
+	if ((is(words[0], L"--save") || is(words[0], L"--link") || is(words[0], L"--copy")) && count <= 2) {
+		uint64_t number = count == 2 ? _wcstoui64(words[1], NULL, 10) : 0, *seed = count == 2 ? &number : NULL;
+		return is(words[0], L"--save") ? save_pictures(seed) : is(words[0], L"--link") ? copy_links(seed) : copy_picture(seed);
+	}
+	if (is(words[0], L"--same-desktop") && count == 1) return same_desktop();
 	if (is(words[0], L"--lock") && count == 1) return change_lock_screen();
-	if (is(words[0], L"--link") && count == 1) return copy_links();
 	if (is(words[0], L"--favourite") && count == 1) return favourite();
 	if (is(words[0], L"--open-link") && count == 1) return open_link();
 	if (is(words[0], L"--look-for-update") && count == 1) return look_for_update();

@@ -6,6 +6,7 @@
 
 #include "app.h"
 #include "core/link.h"
+#include "core/worth.h"
 #include "ui.h"
 
 bool store_path(const wchar_t *name, wchar_t path[PATH_ROOM]) {
@@ -60,7 +61,9 @@ static int64_t get_number(const wchar_t *file, const wchar_t *section, const wch
 
 static const wchar_t SETTINGS[] = L"settings.ini", STATE[] = L"state.ini", MAIN[] = L"settings";
 static const wchar_t MONITORS[] = L"monitors";
-static const wchar_t *const OWN[4] = {L"own-1", L"own-2", L"own-3", L"own-4"};
+
+/* The user's own colours are counted on from one four to the next. */
+static void own_name(int place, int color, wchar_t name[16]) { _snwprintf(name, 16, L"own-%d", place * 4 + color + 1); }
 
 bool store_exists(void) {
 	wchar_t path[PATH_ROOM];
@@ -80,17 +83,22 @@ Settings store_load(void) {
 	s.kinds = settings_more_kinds(s.kinds, (int)get_number(SETTINGS, MAIN, L"kinds-known", V13_KIND_COUNT));
 	s.sets = (uint32_t)get_number(SETTINGS, MAIN, L"sets", sets);
 	s.made_up = get_number(SETTINGS, MAIN, L"made-up", s.made_up) != 0;
-	s.own = get_number(SETTINGS, MAIN, L"own", s.own) != 0;
-	for (int i = 0; i < 4; i++)
-		s.own_colors[i] = (uint32_t)get_number(SETTINGS, MAIN, OWN[i], s.own_colors[i]);
+	s.own = (uint32_t)get_number(SETTINGS, MAIN, L"own", s.own); /* up to 1.4 only the first, so 0 or 1 */
+	for (int k = 0; k < OWN_COUNT; k++)
+		for (int i = 0; i < 4; i++) {
+			wchar_t name[16];
+			own_name(k, i, name);
+			s.own_colors[k][i] = (uint32_t)get_number(SETTINGS, MAIN, name, s.own_colors[k][i]);
+		}
 	s.accent = get_number(SETTINGS, MAIN, L"accent", s.accent) != 0;
 	ui_accent_shades(s.accent_colors);
 	s.look.size = (int)get_number(SETTINGS, MAIN, L"size", s.look.size);
 	s.look.brightness = (int)get_number(SETTINGS, MAIN, L"brightness", s.look.brightness);
 	s.look.strength = (int)get_number(SETTINGS, MAIN, L"strength", s.look.strength);
 	s.one_for_all = get_number(SETTINGS, MAIN, L"one-for-all", s.one_for_all) != 0;
-	s.battery_waits = get_number(SETTINGS, MAIN, L"battery-waits", s.battery_waits) != 0;
-	s.lock_screen = get_number(SETTINGS, MAIN, L"lock-screen", s.lock_screen) != 0;
+	s.battery_waits = (int)get_number(SETTINGS, MAIN, L"battery-waits", s.battery_waits);
+	/* Not the default: it's nobody's choice until the settings have been seen. */
+	s.lock_screen = (int)get_number(SETTINGS, MAIN, L"lock-screen", LOCK_OFF);
 	s.save_shape = (int)get_number(SETTINGS, MAIN, L"save-shape", s.save_shape);
 	s.fade_ms = (int)get_number(SETTINGS, MAIN, L"fade", s.fade_ms);
 	s.paused = get_number(SETTINGS, MAIN, L"paused", s.paused) != 0;
@@ -101,13 +109,20 @@ Settings store_load(void) {
 	s.night_to = (int)get_number(SETTINGS, MAIN, L"night-to", s.night_to);
 	s.favourites = (int)get_number(SETTINGS, MAIN, L"favourites", s.favourites);
 	s.updates = get_number(SETTINGS, MAIN, L"updates", s.updates) != 0;
+	s.by_mode = get_number(SETTINGS, MAIN, L"by-mode", s.by_mode) != 0;
+	s.dark_now = ui_is_dark();
+	s.all_desktops = get_number(SETTINGS, MAIN, L"all-desktops", s.all_desktops) != 0;
+	s.saver_span = get_number(SETTINGS, MAIN, L"saver-span", s.saver_span) != 0;
 	settings_fix(&s);
 	return s;
 }
 
 bool store_save(const Settings *s) {
-	for (int i = 0; i < 4; i++)
-		if (!put_number(SETTINGS, MAIN, OWN[i], s->own_colors[i])) return false;
+	for (int i = 0; i < OWN_COUNT * 4; i++) {
+		wchar_t name[16];
+		own_name(i / 4, i % 4, name);
+		if (!put_number(SETTINGS, MAIN, name, s->own_colors[i / 4][i % 4])) return false;
+	}
 	return put_number(SETTINGS, MAIN, L"minutes", s->wallpaper_minutes) &&
 		put_number(SETTINGS, MAIN, L"seconds", s->saver_seconds) &&
 		put_number(SETTINGS, MAIN, L"kinds", s->kinds) &&
@@ -131,7 +146,10 @@ bool store_save(const Settings *s) {
 		put_number(SETTINGS, MAIN, L"night-from", s->night_from) &&
 		put_number(SETTINGS, MAIN, L"night-to", s->night_to) &&
 		put_number(SETTINGS, MAIN, L"favourites", s->favourites) &&
-		put_number(SETTINGS, MAIN, L"updates", s->updates);
+		put_number(SETTINGS, MAIN, L"updates", s->updates) &&
+		put_number(SETTINGS, MAIN, L"by-mode", s->by_mode) &&
+		put_number(SETTINGS, MAIN, L"all-desktops", s->all_desktops) &&
+		put_number(SETTINGS, MAIN, L"saver-span", s->saver_span);
 }
 
 bool store_save_tray(const Settings *s) {
@@ -307,7 +325,7 @@ int store_screens(Screen screens[SCREENS_MOST]) {
 		one->kind = (int)wcstol(&text[SCREEN_KEY], &end, 10);
 		one->set = (int)wcstol(end, &end, 10);
 		one->place = (int)wcstol(end, &end, 10);
-		if (one->kind < 0 || one->kind >= KIND_COUNT || one->set < 0 || one->set > SET_LINK || one->place < 0) break;
+		if (one->kind < 0 || one->kind >= KIND_COUNT || one->set < 0 || one->set >= SET_NUMBERS || one->place < 0) break;
 		uint64_t seeds[SEEDS_MOST];
 		get(STATE, MONITORS, one->key, text);
 		int had = seeds_of(text, seeds);
@@ -459,9 +477,9 @@ typedef struct {
 	uint32_t colors[4];
 } Favourite;
 
-static bool has_changing_colors(uint64_t seed) {
-	int set = seed_is_link(seed) ? -1 : seed_set_of(seed);
-	return set == SET_OWN || set == SET_ACCENT;
+/* Where settings have the colours of a seed, if they're ones that change; or else NULL. */
+static uint32_t *changing_colors(Settings *settings, uint64_t seed) {
+	return seed_is_link(seed) ? NULL : settings_colors(settings, seed_set_of(seed));
 }
 
 static int read_favourites(Favourite list[FAVOURITES_MOST]) {
@@ -551,8 +569,10 @@ int store_change_favourites(const uint64_t *seeds, int count, bool on, const Set
 			room = false;
 			continue;
 		}
-		Favourite one = {.seed = seeds[i], .has_colors = has_changing_colors(seeds[i])};
-		memcpy(one.colors, seed_set_of(one.seed) == SET_OWN ? settings->own_colors : settings->accent_colors, sizeof one.colors);
+		Settings colors = *settings;
+		const uint32_t *changing = changing_colors(&colors, seeds[i]);
+		Favourite one = {.seed = seeds[i], .has_colors = changing != NULL};
+		if (changing) memcpy(one.colors, changing, sizeof one.colors);
 		now[kept++] = one; /* the newest first */
 	}
 	changed = kept;
@@ -572,12 +592,13 @@ int store_change_favourites(const uint64_t *seeds, int count, bool on, const Set
 
 /* Gives a favourite the colours it was kept with, if they're ones that change. */
 static void favourite_colors(uint64_t seed, Settings *settings) {
-	if (!has_changing_colors(seed)) return;
+	uint32_t *colors = changing_colors(settings, seed);
+	if (!colors) return;
 	Favourite list[FAVOURITES_MOST];
 	int count = read_favourites(list);
 	for (int i = 0; i < count; i++)
 		if (list[i].seed == seed && list[i].has_colors)
-			memcpy(seed_set_of(seed) == SET_OWN ? settings->own_colors : settings->accent_colors, list[i].colors, sizeof list[i].colors);
+			memcpy(colors, list[i].colors, sizeof list[i].colors);
 }
 
 #define ALL_KINDS ((((uint64_t)1 << (KIND_COUNT - 1)) << 1) - 1)
@@ -595,6 +616,31 @@ void store_note_kinds(void) {
 	store_set_kinds_seen(older ? ((uint64_t)1 << V13_KIND_COUNT) - 1 : ALL_KINDS);
 }
 
+#define SUIT_TRIES 24
+
+/* One of some favourites, at random. If patterns are to go with Windows' light or dark mode, one that
+ * does; false if none was found, and then it's the one that's nearest to it. */
+static bool one_of(const Settings *settings, uint64_t *seeds, int count, uint64_t *seed) {
+	double most = -10;
+	for (int i = 0; i < count && i < SUIT_TRIES; i++) {
+		int at = i + (int)(store_new_seed() % (uint32_t)(count - i));
+		uint64_t tried = seeds[at], used;
+		seeds[at] = seeds[i];
+		seeds[i] = tried;
+		if (!settings->by_mode) {
+			*seed = tried;
+			return true;
+		}
+		Pattern pattern = store_pick(settings, tried, &used);
+		double suits = pattern_suits(&pattern, settings->look.size, 1920, 1080, settings->dark_now);
+		if (suits <= most) continue;
+		most = suits;
+		*seed = tried;
+		if (suits >= 1) return true;
+	}
+	return false;
+}
+
 bool store_bring_back(const Settings *settings, const uint64_t *others, int count, const uint64_t *last, uint64_t *seed) {
 	uint64_t favourites[FAVOURITES_MOST], fresh[FAVOURITES_MOST], older[FAVOURITES_MOST];
 	int all = store_favourites(favourites), fresh_count = 0, older_count = 0;
@@ -605,10 +651,10 @@ bool store_bring_back(const Settings *settings, const uint64_t *others, int coun
 		if (!seen) fresh[fresh_count++] = favourites[i];
 		if (!last || !seeds_alike(favourites[i], *last)) older[older_count++] = favourites[i];
 	}
-	if (fresh_count) *seed = fresh[store_new_seed() % (uint32_t)fresh_count];
-	else if (older_count) *seed = older[store_new_seed() % (uint32_t)older_count];
-	else if (settings->favourites == FAVOURITES_ONLY) *seed = favourites[0]; /* there's just the one */
-	else return false;
+	if (one_of(settings, fresh, fresh_count, seed) || one_of(settings, older, older_count, seed)) return true;
+	if (settings->favourites != FAVOURITES_ONLY) return false;
+	/* There's just the one, or none that goes with how Windows is. */
+	if (!fresh_count && !older_count) *seed = favourites[0];
 	return true;
 }
 

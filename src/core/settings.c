@@ -14,9 +14,12 @@ const int FAVOURITES_PERCENT[FAVOURITES_CHOICES] = {0, 20, 50, 100};
 
 Settings settings_default(void) {
 	return (Settings){.wallpaper_minutes = 60, .saver_seconds = 30, .kinds = ALL(KIND_COUNT),
-		.sets = ALL(SET_COUNT), .own_colors = {0x10243d, 0x2a6f97, 0x61b8c4, 0xf2e3c6},
+		.sets = ALL(SET_COUNT), .own_colors = {{0x10243d, 0x2a6f97, 0x61b8c4, 0xf2e3c6},
+			{0x2b1a33, 0x8c3b6e, 0xe07a5f, 0xf4d9a6}, {0xf3efe6, 0x7d9d8c, 0xd98e5f, 0x2f4550},
+			{0x14181f, 0x47536b, 0x93a3b8, 0xe6ebf2}},
 		.accent_colors = {0x001a68, 0x0078d4, 0x4cc2ff, 0x99ebff},
 		.look = {100, 100, 100}, .fade_ms = 1000, .hotkey = HOTKEY_S, .night_from = 20 * 60, .night_to = 7 * 60, .updates = true,
+		.lock_screen = LOCK_SAME,
 		.favourites = FAVOURITES_SOMETIMES};
 }
 
@@ -39,11 +42,14 @@ void settings_fix(Settings *s) {
 	s->kinds &= usual.kinds;
 	s->sets &= usual.sets;
 	if (!s->kinds) s->kinds = usual.kinds;
+	s->own &= ALL_OWN;
 	if (!s->sets && !s->made_up && !s->own && !s->accent) s->sets = usual.sets;
 	for (int i = 0; i < 4; i++) {
-		s->own_colors[i] &= 0xffffff;
+		for (int k = 0; k < OWN_COUNT; k++) s->own_colors[k][i] &= 0xffffff;
 		s->accent_colors[i] &= 0xffffff;
 	}
+	if (s->battery_waits < 0 || s->battery_waits >= BATTERY_CHOICES) s->battery_waits = usual.battery_waits;
+	if (s->lock_screen < 0 || s->lock_screen >= LOCK_CHOICES) s->lock_screen = usual.lock_screen;
 	hold(&s->look.size, SIZE_LEAST, SIZE_MOST);
 	hold(&s->look.brightness, BRIGHTNESS_LEAST, BRIGHTNESS_MOST);
 	hold(&s->look.strength, STRENGTH_LEAST, STRENGTH_MOST);
@@ -74,19 +80,21 @@ static bool wants_set(const Settings *s, int set) {
 }
 
 /* Which colours a seed gives when there are others than the sets: a set's number, SET_MADE_UP,
- * SET_OWN or SET_ACCENT. An old one has the sets there were, and no accent colour. */
+ * SET_OWN and so on. An old one has the sets there were, and none that came later. */
 static int colors_of(const Settings *s, uint64_t seed) {
 	static const int OLD_SETS[OLD_SET_COUNT] = {0, SET_RETIRED, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10};
 	bool old = seed >= SEED_FIRST;
 	Rng rng = rng_make((double)(uint32_t)seed * 7001 + 3);
-	int wanted = 0, choices[SET_COUNT + 3];
+	int wanted = 0, choices[SET_NUMBERS];
 	for (int i = 0; i < (old ? OLD_SET_COUNT : SET_COUNT); i++) {
 		int set = old ? OLD_SETS[i] : i;
 		if (wants_set(s, set)) choices[wanted++] = set;
 	}
 	if (s->made_up) choices[wanted++] = SET_MADE_UP;
-	if (s->own) choices[wanted++] = SET_OWN;
+	if (s->own & 1) choices[wanted++] = SET_OWN;
 	if (s->accent && !old) choices[wanted++] = SET_ACCENT;
+	for (int i = 1; i < OWN_COUNT && !old; i++)
+		if (s->own >> i & 1) choices[wanted++] = set_of_own(i);
 	return wanted ? choices[(int)(rng_next(&rng) * wanted)] : -1;
 }
 
@@ -122,8 +130,8 @@ static void give_colors(const Settings *s, uint64_t seed, Pattern *p, int choice
 	memset(p->colors, 0, sizeof p->colors);
 	if (choice == SET_MADE_UP) pattern_made_up_colors((uint32_t)seed, p->colors);
 	else
-		for (int i = 0; i < 4; i++)
-			p->colors[i] = of_number((choice == SET_OWN ? s->own_colors : s->accent_colors)[i]);
+		for (int i = 0, k = own_of_set(choice); i < 4; i++)
+			p->colors[i] = of_number((k >= 0 ? s->own_colors[k] : s->accent_colors)[i]);
 	/* Light can't shine on paper. */
 	if (color_lightness(p->colors[0]) > 0.62) p->heat.glow_strength = 0;
 }
@@ -201,15 +209,42 @@ Pattern settings_pick_like(const Settings *settings, int kind, int set, uint64_t
 Pattern settings_try(const Settings *settings, int kind, int set, uint64_t seed, uint64_t *used) {
 	Settings s = *settings;
 	s.kinds = 1u << kind;
-	if (set >= 0 && set <= SET_ACCENT) {
-		s.sets = set < SET_COUNT ? 1u << set : 0;
-		s.made_up = set == SET_MADE_UP;
-		s.own = set == SET_OWN;
-		s.accent = set == SET_ACCENT;
+	if (set_is_offered(set)) {
+		s.sets = s.own = 0;
+		s.made_up = s.accent = false;
+		settings_use(&s, set, true);
 	} else set = -1;
 	Pattern p = settings_pick_like(&s, kind, set, seed, used);
 	*used = seed_exact(*used, p.set);
 	return p;
+}
+
+static void set_bit(uint32_t *bits, int number, bool on) {
+	*bits = on ? *bits | 1u << number : *bits & ~(1u << number);
+}
+
+bool settings_uses(const Settings *s, int set) {
+	if (set < 0) return false;
+	if (set < SET_COUNT) return s->sets >> set & 1;
+	if (own_of_set(set) >= 0) return s->own >> own_of_set(set) & 1;
+	return set == SET_MADE_UP ? s->made_up : set == SET_ACCENT && s->accent;
+}
+
+void settings_use(Settings *s, int set, bool on) {
+	if (set >= 0 && set < SET_COUNT) set_bit(&s->sets, set, on);
+	else if (own_of_set(set) >= 0) set_bit(&s->own, own_of_set(set), on);
+	else if (set == SET_MADE_UP) s->made_up = on;
+	else if (set == SET_ACCENT) s->accent = on;
+}
+
+int settings_sets(const Settings *s) {
+	int count = 0;
+	for (int set = 0; set < SET_NUMBERS; set++) count += settings_uses(s, set);
+	return count;
+}
+
+uint32_t *settings_colors(Settings *s, int set) {
+	return own_of_set(set) >= 0 ? s->own_colors[own_of_set(set)] : set == SET_ACCENT ? s->accent_colors : NULL;
 }
 
 #define SEED_BITS (((uint64_t)1 << 48) - 1) /* below the set, if one is kept */
@@ -220,6 +255,9 @@ const char *colors_name(int set) {
 	switch (set) {
 	case SET_MADE_UP: return "Made-up colours";
 	case SET_OWN: return "Your colours";
+	case SET_OWN_MORE: return "Your colours 2";
+	case SET_OWN_MORE + 1: return "Your colours 3";
+	case SET_OWN_MORE + 2: return "Your colours 4";
 	case SET_ACCENT: return "Accent colour";
 	case SET_LINK: return "From a link";
 	case SET_RETIRED: return WOODLAND.name;
@@ -227,9 +265,13 @@ const char *colors_name(int set) {
 	}
 }
 
+_Static_assert(SET_NUMBERS < 0xff, "a set is kept in a seed's highest byte but one");
+
+static bool is_kept_set(int set) { return set_is_offered(set) || set == SET_RETIRED; }
+
 uint64_t seed_exact(uint64_t seed, int set) {
 	seed &= SEED_BITS;
-	if (set < 0 || set > SET_RETIRED) return seed;
+	if (!is_kept_set(set)) return seed;
 	return seed | (uint64_t)(set + 1) << 48;
 }
 
@@ -241,7 +283,7 @@ bool seeds_alike(uint64_t a, uint64_t b) {
 
 int seed_set_of(uint64_t seed) {
 	int set = (int)(seed >> 48 & 0xff) - 1;
-	return set > SET_RETIRED ? -1 : set;
+	return is_kept_set(set) ? set : -1;
 }
 
 bool night_at(const Settings *s, int minute) {
@@ -262,9 +304,16 @@ int night_change_in(const Settings *s, int minute) {
 	return from < to ? from : to;
 }
 
+/* Whether those of the user's own colours that are used are the same. */
+static bool owns_alike(const Settings *a, const Settings *b) {
+	for (int i = 0; i < OWN_COUNT; i++)
+		if (a->own >> i & 1 && memcmp(a->own_colors[i], b->own_colors[i], sizeof a->own_colors[i])) return false;
+	return true;
+}
+
 bool settings_look_alike(const Settings *a, const Settings *b) {
 	return a->kinds == b->kinds && a->sets == b->sets && a->made_up == b->made_up &&
-		a->own == b->own && (!a->own || !memcmp(a->own_colors, b->own_colors, sizeof a->own_colors)) &&
+		a->own == b->own && owns_alike(a, b) &&
 		a->accent == b->accent &&
 		(!a->accent || !memcmp(a->accent_colors, b->accent_colors, sizeof a->accent_colors)) &&
 		a->look.size == b->look.size && a->look.brightness == b->look.brightness &&

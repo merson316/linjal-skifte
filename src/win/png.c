@@ -49,3 +49,34 @@ bool png_write(const wchar_t *path, const uint8_t *pixels, int width, int height
 	if (!written) DeleteFileW(path);
 	return written;
 }
+
+static bool read_from(IWICImagingFactory *factory, const wchar_t *path, uint8_t *pixels, int w, int h) {
+	IWICBitmapDecoder *decoder = NULL;
+	IWICBitmapFrameDecode *frame = NULL;
+	IWICBitmapScaler *scaler = NULL;
+	IWICFormatConverter *converter = NULL;
+	HRESULT hr = IWICImagingFactory_CreateDecoderFromFilename(factory, path, NULL, GENERIC_READ,
+		WICDecodeMetadataCacheOnDemand, &decoder);
+	if (SUCCEEDED(hr)) hr = IWICBitmapDecoder_GetFrame(decoder, 0, &frame);
+	if (SUCCEEDED(hr)) hr = IWICImagingFactory_CreateBitmapScaler(factory, &scaler);
+	if (SUCCEEDED(hr))
+		hr = IWICBitmapScaler_Initialize(scaler, (IWICBitmapSource *)frame, (UINT)w, (UINT)h, WICBitmapInterpolationModeFant);
+	if (SUCCEEDED(hr)) hr = IWICImagingFactory_CreateFormatConverter(factory, &converter);
+	if (SUCCEEDED(hr))
+		hr = IWICFormatConverter_Initialize(converter, (IWICBitmapSource *)scaler, &GUID_WICPixelFormat32bppBGR,
+			WICBitmapDitherTypeNone, NULL, 0, WICBitmapPaletteTypeCustom);
+	if (SUCCEEDED(hr)) hr = IWICFormatConverter_CopyPixels(converter, NULL, (UINT)w * 4, (UINT)(w * h * 4), pixels);
+	if (converter) IWICFormatConverter_Release(converter);
+	if (scaler) IWICBitmapScaler_Release(scaler);
+	if (frame) IWICBitmapFrameDecode_Release(frame);
+	if (decoder) IWICBitmapDecoder_Release(decoder);
+	return SUCCEEDED(hr);
+}
+
+bool picture_read(const wchar_t *path, uint8_t *pixels, int w, int h) {
+	IWICImagingFactory *factory;
+	if (FAILED(com_create(&CLSID_WICImagingFactory, &IID_IWICImagingFactory, (void **)&factory))) return false;
+	bool read = read_from(factory, path, pixels, w, h);
+	IWICImagingFactory_Release(factory);
+	return read;
+}
