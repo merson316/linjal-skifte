@@ -530,6 +530,11 @@ $null = Until { (Dialog) -ne 0 } 10
 $null = [Native]::PostMessage((Dialog), 0x111, 1, 0)
 Check (Until { (Tray) -ne 0 } 10) 'OK goes on to the tray'
 Check (Until { (Drawn).Count -gt 0 } 30) 'and to a first wallpaper'
+Check ((Dialog) -ne 0) 'with the settings still open'
+Start-Sleep 1
+Photo (Dialog) 'saved.png'
+$null = [Native]::PostMessage((Dialog), 0x111, 2, 0)
+Check (Until { (Dialog) -eq 0 } 10) 'which Close closes, as there is nothing to save'
 function Seen { "$((Get-Content (Join-Path $data 'state.ini')) -match '^kinds-seen=')" }
 Check ((Seen) -eq 'kinds-seen=2147483647') 'all the patterns there are are seen at the first start'
 # As if Penrose had come with an update.
@@ -581,7 +586,9 @@ Check (Until { -not [Native]::IsIconic((Dialog)) } 10) 'and is brought back by a
 $null = [Native]::PostMessage((Tray), 0x111, 101, 0)
 Check (Until { (Minutes) -eq 'minutes=5' } 5) 'the menu changes how often'
 $null = [Native]::PostMessage((Dialog), 0x111, 1, 0)
-Check ((Until { (Dialog) -eq 0 } 10) -and (Minutes) -eq 'minutes=5') 'and saving the settings leaves that alone'
+Start-Sleep 2
+Check ((Dialog) -ne 0 -and (Minutes) -eq 'minutes=5') 'and saving the settings leaves that alone, and the window open'
+$null = [Native]::PostMessage((Dialog), 0x111, 2, 0)
 Check ("$((Get-Content (Join-Path $data 'settings.ini')) -match '^(kinds|sets)=')" -eq "$chosen" -and $chosen.Count -eq 2) 'trying patterns and colours turns nothing on or off'
 $null = Until { (Dialog) -eq 0 } 10
 $hotkey = "$((Get-Content (Join-Path $data 'state.ini')) -match '^hotkey-taken=')"

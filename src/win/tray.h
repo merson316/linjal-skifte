@@ -5,6 +5,7 @@
 
 /* The tray's window, for other processes of the program to find and post to. */
 #define TRAY_CLASS L"SkifteTray"
+#define SETTINGS_SAVED L"Local\\SkifteSettingsSaved" /* the event set once they are, at the first start */
 #define TRAY_RELOAD (WM_APP + 1) /* settings were saved */
 #define TRAY_QUIT (WM_APP + 2)
 #define TRAY_NEXT (WM_APP + 3) /* take over the settings and change the wallpaper now: to the seed in

@@ -8,7 +8,7 @@ signed: choose "More info", then "Run anyway".
 **Wallpaper**
 
 - [ ] Start `Skifte.exe` for the first time. The settings open, and nothing changes until Save.
-- [ ] Press Save. The pattern from the preview appears within a few seconds, on every monitor, and
+- [ ] Press Save. The window stays open, and the pattern from the preview appears within a few seconds, on every monitor, and
       the icon is by the clock (perhaps behind the small arrow).
 - [ ] Click the icon. The wallpaper changes, to a different one on each monitor. A double click changes it once too.
 - [ ] Choose "Copy picture", and paste it into Paint or a chat. It's as large as the main monitor.

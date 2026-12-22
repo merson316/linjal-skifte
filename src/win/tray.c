@@ -720,10 +720,15 @@ static LRESULT CALLBACK on_message(HWND window, UINT message, WPARAM w, LPARAM l
 /* True if there are settings to go by, once the user has been asked for them if need be. */
 static bool has_settings(void) {
 	if (store_exists()) return true;
-	HANDLE dialog = start_self(L"--settings");
-	if (!dialog) return false;
-	WaitForSingleObject(dialog, INFINITE);
-	CloseHandle(dialog);
+	/* Whichever comes first: they're saved, with the window still open, or it's closed. */
+	HANDLE waited[2] = {CreateEventW(NULL, FALSE, FALSE, SETTINGS_SAVED), NULL};
+	waited[1] = start_self(L"--settings");
+	if (waited[1]) {
+		if (waited[0]) WaitForMultipleObjects(2, waited, FALSE, INFINITE);
+		else WaitForSingleObject(waited[1], INFINITE);
+		CloseHandle(waited[1]);
+	}
+	if (waited[0]) CloseHandle(waited[0]);
 	return store_exists();
 }
 

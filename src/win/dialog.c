@@ -135,6 +135,8 @@ static struct {
 
 	Settings settings;
 	bool first_run, startup, saver;
+	bool started;   /* by saving at the first run: the tray is on its way */
+	bool saver_old; /* the screensaver's file is of an earlier version, and saving replaces it */
 	/* As they were before the user changed them here; they can be changed elsewhere too. */
 	bool startup_before, saver_before, asked_to_update;
 	int minutes_before, lock_before;
@@ -396,13 +398,20 @@ static void name_time(int id);
 static const wchar_t *why_not(void);
 static void tick_startup(bool on);
 
+/* Whether there's anything to save. */
+static bool is_changed(void) {
+	memcpy(dialog.loaded.accent_colors, dialog.settings.accent_colors, sizeof dialog.loaded.accent_colors);
+	return memcmp(&dialog.loaded, &dialog.settings, sizeof dialog.loaded) || dialog.startup != dialog.startup_before ||
+		dialog.saver != dialog.saver_before;
+}
+
 /* After any choice: shows what comes of it. */
 static void show_choice(void) {
 	const Settings *s = &dialog.settings;
 	/* There has to be something to draw, and something to draw it in. */
 	bool possible = s->kinds && (s->sets || s->made_up || s->own || s->accent);
-	enable(IDOK, possible);
-	enable(IDC_USE, possible && (dialog.first_run || FindWindowW(TRAY_CLASS, NULL)));
+	enable(IDOK, possible && (dialog.first_run || dialog.saver_old || is_changed()));
+	enable(IDC_USE, possible && (dialog.first_run || dialog.started || FindWindowW(TRAY_CLASS, NULL)));
 	enable(IDC_ANOTHER, possible);
 	/* A seed that's kept exact gives its pattern whatever is chosen, so that turning things on
 	 * or off never changes the preview. */
@@ -427,7 +436,7 @@ static void show_choice(void) {
 	invalidate(0, 0, RAIL, 230);
 	invalidate(LEFT, HEIGHT - 50, ACROSS - 240, 32);
 	/* Why nothing can be saved is said in the same place. */
-	if (control_of(IDC_STARTUP_FIRST)) ShowWindow(control_of(IDC_STARTUP_FIRST)->window, why_not() ? SW_HIDE : SW_SHOWNA);
+	if (control_of(IDC_STARTUP_FIRST)) ShowWindow(control_of(IDC_STARTUP_FIRST)->window, why_not() || !dialog.first_run ? SW_HIDE : SW_SHOWNA);
 }
 
 static void fill_gallery(void);
@@ -1303,7 +1312,7 @@ static void add_all(void) {
 	if (dialog.first_run)
 		add(IDC_STARTUP_FIRST, T_CHECK, P_ALWAYS, LEFT, HEIGHT - 50, 200, 32, L"Start when I sign in", NULL);
 	add(IDOK, T_MAIN, P_ALWAYS, right - 228, HEIGHT - 50, 110, 32, L"Save", NULL);
-	add(IDCANCEL, T_BUTTON, P_ALWAYS, right - 110, HEIGHT - 50, 110, 32, L"Cancel", NULL);
+	add(IDCANCEL, T_BUTTON, P_ALWAYS, right - 110, HEIGHT - 50, 110, 32, dialog.first_run ? L"Cancel" : L"Close", NULL);
 }
 
 /* Room for a second row of what was shown, once there is one. */
@@ -1459,6 +1468,7 @@ static void start(void) {
 	dialog.lock_before = dialog.settings.lock_screen;
 	dialog.startup = dialog.startup_before = install_startup_get();
 	dialog.saver = dialog.saver_before = install_saver_get();
+	dialog.saver_old = dialog.saver && !install_is_screensaver_file() && install_saver_is_old();
 	if (dialog.first_run && !install_is_temporary()) dialog.startup = true; /* it's in sight, to be turned off */
 	if (dialog.first_run) dialog.settings.lock_screen = settings_default().lock_screen;
 	while (dialog.own < OWN_COUNT - 1 && dialog.settings.own && !(dialog.settings.own >> dialog.own & 1)) dialog.own++;
@@ -1616,23 +1626,49 @@ static void open_wait_time(HWND owner) {
 	ShellExecuteW(owner, L"open", path, L"desk.cpl,,@screensaver", folder, SW_SHOWNORMAL);
 }
 
-/* Saves, and puts the preview on the desktop. True if the window is done with. */
-static bool use_preview(void) {
+/* Saves, and has the tray go by it. The window stays open. */
+static bool apply(void) {
+	bool first = dialog.first_run;
+	/* The first wallpaper is the one that was shown. */
+	if (first) store_set_wanted(dialog.seed);
+	if (!save()) {
+		show_choice();
+		return false;
+	}
+	dialog.saver_old = false;
+	if (first) {
+		/* The tray waits for this. */
+		dialog.first_run = false;
+		dialog.started = true;
+		HANDLE saved = OpenEventW(EVENT_MODIFY_STATE, FALSE, SETTINGS_SAVED);
+		if (saved) {
+			SetEvent(saved);
+			CloseHandle(saved);
+		}
+		Control *close = control_of(IDCANCEL);
+		close->text = L"Close";
+		SetWindowTextW(close->window, close->text);
+		repaint(IDCANCEL);
+	} else tell_tray(TRAY_RELOAD, 0, 0);
+	show_choice();
+	return true;
+}
+
+/* Saves, and puts the preview on the desktop. */
+static void use_preview(void) {
 	const Settings *s = &dialog.settings;
 	if (!s->kinds || !(s->sets || s->made_up || s->own || s->accent)) {
 		say(dialog.window, L"Select at least one pattern and one colour set first.",
 			MB_ICONINFORMATION);
-		return false;
+		return;
 	}
 	if (!dialog.first_run && !FindWindowW(TRAY_CLASS, NULL)) {
 		say(dialog.window, L"Skifte isn't running. Start it and try again.",
 			MB_ICONINFORMATION);
-		return false;
+		return;
 	}
-	if (!save()) return false;
-	if (dialog.first_run) store_set_wanted(dialog.seed); /* the tray is waiting for the window to close */
-	else tell_tray(TRAY_NEXT, 1, (LPARAM)dialog.seed);
-	return dialog.first_run;
+	bool first = dialog.first_run;
+	if (apply() && !first) tell_tray(TRAY_NEXT, 1, (LPARAM)dialog.seed);
 }
 
 /* --- What the user does --- */
@@ -1792,6 +1828,7 @@ static bool ticked(int id, bool on) {
 		}
 		else if (id == IDC_SAVER) dialog.saver = on;
 		else return false;
+		show_choice(); /* there may be something to save now */
 		return true;
 	}
 	repaint_tile(id);
@@ -1800,12 +1837,13 @@ static bool ticked(int id, bool on) {
 }
 
 static void command(int id);
+static void close_window(void);
 
 /* A double click in the gallery uses the picture. On a tile or a tick it's two clicks: Windows
  * gives the second only as this. */
 static void double_clicked(int id) {
 	if (id >= IDC_RECENT && id < IDC_RECENT + GALLERY_COUNT) {
-		if (dialog.gallery[id - IDC_RECENT] && use_preview()) EndDialog(dialog.window, IDOK);
+		if (dialog.gallery[id - IDC_RECENT]) use_preview();
 	} else if (id >= IDC_TRY_KINDS && id < IDC_TRY_SETS + SET_NUMBERS) {
 		command(id);
 	} else if (is_kind(id) || is_set(id)) {
@@ -1934,7 +1972,7 @@ static void gallery_menu(HWND window) {
 		if (process) CloseHandle(process);
 	}
 	if (chosen == 1 || chosen == 2) preview(seed);
-	if (chosen == 2 && use_preview()) EndDialog(dialog.window, IDOK);
+	if (chosen == 2) use_preview();
 	if (chosen == 3) {
 		set_favourite(seed, !favourite);
 		if (favourite) preview(seed); /* so that the heart can bring it back */
@@ -2009,17 +2047,13 @@ static void command(int id) {
 		return;
 	}
 	switch (id) {
-	case IDOK:
-		if (!save()) return;
-		tell_tray(TRAY_RELOAD, 0, 0);
-		/* The first wallpaper is the one that was shown. */
-		if (dialog.first_run) store_set_wanted(dialog.seed);
-		EndDialog(dialog.window, IDOK);
+	case IDOK: apply(); return;
+	case IDC_USE: use_preview(); return;
+	case IDCANCEL:
+		/* Cancel says what it does; Close doesn't say that changes are lost. */
+		if (dialog.first_run) EndDialog(dialog.window, IDCANCEL);
+		else close_window();
 		return;
-	case IDC_USE:
-		if (use_preview()) EndDialog(dialog.window, IDOK);
-		return;
-	case IDCANCEL: EndDialog(dialog.window, IDCANCEL); return;
 	case IDC_REMOVE:
 		if (take_away(dialog.window)) EndDialog(dialog.window, IDCANCEL);
 		return;
@@ -2071,20 +2105,17 @@ static void command(int id) {
 	fill();
 }
 
-/* The window's own X. Cancel and Esc go without a word, as they say what they do. */
+/* Asks first if something would be lost. */
 static void close_window(void) {
-	memcpy(dialog.loaded.accent_colors, dialog.settings.accent_colors, sizeof dialog.loaded.accent_colors);
-	bool changed = memcmp(&dialog.loaded, &dialog.settings, sizeof dialog.loaded) || dialog.startup != dialog.startup_before ||
-		dialog.saver != dialog.saver_before;
 	int answer = IDNO;
 	if (dialog.first_run)
 		answer = MessageBoxW(dialog.window, L"Start Skifte with these settings?",
 			APP_TITLE, MB_YESNOCANCEL | MB_ICONQUESTION);
-	else if (changed)
+	else if (is_changed())
 		answer = MessageBoxW(dialog.window, L"Save your changes?", APP_TITLE, MB_YESNOCANCEL | MB_ICONQUESTION);
-	if (answer == IDNO) command(IDCANCEL);
+	if (answer == IDNO) EndDialog(dialog.window, IDCANCEL);
 	else if (answer == IDYES && why_not()) say(dialog.window, why_not(), MB_ICONINFORMATION);
-	else if (answer == IDYES) command(IDOK);
+	else if (answer == IDYES && apply()) EndDialog(dialog.window, IDOK);
 }
 
 static void slid(HWND slider) {
