@@ -5,7 +5,7 @@ int64_t schedule_anchor(int64_t last_change, int64_t now) {
 }
 
 int64_t schedule_due(const Moment *m) {
-	int64_t whole = (int64_t)m->minutes * 60, last = schedule_anchor(m->last_change, m->now) + m->offset;
+	int64_t whole = (int64_t)m->minutes * 60, last = schedule_anchor(m->last_change, m->now) + m->offset + m->offset_then;
 	return last - (last % whole + whole) % whole + whole - m->offset;
 }
 

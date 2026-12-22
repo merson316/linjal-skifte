@@ -130,6 +130,10 @@ bool store_save(const Settings *s) {
 		put_number(SETTINGS, MAIN, L"updates", s->updates);
 }
 
+bool store_save_tray(const Settings *s) {
+	return put_number(SETTINGS, MAIN, L"minutes", s->wallpaper_minutes) && put_number(SETTINGS, MAIN, L"paused", s->paused);
+}
+
 int64_t store_now(void) {
 	FILETIME time;
 	GetSystemTimeAsFileTime(&time);
@@ -255,17 +259,28 @@ void store_accent(const wchar_t *monitor, uint32_t colors[4]) {
 	memcpy(colors, read, sizeof read);
 }
 
+/* Whether a line of [monitors] is of one that's there now, as far as that's known. Those that Windows
+ * remembers from before stay in the file, for when they come back. */
+static bool is_line_attached(const wchar_t *line, const wchar_t *value, const wchar_t *attached) {
+	wchar_t key[20] = L"";
+	if (value && value - line < 20) wcsncpy(key, line, (size_t)(value - line));
+	return value && (!*attached || (*key && wcsstr(attached, key)));
+}
+
+#define MONITORS_ROOM 16384 /* for all of [monitors] */
+
 /* The most seeds that any monitor has, and the newest of its; and all of them, if asked. */
 static int most_seeds_of(uint64_t *newest, uint64_t *all_of) {
-	wchar_t path[PATH_ROOM], all[4096];
+	wchar_t path[PATH_ROOM], all[MONITORS_ROOM], attached[PATH_ROOM];
 	int most = 0;
+	get(STATE, L"state", L"attached", attached);
 	*newest = 0;
 	if (!store_path(STATE, path)) return 0;
 	GetPrivateProfileSectionW(MONITORS, all, ARRAYSIZE(all), path);
 	for (const wchar_t *line = all; *line; line += wcslen(line) + 1) {
 		const wchar_t *value = wcschr(line, L'=');
 		uint64_t seeds[SEEDS_MOST];
-		int count = value ? seeds_of(value + 1, seeds) : 0;
+		int count = is_line_attached(line, value, attached) ? seeds_of(value + 1, seeds) : 0;
 		if (count <= most) continue;
 		most = count;
 		*newest = seeds[0];
@@ -294,7 +309,7 @@ void store_set_attached(wchar_t *const *monitors, int count) {
 }
 
 bool store_shown_are_favourites(void) {
-	wchar_t path[PATH_ROOM], all[4096], attached[PATH_ROOM];
+	wchar_t path[PATH_ROOM], all[MONITORS_ROOM], attached[PATH_ROOM];
 	get(STATE, L"state", L"attached", attached);
 	int shown = 0, known = 0;
 	if (!store_path(STATE, path)) return false;
@@ -302,10 +317,7 @@ bool store_shown_are_favourites(void) {
 	for (const wchar_t *line = all; *line; line += wcslen(line) + 1) {
 		const wchar_t *value = wcschr(line, L'=');
 		uint64_t seeds[SEEDS_MOST];
-		/* Not of monitors that aren't there now, if that's known. */
-		wchar_t key[20] = L"";
-		if (value && value - line < 20) wcsncpy(key, line, (size_t)(value - line));
-		if (!value || (*attached && !(*key && wcsstr(attached, key))) || !seeds_of(value + 1, seeds)) continue;
+		if (!is_line_attached(line, value, attached) || !seeds_of(value + 1, seeds)) continue;
 		shown++;
 		known += store_is_favourite(seeds[0]);
 	}
@@ -350,14 +362,17 @@ uint64_t store_kinds_seen(void) {
 void store_set_kinds_seen(uint64_t seen) { put_number(STATE, L"state", L"kinds-seen", (int64_t)seen); }
 
 void store_note_kinds(void) {
-	if (get_number(STATE, L"state", L"kinds-seen", -1) == -1) store_set_kinds_seen(ALL_KINDS);
+	if (get_number(STATE, L"state", L"kinds-seen", -1) != -1) return;
+	/* None is kept from before 1.3. Settings saved before 1.4 don't say how many kinds there were. */
+	bool older = store_exists() && get_number(SETTINGS, MAIN, L"kinds-known", 0) == 0;
+	store_set_kinds_seen(older ? ((uint64_t)1 << V13_KIND_COUNT) - 1 : ALL_KINDS);
 }
 
 bool store_is_favourite(uint64_t seed) {
 	uint64_t seeds[FAVOURITES_MOST];
 	int count = store_favourites(seeds);
 	for (int i = 0; i < count; i++)
-		if (seeds[i] == seed) return true;
+		if (seeds_alike(seeds[i], seed)) return true;
 	return false;
 }
 
@@ -369,14 +384,48 @@ static bool link_path(uint32_t number, wchar_t path[PATH_ROOM]) {
 	return store_path(name, path);
 }
 
+/* Whether a favourite or what a monitor shows or has shown is a link's pattern. */
+static bool is_link_used(uint32_t number) {
+	wchar_t path[PATH_ROOM], all[MONITORS_ROOM];
+	if (store_is_favourite(seed_link(number)) || !store_path(STATE, path)) return true;
+	GetPrivateProfileSectionW(MONITORS, all, ARRAYSIZE(all), path);
+	for (const wchar_t *line = all; *line; line += wcslen(line) + 1) {
+		const wchar_t *value = wcschr(line, L'=');
+		uint64_t seeds[SEEDS_MOST];
+		int count = value ? seeds_of(value + 1, seeds) : 0;
+		for (int i = 0; i < count; i++)
+			if (seeds[i] == seed_link(number)) return true;
+	}
+	return false;
+}
+
+/* Deletes the patterns of older links that nothing needs any more. */
+static void tidy_links(uint32_t newest) {
+	wchar_t pattern[PATH_ROOM], path[PATH_ROOM];
+	WIN32_FIND_DATAW found;
+	if (!store_path(L"link-*.txt", pattern)) return;
+	HANDLE search = FindFirstFileW(pattern, &found);
+	if (search == INVALID_HANDLE_VALUE) return;
+	do {
+		uint32_t number = (uint32_t)wcstoul(&found.cFileName[5], NULL, 10);
+		if (number && number + LINKS_KEPT <= newest && !is_link_used(number) && link_path(number, path)) DeleteFileW(path);
+	} while (FindNextFileW(search, &found));
+	FindClose(search);
+}
+
 bool store_add_link(const char *link, uint64_t *seed) {
 	Pattern unused;
 	size_t length = strlen(link);
 	if (!link_read(link, &unused)) return false;
-	uint32_t number = (uint32_t)get_number(STATE, L"state", L"links", 0) + 1;
+	uint32_t number = (uint32_t)get_number(STATE, L"state", L"links", 0);
 	wchar_t path[PATH_ROOM];
-	if (!link_path(number, path)) return false;
-	HANDLE file = CreateFileW(path, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+	HANDLE file = INVALID_HANDLE_VALUE;
+	/* Another process may be adding one too: a number that's taken isn't used again. */
+	for (int tries = 0; tries < 50 && file == INVALID_HANDLE_VALUE; tries++) {
+		if (!link_path(++number, path)) return false;
+		file = CreateFileW(path, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
+		if (file == INVALID_HANDLE_VALUE && GetLastError() != ERROR_FILE_EXISTS) return false;
+	}
 	if (file == INVALID_HANDLE_VALUE) return false;
 	DWORD written;
 	bool done = WriteFile(file, link, (DWORD)length, &written, NULL) && written == length;
@@ -386,9 +435,7 @@ bool store_add_link(const char *link, uint64_t *seed) {
 		return false;
 	}
 	*seed = seed_link(number);
-	if (number > LINKS_KEPT && !store_is_favourite(seed_link(number - LINKS_KEPT)) &&
-		link_path(number - LINKS_KEPT, path))
-		DeleteFileW(path);
+	tidy_links(number);
 	return true;
 }
 

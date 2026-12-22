@@ -50,6 +50,6 @@
 #define IDC_GROUP_NONE 710 /* and Clear */
 
 /* What the program runs as, by how it was started (see main.c). Each gives its exit code. */
-enum { EXIT_DONE, EXIT_FAILED, EXIT_USAGE, EXIT_LINK_GONE, EXIT_OFFLINE, EXIT_LINK_NEWER };
+enum { EXIT_DONE, EXIT_FAILED, EXIT_USAGE, EXIT_LINK_GONE, EXIT_OFFLINE, EXIT_LINK_NEWER, EXIT_LINK_OTHER };
 
 #endif

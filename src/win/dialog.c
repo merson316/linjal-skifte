@@ -691,7 +691,7 @@ static void draw_pick(Canvas *c, const Control *control, State state) {
 
 static bool is_favourite(uint64_t seed) {
 	for (int i = RECENT_SHOWN; i < GALLERY_COUNT; i++)
-		if (dialog.gallery[i] && dialog.gallery[i] == seed) return true;
+		if (dialog.gallery[i] && seeds_alike(dialog.gallery[i], seed)) return true;
 	return false;
 }
 
@@ -1566,6 +1566,7 @@ static void fill_gallery(void) {
 	want_pictures(false);
 	name_heart();
 	show_page(dialog.page);
+	for (int i = 0; i < GALLERY_COUNT; i++) repaint(IDC_RECENT + i); /* other pictures in the same places */
 }
 
 /* After a change that all of its pictures show. */
@@ -1587,7 +1588,7 @@ static void set_favourite(uint64_t seed, bool on) {
 	int count = store_favourites(&favourites[1]), kept = 0;
 	if (on) favourites[kept++] = seed;
 	for (int i = 1; i <= count; i++)
-		if (favourites[i] != seed) favourites[kept++] = favourites[i];
+		if (!seeds_alike(favourites[i], seed)) favourites[kept++] = favourites[i];
 	if (kept > FAVOURITES_MOST) {
 		say(dialog.window, FAVOURITES_FULL, MB_ICONINFORMATION);
 		return;
@@ -1644,6 +1645,9 @@ static void link_opened(enum Copied copied) {
 	else if (copied == COPIED_NEWER)
 		say(dialog.window, L"That pattern was made with a newer Linjal than this Skifte knows, so it can't be "
 			L"drawn as it should be. A newer Skifte will open it.", MB_ICONINFORMATION);
+	else if (copied == COPIED_OTHER)
+		say(dialog.window, L"Skifte opens one pattern at a time. That link holds a grid of them, or is too large.",
+			MB_ICONINFORMATION);
 	else if (copied == COPIED_OFFLINE)
 		say(dialog.window, L"Couldn't reach linjal.app, where a short link's pattern is kept. Try again when "
 			L"you're online.", MB_ICONINFORMATION);

@@ -12,7 +12,7 @@
 #define TRAY_COPIED (WM_APP + 5) /* so many links were copied */
 #define TRAY_TOLD (WM_APP + 6)   /* something to say, one of these */
 enum { TOLD_ADDED = 1, TOLD_REMOVED, TOLD_NO_FAVOURITE, TOLD_NO_LINK, TOLD_LINK_GONE, TOLD_OFFLINE, TOLD_NEWER_LINK,
-	TOLD_UPDATE, TOLD_FULL };
+	TOLD_UPDATE, TOLD_FULL, TOLD_OTHER_LINK };
 
 extern const wchar_t *const MINUTES_TEXT[MINUTES_COUNT]; /* MINUTES in words */
 

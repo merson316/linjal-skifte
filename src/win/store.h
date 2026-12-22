@@ -16,6 +16,7 @@ bool store_path(const wchar_t *name, wchar_t path[PATH_ROOM]);
 bool store_exists(void); /* whether settings have ever been saved */
 Settings store_load(void);
 bool store_save(const Settings *settings);
+bool store_save_tray(const Settings *settings); /* only what the tray's menu changes */
 
 int64_t store_now(void);         /* seconds, UTC */
 int64_t store_last_change(void); /* 0 if there's been none */

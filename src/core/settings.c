@@ -217,6 +217,12 @@ uint64_t seed_exact(uint64_t seed, int set) {
 	return seed | (uint64_t)(set + 1) << 48;
 }
 
+bool seeds_alike(uint64_t a, uint64_t b) {
+	if (a == b) return true;
+	if (seed_is_link(a) || seed_is_link(b) || (seed_set_of(a) >= 0 && seed_set_of(b) >= 0)) return false;
+	return (a & SEED_BITS) == (b & SEED_BITS);
+}
+
 int seed_set_of(uint64_t seed) {
 	int set = (int)(seed >> 48 & 0xff) - 1;
 	return set > SET_RETIRED ? -1 : set;

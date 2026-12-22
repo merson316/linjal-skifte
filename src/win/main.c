@@ -106,9 +106,9 @@ static int open_link(void) {
 	enum Copied copied = desktop_link_copied(&seed);
 	if (copied != COPIED_LINK) {
 		tell_tray(copied == COPIED_GONE ? TOLD_LINK_GONE : copied == COPIED_OFFLINE ? TOLD_OFFLINE
-			: copied == COPIED_NEWER ? TOLD_NEWER_LINK : TOLD_NO_LINK, 0);
+			: copied == COPIED_NEWER ? TOLD_NEWER_LINK : copied == COPIED_OTHER ? TOLD_OTHER_LINK : TOLD_NO_LINK, 0);
 		return copied == COPIED_GONE ? EXIT_LINK_GONE : copied == COPIED_OFFLINE ? EXIT_OFFLINE
-			: copied == COPIED_NEWER ? EXIT_LINK_NEWER : EXIT_FAILED;
+			: copied == COPIED_NEWER ? EXIT_LINK_NEWER : copied == COPIED_OTHER ? EXIT_LINK_OTHER : EXIT_FAILED;
 	}
 	HWND tray = FindWindowW(TRAY_CLASS, NULL);
 	if (tray) PostMessageW(tray, TRAY_NEXT, 1, (LPARAM)seed);

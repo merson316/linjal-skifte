@@ -214,7 +214,7 @@ double pattern_share(const Pattern *p, int color) {
 	if (!p->share_count) return 1.0 / p->color_count;
 	int whole = 0;
 	for (int i = 0; i < p->share_count; i++) whole += p->shares[i];
-	return (double)p->shares[color] / whole;
+	return whole ? (double)p->shares[color] / whole : 1.0 / p->color_count;
 }
 
 /* The sets there were, in the order they were in. */

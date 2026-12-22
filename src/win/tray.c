@@ -139,6 +139,8 @@ static void told(int what) {
 	if (what == TOLD_LINK_GONE) tell(L"That link has expired, or doesn't exist", L"linjal.app has no pattern for it.");
 	if (what == TOLD_NEWER_LINK)
 		tell(L"Made with a newer Linjal", L"This Skifte can't draw it yet. A newer Skifte will.");
+	if (what == TOLD_OTHER_LINK)
+		tell(L"Skifte can't open that link", L"It opens one pattern at a time. That's a grid of them, or too large.");
 	if (what == TOLD_OFFLINE)
 		tell(L"Couldn't reach linjal.app", L"A short link's pattern is kept there. Try again when you're online.");
 }
@@ -206,7 +208,24 @@ static void ask(enum Render what, const uint64_t *seed) {
 	else render(what);
 }
 
+
 /* How far the clock on the wall is ahead of UTC now, in seconds. */
+static int64_t clock_offset(void);
+
+/* How much further ahead it was at another time, as before the clocks went back. */
+static int64_t offset_then(int64_t when) {
+	if (!when) return 0;
+	uint64_t ticks = ((uint64_t)when + 11644473600) * 10000000;
+	FILETIME utc = {(DWORD)ticks, (DWORD)(ticks >> 32)}, local;
+	SYSTEMTIME there, here;
+	if (!FileTimeToSystemTime(&utc, &there) || !SystemTimeToTzSpecificLocalTime(NULL, &there, &here) ||
+		!SystemTimeToFileTime(&here, &local))
+		return 0;
+	int64_t ahead = (int64_t)((uint64_t)local.dwHighDateTime << 32 | local.dwLowDateTime) - (int64_t)ticks;
+	/* What's under a second was lost on the way. */
+	return (ahead + (ahead < 0 ? -5000000 : 5000000)) / 10000000 - clock_offset();
+}
+
 static int64_t clock_offset(void) {
 	FILETIME utc, local;
 	GetSystemTimeAsFileTime(&utc);
@@ -246,7 +265,7 @@ static void plan(void) {
 	look_for_update();
 	int64_t now = store_now(), last = store_last_change(), anchor = schedule_anchor(last, now);
 	if (anchor != last) store_set_last_change(anchor);
-	Moment moment = {.last_change = anchor, .now = now, .offset = clock_offset(),
+	Moment moment = {.last_change = anchor, .now = now, .offset = clock_offset(), .offset_then = offset_then(anchor),
 		.minutes = tray.settings.wallpaper_minutes, .paused = tray.settings.paused,
 		.locked = away,
 		.on_battery = tray.settings.battery_waits && on_battery(), .drawing = tray.drawing != NULL};
@@ -267,6 +286,7 @@ static void plan(void) {
 		if (tray.drawing) return;
 		/* It couldn't be started: again when the next one is due. */
 		moment.last_change = now;
+		moment.offset_then = 0;
 		next = schedule_plan(&moment);
 	}
 	if (next.wait_seconds >= 0) {
@@ -297,6 +317,7 @@ static void add_item(HMENU menu, int item, const wchar_t *text, wchar_t icon, HB
 /* When the wallpaper changes next, in words. */
 static void tell_next(wchar_t text[64]) {
 	Moment moment = {.last_change = store_last_change(), .now = store_now(), .offset = clock_offset(),
+		.offset_then = offset_then(store_last_change()),
 		.minutes = tray.settings.wallpaper_minutes};
 	int64_t left = schedule_due(&moment) - moment.now;
 	int minutes = left > 0 ? (int)((left + 59) / 60) : 0;
@@ -369,7 +390,7 @@ static void set_from_menu(int item) {
 	tray.settings = store_load();
 	if (item == MENU_PAUSE) tray.settings.paused = !tray.settings.paused;
 	else tray.settings.wallpaper_minutes = MINUTES[item - MENU_MINUTES];
-	store_save(&tray.settings);
+	store_save_tray(&tray.settings);
 	show_icon(NIM_MODIFY);
 }
 

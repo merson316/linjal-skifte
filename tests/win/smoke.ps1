@@ -202,6 +202,18 @@ else {
     Set-Clipboard "https://linjal.app/patterns#$newer"
     $code = Run '--open-link'
     Check ($code -eq 5 -and -not (Test-Path (Join-Path $data 'link-3.txt'))) "says when a link is newer than it knows, and keeps nothing (exit $code)"
+    function Link([string]$json) { 'https://linjal.app/patterns#' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($json)).TrimEnd('=').Replace('+', '-').Replace('/', '_') }
+    Set-Clipboard (Link '{"v":3,"pattern":{"kind":"waves"},"grid":{"enabled":true}}')
+    $code = Run '--open-link'
+    Check ($code -eq 6) "says when a link holds a grid of patterns (exit $code)"
+    foreach ($kind in 'wash', 'blobs') {
+        Set-Clipboard (Link "{`"v`":3,`"pattern`":{`"kind`":`"$kind`",`"colors`":[`"#ff8800`"]}}")
+        $opened = Run '--open-link'
+        $code = Run '--render', 'next'
+        Check ($opened -eq 0 -and $code -eq 0) "draws a $kind of one colour ($opened, $code)"
+    }
+    $null = Run '--render', 'previous'
+    $null = Run '--render', 'previous'
     $null = Run '--render', 'previous'
     $saved = Join-Path ([Environment]::GetFolderPath('MyPictures')) 'Skifte'
     $took = (Measure-Command { $script:code = Run '--save' }).TotalSeconds

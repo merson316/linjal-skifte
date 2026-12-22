@@ -2,7 +2,7 @@ CC ?= gcc
 CORE := $(wildcard src/core/*.c)
 HDRS := $(wildcard src/core/*.h) $(wildcard src/win/*.h)
 WARN := -std=gnu11 -Wall -Wextra -Werror -Isrc
-TESTFLAGS := $(WARN) -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=all
+TESTFLAGS := $(WARN) -O1 -g -fsanitize=address,undefined,float-cast-overflow,float-divide-by-zero -fno-sanitize-recover=all
 FIXTURES := $(patsubst tests/fixtures/%.txt,%,$(wildcard tests/fixtures/*.txt))
 UNITS := $(patsubst tests/test_%.c,%,$(wildcard tests/test_*.c))
 
@@ -41,7 +41,7 @@ build/win/app.res: src/win/app.rc src/win/app.ico src/win/app.manifest $(HDRS)
 	@mkdir -p $(@D)
 	$(MINGW)-windres -Isrc/win -O coff $< -o $@
 build/Skifte.exe: $(CORE:src/%.c=build/win/%.o) $(WIN:src/%.c=build/win/%.o) build/win/app.res
-	$(MINGW)-gcc $(WINFLAGS) -static-libgcc -Wl,--gc-sections -s $^ -o $@
+	$(MINGW)-gcc $(WINFLAGS) -static-libgcc -Wl,--gc-sections,--no-insert-timestamp -s $^ -o $@
 
 fixtures:
 	tests/ref/make.sh

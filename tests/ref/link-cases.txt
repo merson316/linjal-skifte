@@ -60,3 +60,19 @@
 {"v":3,"pattern":{"coloring":"palette","kind":"truchet","seed":3,"size":50,"lineWidth":8,"lineColor":"#ff8800","colors":["#18062a","#0c33aa","#49ecec","#a5f8ba"]},"width":1920,"height":1080}
 {"v":3,"pattern":{"coloring":"palette","kind":"waves","variant":"lines","count":12,"seed":3,"lineColor":"#ff8800","colorOffset":0.3,"colors":["#18062a","#0c33aa","#49ecec","#a5f8ba"]},"width":1920,"height":1080}
 {"v":3,"pattern":{"coloring":"palette","kind":"waves","count":7,"seed":3,"colorOffset":0.4,"colors":["#18062a","#0c33aa","#49ecec","#a5f8ba","#ff8800","#ffffff","#102030"]},"width":1920,"height":1080}
+# One colour, for every kind that has a ground and marks on it. (A heat map's steps are then all alike: one line to
+# Linjal, and several to Skifte.)
+{"v":3,"pattern":{"coloring":"palette","kind":"wash","size":60,"count":4,"seed":5,"colors":["#ff8800"]},"width":1920,"height":1080}
+{"v":3,"pattern":{"coloring":"palette","kind":"blobs","size":60,"count":4,"seed":5,"colors":["#ff8800"]},"width":1920,"height":1080}
+{"v":3,"pattern":{"coloring":"palette","kind":"bubbles","size":60,"count":4,"seed":5,"colors":["#ff8800"]},"width":1920,"height":1080}
+{"v":3,"pattern":{"coloring":"palette","kind":"dots","size":60,"count":4,"seed":5,"colors":["#ff8800"]},"width":1920,"height":1080}
+{"v":3,"pattern":{"coloring":"palette","kind":"confetti","size":60,"count":4,"seed":5,"colors":["#ff8800"]},"width":1920,"height":1080}
+{"v":3,"pattern":{"coloring":"palette","kind":"waves","size":60,"count":4,"seed":5,"colors":["#ff8800"]},"width":1920,"height":1080}
+{"v":3,"pattern":{"coloring":"palette","kind":"rings","size":60,"count":4,"seed":5,"colors":["#ff8800"]},"width":1920,"height":1080}
+{"v":3,"pattern":{"coloring":"palette","kind":"plaid","size":60,"count":4,"seed":5,"colors":["#ff8800"]},"width":1920,"height":1080}
+{"v":3,"pattern":{"coloring":"palette","kind":"scales","size":60,"count":4,"seed":5,"colors":["#ff8800"]},"width":1920,"height":1080}
+{"v":3,"pattern":{"coloring":"palette","kind":"arches","size":60,"count":4,"seed":5,"colors":["#ff8800"]},"width":1920,"height":1080}
+{"v":3,"pattern":{"coloring":"palette","kind":"contours","size":60,"count":4,"seed":5,"colors":["#ff8800"]},"width":1920,"height":1080}
+{"v":3,"pattern":{"coloring":"palette","kind":"truchet","size":60,"count":4,"seed":5,"colors":["#ff8800"]},"width":1920,"height":1080}
+{"v":3,"pattern":{"coloring":"palette","kind":"flow","size":60,"count":4,"seed":5,"colors":["#ff8800"]},"width":1920,"height":1080}
+{"v":3,"pattern":{"coloring":"palette","kind":"dither","size":60,"count":4,"seed":5,"colors":["#ff8800"]},"width":1920,"height":1080}

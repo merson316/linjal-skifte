@@ -39,10 +39,10 @@ int desktop_copy_links(void);
 #define FAVOURITES_NO_ROOM 1000
 int desktop_favourite(void);
 
-enum Copied { COPIED_LINK, COPIED_NONE, COPIED_GONE, COPIED_OFFLINE, COPIED_NEWER };
+enum Copied { COPIED_LINK, COPIED_NONE, COPIED_GONE, COPIED_OFFLINE, COPIED_NEWER, COPIED_OTHER };
 /* Keeps the pattern of a link to one on the clipboard, a long link or a short one: a short one is
  * asked of linjal.app (fetch.h), and kept as its long link. Newer: made with a Linjal newer than this
- * Skifte (link.h). */
+ * Skifte (link.h). Other: a grid of patterns, or a link that's too long. */
 enum Copied desktop_link_copied(uint64_t *seed);
 /* Whether any monitor shows a picture drawn here. */
 bool desktop_shows_ours(void);

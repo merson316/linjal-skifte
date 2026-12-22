@@ -87,7 +87,8 @@ enum Fetch fetch_short_link(const char *id, char *link, size_t room) {
 			length += got;
 		answer[length] = 0;
 		/* More than a link holds is not a link. */
-		if (ok && length < ANSWER_MOST && link_from_short(answer, link, room)) result = FETCH_DONE;
+		if (ok && length == ANSWER_MOST) result = FETCH_LARGE;
+		else if (ok && link_from_short(answer, link, room)) result = FETCH_DONE;
 	}
 	done_asking(&a);
 	return result;

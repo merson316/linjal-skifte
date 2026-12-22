@@ -90,6 +90,9 @@ static void refuses_others(void) {
 
 static void reads_short_links(void) {
 	char id[LINK_SHORT_ID + 1], link[LINK_ROOM];
+	CHECK(link_short_id("https://linjal.app/p/ls89MxtxORdg/", id) && strcmp(id, "ls89MxtxORdg") == 0);
+	/* What's newer comes through, to be told as that. */
+	CHECK(link_from_short("eyJ2Ijo5OSwicGF0dGVybiI6eyJraW5kIjoid2F2ZXMifX0", link, sizeof link));
 	CHECK(link_short_id("Look: https://linjal.app/p/ls89MxtxORdg thanks", id) && strcmp(id, "ls89MxtxORdg") == 0);
 	CHECK(link_short_id("linjal.app/p/a-_012345678\r\n", id) && strcmp(id, "a-_012345678") == 0);
 	CHECK(!link_short_id("https://linjal.app/p/ls89MxtxORd", id));     /* too short */
@@ -163,6 +166,18 @@ static void reads_each_version(void) {
 	CHECK(read_json("{\"v\":3,\"pattern\":{\"kind\":\"heatmap\",\"heat\":{\"points\":[{\"id\":\"a\\\"b\"}]}}}", &p) == LINK_NOT);
 	CHECK(read_json("{\"v\":3,\"pattern\":{\"kind\":\"heatmap\",\"heat\":{\"grounds\":[{\"id\":\"g1\",\"style\":\"fog\"}]}}}", &p) == LINK_NEWER);
 	CHECK(read_json("{\"v\":3,\"pattern\":{\"kind\":\"dither\",\"dither\":{\"method\":\"bayer16\"}}}", &p) == LINK_NEWER);
+	/* A colour without a share has one of 1, so here it's the largest. */
+	CHECK(read_json("{\"v\":3,\"pattern\":{\"kind\":\"rays\",\"colors\":[\"#000000\",\"#111111\",\"#222222\",\"#333333\"],"
+		"\"colorShares\":[0.5,0.5,0.5]}}", &p) == LINK_READ && p.shares[0] == 125 && p.shares[3] == 250);
+	CHECK(read_json("{\"v\":3,\"pattern\":{\"kind\":\"rays\",\"colors\":[\"#000000\",\"#111111\"],\"colorShares\":[0,0]}}", &p) ==
+		LINK_READ && pattern_share(&p, 1) == 0.5);
+	CHECK(read_json("{\"v\":3,\"pattern\":{\"kind\":\"confetti\",\"count\":800}}", &p) == LINK_READ && p.count == 800);
+	/* A grid of patterns isn't one of them; a link may hold one that's turned off. */
+	CHECK(read_json("{\"v\":3,\"pattern\":{\"kind\":\"waves\"},\"grid\":{\"enabled\":true,\"columns\":4}}", &p) == LINK_OTHER);
+	CHECK(read_json("{\"v\":3,\"pattern\":{\"kind\":\"waves\"},\"grid\":{\"enabled\":false}}", &p) == LINK_READ);
+	/* Two by one name, or a name that's too long, aren't a heat map's to Linjal either. */
+	CHECK(read_json("{\"v\":3,\"pattern\":{\"kind\":\"heatmap\",\"heat\":{\"points\":[{\"id\":\"p1\"},{\"id\":\"p1\"}]}}}", &p) == LINK_NOT);
+	CHECK(read_json("{\"v\":3,\"pattern\":{\"kind\":\"heatmap\",\"heat\":{\"points\":[{\"id\":\"abcdefghijklmnopqrstuvwxy\"}]}}}", &p) == LINK_NOT);
 	/* Larger than any picture is as large as one: drawing it must end. */
 	CHECK(read_json("{\"v\":3,\"pattern\":{\"kind\":\"heatmap\",\"size\":1000000000}}", &p) == LINK_READ && p.size == 4096);
 	/* Lines as they're finished; before version 2 a colour was only for those between shapes. */

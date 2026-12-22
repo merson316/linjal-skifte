@@ -20,8 +20,8 @@ bool link_make(const Pattern *pattern, int percent, int screen_w, int screen_h, 
 #define LINK_VERSION_READ 3     /* the newest that Skifte reads */
 
 /* Newer: a later version, or a kind, style or other name that Skifte doesn't know, which it
- * doesn't guess at. */
-enum LinkRead { LINK_READ, LINK_NOT, LINK_NEWER };
+ * doesn't guess at. Other: a grid of patterns, or one with more in it than Skifte takes. */
+enum LinkRead { LINK_READ, LINK_NOT, LINK_NEWER, LINK_OTHER };
 
 /* The pattern in such a link, from Skifte or Linjal's page, with words around it or not. */
 enum LinkRead link_read_how(const char *link, Pattern *pattern);
@@ -32,7 +32,8 @@ bool link_read(const char *link, Pattern *pattern); /* read, or not */
 #define LINK_SHORT_ID 12
 bool link_short_id(const char *text, char id[LINK_SHORT_ID + 1]);
 
-/* The long link of what the server answers for a short link's id. */
+/* The long link of what the server answers for a short link's id: any that link_read_how knows for a
+ * link, if it can be drawn or not. */
 bool link_from_short(const char *answer, char *link, size_t room);
 
 #endif

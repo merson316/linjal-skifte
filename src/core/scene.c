@@ -485,7 +485,7 @@ static void add_dots(Maker *m) {
 				if ((int)fmin(floor(share * bands), bands - 1) != band) continue;
 				if (!item)
 					item = add_item(m, I_FILL,
-						color_ramp(p->colors, p->color_count, (double)band / (bands - 1)));
+						color_ramp(p->colors, p->color_count, bands > 1 ? (double)band / (bands - 1) : 0));
 				add_mark(m, item, p->mark, at, fmax(fmin(radius, step * 0.48), 0.5), 0, 0);
 			}
 		}
@@ -514,7 +514,7 @@ static void add_blobs(Maker *m) {
 			Vec before = spots[(i + BENDS - 1) % BENDS], a = spots[i], b = spots[(i + 1) % BENDS];
 			path_smooth(m, &path, a, lean(before, b), b, lean(a, spots[(i + 2) % BENDS]));
 		}
-		Rgba color = p->colors[1 + (int)(rng_next(&rng) * (p->color_count - 1))];
+		Rgba color = mark_colors(p)[(int)(rng_next(&rng) * mark_count(p))];
 		Item *item = add_item(m, I_FILL, color);
 		item->opacity = 0.85;
 		add_outline(m, item, &path);
@@ -527,7 +527,7 @@ static void add_wash(Maker *m) {
 	Rng rng = rng_make(p->seed);
 	add_backdrop(m);
 	for (int patch = 0; patch < p->count && patch < 24; patch++) {
-		Item *item = add_item(m, I_RADIAL, p->colors[1 + patch % (p->color_count - 1)]);
+		Item *item = add_item(m, I_RADIAL, mark_colors(p)[patch % mark_count(p)]);
 		double longer = fmax(m->w, m->h);
 		double reach = p->size * 4 * (0.7 + rng_next(&rng) * 0.6) / longer;
 		item->radius = fmin(fmax(reach, 0.05), 1.5) * longer;

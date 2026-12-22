@@ -452,9 +452,9 @@ static uint64_t seed_unlike(const Settings *settings, const wchar_t *monitor, co
 	if (favourite_count && (int)(store_new_seed() % 100) < FAVOURITES_PERCENT[settings->favourites]) {
 		for (int i = 0; i < favourite_count; i++) {
 			bool seen = false;
-			for (int k = 0; k < all; k++) seen |= others[k] == favourites[i];
+			for (int k = 0; k < all; k++) seen |= seeds_alike(others[k], favourites[i]);
 			if (!seen) fresh[fresh_count++] = favourites[i];
-			if (!recent.count || favourites[i] != recent.seeds[0]) older[older_count++] = favourites[i];
+			if (!recent.count || !seeds_alike(favourites[i], recent.seeds[0])) older[older_count++] = favourites[i];
 		}
 		if (fresh_count) return fresh[store_new_seed() % (uint32_t)fresh_count];
 		if (older_count) return older[store_new_seed() % (uint32_t)older_count];
@@ -522,8 +522,11 @@ bool desktop_render(enum Render what, const uint64_t *wanted) {
 	bool any = false;
 	if (desktop && desktop_backup(what == RENDER_NEXT)) {
 		Settings settings = store_load();
-		wchar_t *monitors[MOST_MONITORS];
-		int count = monitors_of(desktop, monitors);
+		wchar_t *all[MOST_MONITORS], *monitors[MOST_MONITORS];
+		int all_count = monitors_of(desktop, all), count = 0;
+		/* Those that aren't there now have no say in what's drawn. */
+		for (int i = 0; i < all_count; i++)
+			if (is_attached(desktop, all[i])) monitors[count++] = all[i];
 		uint64_t seed = store_new_seed(), chosen[MOST_MONITORS];
 		bool for_all = settings.one_for_all, given = false;
 		if (what == RENDER_NEXT) {
@@ -545,18 +548,14 @@ bool desktop_render(enum Render what, const uint64_t *wanted) {
 			any |= draw_monitor(desktop, &settings, monitors[i], i, what, seed, for_all, one);
 		}
 		free(whole.pixels);
-		tidy(desktop, monitors, count, L"wall-*.png");
+		tidy(desktop, all, all_count, L"wall-*.png");
 		if (settings.night_dims) {
 			SYSTEMTIME now;
 			GetLocalTime(&now);
 			store_set(L"state", L"night", night_at(now.wHour * 60 + now.wMinute) ? L"1" : L"0");
 		} else store_set(L"state", L"night", NULL);
-		wchar_t *there[MOST_MONITORS];
-		int attached = 0;
-		for (int i = 0; i < count; i++)
-			if (is_attached(desktop, monitors[i])) there[attached++] = monitors[i];
-		store_set_attached(there, attached);
-		for (int i = 0; i < count; i++) com_free(monitors[i]);
+		if (count) store_set_attached(monitors, count);
+		for (int i = 0; i < all_count; i++) com_free(all[i]);
 	}
 	if (desktop) IDesktopWallpaper_Release(desktop);
 	end_turn(turn);
@@ -760,7 +759,9 @@ int desktop_favourite(void) {
 
 static enum Copied copied(const char *link, uint64_t *seed) {
 	Pattern unused;
-	if (link_read_how(link, &unused) == LINK_NEWER) return COPIED_NEWER;
+	enum LinkRead read = link_read_how(link, &unused);
+	if (read == LINK_NEWER) return COPIED_NEWER;
+	if (read == LINK_OTHER) return COPIED_OTHER;
 	return store_add_link(link, seed) ? COPIED_LINK : COPIED_NONE;
 }
 
@@ -778,7 +779,7 @@ enum Copied desktop_link_copied(uint64_t *seed) {
 		const wchar_t *wide = data ? GlobalLock(data) : NULL;
 		if (wide) {
 			size_t length = 0;
-			for (; wide[length] && length < LINK_TEXT_MOST; length++)
+			for (size_t room = GlobalSize(data) / sizeof *wide; length < room && wide[length] && length < LINK_TEXT_MOST; length++)
 				text[length] = wide[length] < 128 ? (char)wide[length] : '?';
 			text[length] = 0;
 			GlobalUnlock(data);
@@ -801,6 +802,7 @@ enum Copied desktop_link_copied(uint64_t *seed) {
 	switch (fetch_short_link(id, link, sizeof link)) {
 	case FETCH_DONE: return copied(link, seed);
 	case FETCH_GONE: return COPIED_GONE;
+	case FETCH_LARGE: return COPIED_OTHER;
 	default: return COPIED_OFFLINE;
 	}
 }

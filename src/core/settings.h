@@ -109,6 +109,8 @@ static inline uint64_t seed_kept(uint64_t seed) {
 /* A seed that gives its pattern, with these colours, whatever is chosen. The set is kept above the
  * seed's version (bits 48 and on), and it's -1 if there's none. */
 uint64_t seed_exact(uint64_t seed, int set);
+/* Whether they're of one throw. One of them may be kept exact and the other not yet. */
+bool seeds_alike(uint64_t a, uint64_t b);
 int seed_set_of(uint64_t seed);
 
 /* Dimmer at night, if wanted, by the minute of the day. */

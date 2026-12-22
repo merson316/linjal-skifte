@@ -6,6 +6,7 @@
 typedef struct {
 	int64_t last_change, now; /* seconds, UTC; 0 if there has been no change */
 	int64_t offset;           /* seconds that the clock on the wall is ahead of UTC */
+	int64_t offset_then;      /* how much more it was at the last change, as before the clocks went back */
 	int minutes;              /* between changes */
 	bool paused, locked;
 	bool on_battery; /* and to wait for that to end, but for the first change */

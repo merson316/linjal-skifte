@@ -54,5 +54,8 @@ int main(void) {
 	CHECK(!p.draw && p.wait_seconds == 1800);
 	p = plan((Moment){.last_change = last, .now = last, .minutes = 240, .offset = -5 * 3600});
 	CHECK(!p.draw && p.wait_seconds == 3600);
+	/* Every day, over the night that the clocks go back: from midnight at +2 to midnight at +1. */
+	p = plan((Moment){.last_change = 1792879200, .now = 1792879200 + 3 * 3600, .minutes = 1440, .offset = 3600, .offset_then = 3600});
+	CHECK(!p.draw && p.wait_seconds == 22 * 3600);
 	CHECK_DONE();
 }

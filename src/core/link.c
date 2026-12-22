@@ -43,6 +43,7 @@ static bool put_base64(const char *text, char *out, size_t room) {
 /* --- Reading one --- */
 
 #define JSON_MOST 12000 /* letters of a link's pattern, a grid of them included */
+#define COUNT_MOST 800 /* as far as Linjal's own slider goes */
 #define DEPTH_MOST 16
 #define KEYS_MOST 48
 
@@ -220,12 +221,13 @@ static bool shares_of(const Members *m, Pattern *p, bool *any) {
 			double share;
 			if (count == 12 || !read_number(&r, &share) || share < 0 || share > 100) return false;
 			whole &= share == (int)share;
-			if (share > most) most = share;
+			if (share > most && count < p->color_count) most = share;
 			shares[count++] = share;
 		} while (next_is(&r, ','));
 		if (!next_is(&r, ']')) return false;
 	}
 	p->share_count = count ? p->color_count : 0;
+	if (count < p->color_count && most < 1) most = 1; /* what those without one have */
 	for (int i = 0; i < p->share_count; i++) {
 		double share = i < count ? shares[i] : 1;
 		p->shares[i] = (uint8_t)(whole ? share : most > 0 ? share / most * 250 + 0.5 : 1);
@@ -255,7 +257,10 @@ static bool next_item(Reader *r, bool first, Members *m, char id[ID_ROOM], bool 
 	*more = false;
 	if (first ? next_is(r, ']') : !next_is(r, ',')) return first || next_is(r, ']');
 	Reader name;
-	*more = read_object(r, m) && member(m, "id", &name) && read_string(&name, id, ID_ROOM) && id[0];
+	char text[ID_ROOM + 1];
+	*more = read_object(r, m) && member(m, "id", &name) && read_string(&name, text, sizeof text) && text[0] &&
+		strlen(text) < ID_ROOM;
+	strcpy(id, *more ? text : "");
 	/* It's written into Skifte's own links again. */
 	for (const char *at = id; *more && *at; at++) *more = isalnum((unsigned char)*at) || *at == '-' || *at == '_';
 	return *more;
@@ -279,6 +284,11 @@ static enum LinkRead heat_from(const Members *top, Heat *heat) {
 		for (; read && more; read = next_item(&r, false, &item, id, &more)) {
 			int at = *counts[list], named = 0;
 			if (at == mosts[list]) return LINK_NOT;
+			for (int i = 0; i < at; i++) {
+				const char *other = list == 0 ? heat->grounds[i].id : list == 1 ? heat->specks[i].id :
+					list == 2 ? heat->points[i].id : heat->connections[i].id;
+				if (strcmp(other, id) == 0) return LINK_NOT;
+			}
 			if (list == 0) {
 				HeatGround *ground = &heat->grounds[at];
 				*ground = ground_default();
@@ -437,7 +447,7 @@ static enum LinkRead pattern_from(const Members *m, int version, Pattern *p) {
 	if (kind != K_DITHER) p->size = p->size < 6 ? 6 : p->size;
 	/* And much larger than the picture there's nothing to see, but all the way there to work out. */
 	if (p->size > SIDE_MOST) p->size = SIDE_MOST;
-	p->count = count > 500 ? 500 : (int)count;
+	p->count = count > COUNT_MOST ? COUNT_MOST : (int)count;
 	p->center_x = center[0];
 	p->center_y = center[1];
 	p->seed = (uint32_t)(int64_t)seed;
@@ -464,7 +474,7 @@ enum LinkRead link_read_how(const char *link, Pattern *pattern) {
 	for (; letter_value(*at) >= 0; at++) {
 		bits = bits << 6 | (uint32_t)letter_value(*at);
 		if ((held += 6) >= 8) {
-			if (length == JSON_MOST) return LINK_NOT;
+			if (length == JSON_MOST) return LINK_OTHER;
 			json[length++] = (char)(bits >> (held -= 8));
 		}
 	}
@@ -479,6 +489,10 @@ enum LinkRead link_read_how(const char *link, Pattern *pattern) {
 	double version = 0;
 	if (!number_of(&top, "v", 0, 1e6, &version) || version != (int)version) return LINK_NOT;
 	if (version > LINK_VERSION_READ) return LINK_NEWER;
+	Members grid;
+	bool is_grid = false;
+	if (member(&top, "grid", &p) && read_object(&p, &grid) && !flag_of(&grid, "enabled", &is_grid)) return LINK_NOT;
+	if (is_grid) return LINK_OTHER;
 	return pattern_from(&inner, (int)version, pattern);
 }
 
@@ -486,7 +500,7 @@ bool link_short_id(const char *text, char id[LINK_SHORT_ID + 1]) {
 	for (const char *at = strstr(text, "linjal.app/p/"); at; at = strstr(at + 1, "linjal.app/p/")) {
 		const char *start = at + strlen("linjal.app/p/");
 		int length = 0;
-		while (letter_value(start[length]) >= 0) length++;
+		while (letter_value(start[length]) >= 0 && start[length] != '/') length++;
 		if (length != LINK_SHORT_ID) continue;
 		memcpy(id, start, LINK_SHORT_ID);
 		id[LINK_SHORT_ID] = 0;
@@ -506,7 +520,7 @@ bool link_from_short(const char *answer, char *link, size_t room) {
 	memcpy(link + strlen(PAGE), answer, length);
 	link[strlen(PAGE) + length] = 0;
 	Pattern unused;
-	return link_read(link, &unused);
+	return link_read_how(link, &unused) != LINK_NOT;
 }
 
 /* --- Making one --- */
