@@ -8,6 +8,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "com.h"
 #include "desktop.h"
@@ -19,7 +20,8 @@
 #include "update.h"
 
 #define GALLERY_STALE (WM_APP + 2) /* from another process of Skifte's */
-#define PICTURE (WM_APP + 1) /* one is drawn: its number, and the pixels to keep or free */
+#define PICTURE (WM_APP + 1) /* one is drawn: what it is (Drawn), and the pixels to keep or free */
+#define LINK_OPENED (WM_APP + 3) /* what came of it, one of enum Copied */
 #define PREVIEW KIND_COUNT   /* its number; the kinds' own come first */
 #define RECENT_SHOWN 6
 #define GALLERY (PREVIEW + 1) /* the first of the gallery's: the recent ones, then the favourites */
@@ -89,6 +91,10 @@ typedef struct {
 } Control;
 
 #define MOST_CONTROLS 200
+_Static_assert(KIND_COUNT < 32 && SET_COUNT < 32, "the chosen ones are bits of a uint32_t");
+_Static_assert(KIND_COUNT + SET_COUNT + 3 <= 100 && IDC_SETS - IDC_KINDS >= KIND_COUNT && IDC_TRY_SETS - IDC_TRY_KINDS >= KIND_COUNT,
+	"each has a number of its own");
+_Static_assert(2 * (KIND_COUNT + SET_COUNT + 3) + GALLERY_COUNT + 60 <= MOST_CONTROLS, "there's room for all controls");
 
 /* The headings over the tiles: the families of patterns, then Linjal's colours and the user's. */
 enum { GROUP_SETS = FAMILY_COUNT, GROUP_YOURS, GROUP_COUNT };
@@ -120,7 +126,12 @@ static struct {
 	Recent recent; /* those before it */
 	Pattern shown;
 	int monitors; /* one of MONITORS_VALUES */
-	bool gallery_changed; /* its pictures are to be drawn again */
+	bool gallery_changed; /* some of its pictures are to be drawn */
+	bool gallery_stale[GALLERY_COUNT]; /* those */
+	Look gallery_look; /* that they were drawn with */
+	int gallery_turn;  /* counts the times it changed: a picture of an earlier one may be another's */
+	HWND left;         /* what had the focus when another window was turned to */
+	bool opening_link;
 	uint64_t gallery[GALLERY_COUNT]; /* 0 where there's none */
 	uint32_t *pictures[PICTURE_COUNT];
 	SIZE sizes[PICTURE_COUNT];
@@ -137,6 +148,7 @@ static struct {
 	int kinds_drawn, gallery_drawn;
 	Pattern *gallery; /* as many as in_gallery: large, and only for this window */
 	bool in_gallery[GALLERY_COUNT];
+	int gallery_turn;
 	Pattern pattern;
 	int size;
 	SIZE screen, preview, tile, pick;
@@ -147,7 +159,8 @@ static const uint32_t SEEDS[KIND_COUNT] = {2, 4, 7, 10, 3, 14, 11, 14, 7, 12, 10
 	14, 2, 14, 4, 7, 7, 7, 4, 10, 7, 16, 4, 12, 12, 7, 25};
 
 /* Takes the next picture to draw; the preview goes first. False if there's none. */
-static bool next_picture(int *number, Pattern *pattern, int *percent, SIZE *screen, SIZE *size) {
+static bool next_picture(int *number, int *turn, Pattern *pattern, int *percent, SIZE *screen, SIZE *size) {
+	*turn = artist.gallery_turn & 0xff;
 	if (artist.preview_wanted) {
 		artist.preview_wanted = false;
 		*number = PREVIEW;
@@ -178,11 +191,11 @@ static bool next_picture(int *number, Pattern *pattern, int *percent, SIZE *scre
 
 static DWORD WINAPI draw_pictures(void *window) {
 	for (;;) {
-		int number = 0, percent = 100;
+		int number = 0, turn = 0, percent = 100;
 		Pattern pattern = {0};
 		SIZE screen = {0}, size = {0};
 		EnterCriticalSection(&artist.lock);
-		bool quit = artist.quit, any = !quit && next_picture(&number, &pattern, &percent, &screen, &size);
+		bool quit = artist.quit, any = !quit && next_picture(&number, &turn, &pattern, &percent, &screen, &size);
 		LeaveCriticalSection(&artist.lock);
 		if (quit) return 0;
 		if (!any) {
@@ -191,7 +204,8 @@ static DWORD WINAPI draw_pictures(void *window) {
 		}
 		uint32_t *pixels = malloc((size_t)size.cx * size.cy * 4);
 		if (pixels && draw_preview_of(&pattern, percent, screen.cx, screen.cy, size.cx, size.cy, (uint8_t *)pixels) &&
-			PostMessageW(window, PICTURE, (WPARAM)(number | size.cx << 8), (LPARAM)pixels))
+			PostMessageW(window, PICTURE, (WPARAM)number | (WPARAM)turn << 8 | (WPARAM)size.cx << 16 | (WPARAM)size.cy << 32,
+				(LPARAM)pixels))
 			continue;
 		free(pixels);
 	}
@@ -254,12 +268,14 @@ static void want_pictures(bool kinds) {
 		/* As they'd be drawn now: a seed that isn't kept exact follows the choices. */
 		for (int i = 0; i < GALLERY_COUNT; i++) {
 			uint64_t used;
-			artist.in_gallery[i] = dialog.gallery[i] != 0;
+			artist.in_gallery[i] = dialog.gallery[i] != 0 && (kinds || dialog.gallery_stale[i]);
 			if (artist.in_gallery[i])
 				artist.gallery[i] = look_colors(store_pick(&dialog.settings, dialog.gallery[i], &used), &dialog.settings.look);
 		}
 		artist.gallery_drawn = 0;
+		artist.gallery_turn = dialog.gallery_turn;
 		dialog.gallery_changed = false;
+		dialog.gallery_look = dialog.settings.look;
 	}
 	LeaveCriticalSection(&artist.lock);
 	SetEvent(artist.wake);
@@ -327,6 +343,9 @@ static void invalidate(int x, int y, int w, int h) {
 	InvalidateRect(dialog.window, &(RECT){px(x), px(y), px(x + w), px(y + h)}, FALSE);
 }
 
+static void name_choice(int id);
+static void name_heart(void);
+
 /* After any choice: shows what comes of it. */
 static void show_choice(void) {
 	const Settings *s = &dialog.settings;
@@ -339,6 +358,7 @@ static void show_choice(void) {
 	 * or off never changes the preview. */
 	if (possible || seed_is_link(dialog.seed) || seed_set_of(dialog.seed) >= 0) {
 		uint64_t used;
+		static Look look; /* that the preview was last drawn with */
 		Pattern was = dialog.shown;
 		dialog.shown = store_pick(s, dialog.seed, &used);
 		if (!seed_is_link(used)) dialog.seed = seed_exact(used, dialog.shown.set);
@@ -349,13 +369,16 @@ static void show_choice(void) {
 		repaint_tile(IDC_TRY_SETS + SET_MADE_UP); /* its colours come from the seed */
 		repaint(IDC_HEART);
 		for (int i = 0; i < GALLERY_COUNT; i++) repaint(IDC_RECENT + i);
-		want_pictures(false);
+		if (memcmp(&was, &dialog.shown, sizeof was) || memcmp(&look, &s->look, sizeof look) || dialog.gallery_changed)
+			want_pictures(false);
+		look = s->look;
 	}
+	name_heart();
 	invalidate(0, 0, RAIL, 230);
 }
 
-static void name_choice(int id);
 static void fill_gallery(void);
+static void draw_gallery_again(void);
 
 /* Puts what's chosen into the controls. */
 static void fill(void) {
@@ -666,9 +689,20 @@ static void draw_pick(Canvas *c, const Control *control, State state) {
 	else canvas_ring(c, 0, 0, w, h, px(6), 1, state.hot ? p->text : p->border);
 }
 
+static bool is_favourite(uint64_t seed) {
+	for (int i = RECENT_SHOWN; i < GALLERY_COUNT; i++)
+		if (dialog.gallery[i] && dialog.gallery[i] == seed) return true;
+	return false;
+}
+
+/* What a press of it would do, for screen readers. */
+static void name_heart(void) {
+	SetWindowTextW(control_of(IDC_HEART)->window, is_favourite(preview_kept()) ? L"Remove from favourites" : L"Add to favourites");
+}
+
 static void draw_heart(Canvas *c, State state) {
 	const Palette *p = &dialog.colors;
-	bool favourite = store_is_favourite(preview_kept());
+	bool favourite = is_favourite(preview_kept());
 	icon(c, favourite ? 0xeb52 : 0xeb51, (RECT){0, 0, c->w, c->h}, dialog.icons,
 		favourite ? (state.hot ? p->accent_hot : p->accent) : state.hot ? p->text : p->faint);
 }
@@ -686,7 +720,7 @@ static void draw_control(HDC dc, const Control *control, State state) {
 	case T_MAIN: draw_button(&canvas, control, state); break;
 	case T_LINK:
 		canvas_text(&canvas, control->text, area, control->id == IDC_LINJAL || control->id == IDC_UPDATE ? dialog.small : dialog.body,
-			state.hot ? p->accent_hot : p->accent,
+			p->contrast ? p->link : state.hot ? p->accent_hot : p->accent,
 			DT_CENTER | ONE_LINE);
 		break;
 	case T_KIND:
@@ -968,6 +1002,8 @@ static void add(int id, enum Type type, int page, int x, int y, int w, int h, co
 }
 
 static void add_slider(int id, int y, const wchar_t *text, const wchar_t *more, int least, int most) {
+	/* A slider is called by the words before it, so these are there, but with no size: they're painted. */
+	CreateWindowExW(0, L"STATIC", text, WS_CHILD | WS_VISIBLE, 0, 0, 0, 0, dialog.window, NULL, dialog.instance, NULL);
 	add(id, T_SLIDER, P_ADVANCED, LEFT + 218, y + 18, 186, 32, text, more);
 	HWND window = control_of(id)->window;
 	SendMessageW(window, TBM_SETRANGE, FALSE, MAKELPARAM(least, most));
@@ -994,6 +1030,12 @@ static int add_group(int group, int y) {
 	dialog.group_y[group] = y;
 	add(IDC_GROUP_ALL + group, T_LINK, page, right - 154, y, 84, 28, L"Select all", NULL);
 	add(IDC_GROUP_NONE + group, T_LINK, page, right - 64, y, 64, 28, L"Clear", NULL);
+	/* There's one for each group, so screen readers are told which. */
+	wchar_t name[48];
+	_snwprintf(name, ARRAYSIZE(name), L"Select all %ls", GROUP_NAMES[group]);
+	SetWindowTextW(control_of(IDC_GROUP_ALL + group)->window, name);
+	_snwprintf(name, ARRAYSIZE(name), L"Clear %ls", GROUP_NAMES[group]);
+	SetWindowTextW(control_of(IDC_GROUP_NONE + group)->window, name);
 	return y + 34;
 }
 
@@ -1010,7 +1052,7 @@ static void add_all(void) {
 	add(IDC_LIKE, T_BUTTON, P_ALWAYS, 16, 222, 150, 32, L"Another", NULL);
 	add(IDC_ANOTHER, T_BUTTON, P_ALWAYS, 174, 222, 150, 32, L"Random", NULL);
 	add(IDC_USE, T_BUTTON, P_ALWAYS, 16, 262, PREVIEW_W, 32, L"Use this as my wallpaper", NULL);
-	add(IDC_HEART, T_HEART, P_ALWAYS, RAIL - 50, 190, 30, 28, L"Favourite", NULL);
+	add(IDC_HEART, T_HEART, P_ALWAYS, RAIL - 50, 190, 30, 28, L"Add to favourites", NULL);
 	for (int i = 0; i < PAGE_COUNT; i++)
 		add(IDC_PAGES + i, T_PAGE, P_ALWAYS, 12, 306 + i * 36, RAIL - 24, 34, PAGES[i].name, NULL);
 	add(IDC_LINJAL, T_LINK, P_ALWAYS, 12, HEIGHT - 60, RAIL - 24, 28,
@@ -1176,14 +1218,16 @@ static void place_window(int dpi, const RECT *place) {
 	GetMonitorInfoW(place ? MonitorFromRect(place, MONITOR_DEFAULTTONEAREST) :
 		MonitorFromWindow(dialog.window, MONITOR_DEFAULTTONEAREST), &monitor);
 	RECT work = monitor.rcWork;
-	/* Smaller than the user's text size asks for if it wouldn't fit. */
-	int tall = MulDiv(work.bottom - work.top, 96, HEIGHT + 40), across = MulDiv(work.right - work.left, 96, WIDTH + 16);
+	/* Smaller than the monitor's scale asks for if it wouldn't fit. The frame stays as large. */
+	RECT frame = {0, 0, 0, 0};
+	AdjustWindowRectExForDpi(&frame, (DWORD)GetWindowLongPtrW(dialog.window, GWL_STYLE), FALSE,
+		(DWORD)GetWindowLongPtrW(dialog.window, GWL_EXSTYLE), GetDpiForWindow(dialog.window));
+	int tall = (work.bottom - work.top - (frame.bottom - frame.top)) * 96 / HEIGHT;
+	int across = (work.right - work.left - (frame.right - frame.left)) * 96 / WIDTH;
 	if (dpi > tall) dpi = tall;
 	if (dpi > across) dpi = across;
 	dialog.dpi = dpi;
-	RECT size = {0, 0, px(WIDTH), px(HEIGHT)};
-	AdjustWindowRectExForDpi(&size, (DWORD)GetWindowLongPtrW(dialog.window, GWL_STYLE), FALSE,
-		(DWORD)GetWindowLongPtrW(dialog.window, GWL_EXSTYLE), GetDpiForWindow(dialog.window));
+	RECT size = {frame.left, frame.top, frame.right + px(WIDTH), frame.bottom + px(HEIGHT)};
 	int w = size.right - size.left, h = size.bottom - size.top;
 	int x = place ? place->left : (work.left + work.right - w) / 2;
 	int y = place ? place->top : (work.top + work.bottom - h) / 2;
@@ -1267,7 +1311,9 @@ static bool save(void) {
 		if (!saver) say_if_left(window);
 	} else if (!dialog.asked_to_update && install_saver_get() && install_saver_is_old()) {
 		dialog.asked_to_update = true;
-		install_saver_set(true); /* if it isn't approved, the older version goes on working */
+		if (MessageBoxW(window, L"Your screensaver is from an earlier Skifte. Windows will ask for approval to replace "
+				L"it.", APP_TITLE, MB_OKCANCEL | MB_ICONINFORMATION) == IDOK)
+			install_saver_set(true); /* if it isn't approved, the older version goes on working */
 	}
 	dialog.saver_before = saver;
 	if (new_startup && !install_startup_set(startup)) {
@@ -1313,14 +1359,17 @@ void tell_lock_screen(HWND owner, enum Restore restored) {
 static bool take_away(HWND owner) {
 	if (MessageBoxW(owner,
 			L"Remove Skifte? This restores your earlier wallpaper and screensaver and deletes "
-			L"Skifte's settings.",
+			L"Skifte's settings and favourites.",
 			APP_TITLE, MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON2) != IDYES)
 		return false;
 	enum Restore lock_screen = RESTORED;
+	bool ran = FindWindowW(TRAY_CLASS, NULL) != NULL;
 	enum Restore restored = com_start() ? install_remove(&lock_screen) : RESTORE_FAILED;
 	if (restored == RESTORE_FAILED) {
 		say(owner, L"Your earlier wallpaper couldn't be restored, so Skifte's settings were kept. "
 			L"You can choose a wallpaper in the background settings and try again.", MB_ICONWARNING);
+		HANDLE tray = ran ? start_self(L"") : NULL; /* it was ended first */
+		if (tray) CloseHandle(tray);
 		return false;
 	}
 	say_if_left(owner);
@@ -1346,6 +1395,17 @@ static void open_wait_time(HWND owner) {
 
 /* Saves, and puts the preview on the desktop. True if the window is done with. */
 static bool use_preview(void) {
+	const Settings *s = &dialog.settings;
+	if (!s->kinds || !(s->sets || s->made_up || s->own || s->accent)) {
+		say(dialog.window, L"Tick at least one pattern and one set of colours first, for the wallpapers after this one.",
+			MB_ICONINFORMATION);
+		return false;
+	}
+	if (!dialog.first_run && !FindWindowW(TRAY_CLASS, NULL)) {
+		say(dialog.window, L"Skifte isn't running, so it can't change the wallpaper. Start it, then try again.",
+			MB_ICONINFORMATION);
+		return false;
+	}
 	if (!save()) return false;
 	if (dialog.first_run) store_set_wanted(dialog.seed); /* the tray is waiting for the window to close */
 	else tell_tray(TRAY_NEXT, 1, (LPARAM)dialog.seed);
@@ -1356,6 +1416,7 @@ static bool use_preview(void) {
 
 static void choose_from_list(int id) {
 	List list = list_of(id);
+	ui_dark_menus();
 	HMENU menu = CreatePopupMenu();
 	for (int i = 0; i < list.count; i++) {
 		AppendMenuW(menu, MF_STRING, (UINT_PTR)(i + 1), list.texts[i]);
@@ -1396,6 +1457,7 @@ static void choose_color(int number) {
 	tick(IDC_SETS + SET_OWN, true);
 	repaint_tile(IDC_SETS + SET_OWN);
 	repaint(IDC_OWN + number);
+	draw_gallery_again();
 	try_in_preview(dialog.shown.kind, SET_OWN);
 }
 
@@ -1446,7 +1508,12 @@ static void double_clicked(int id) {
 static void on_command(int id, int code) {
 	if (code == BN_CLICKED) command(id);
 	else if (code == BN_DOUBLECLICKED) double_clicked(id);
-	else if (code == BN_SETFOCUS) show_control(id);
+	else if (code == BN_SETFOCUS) {
+		/* Not when it's only back from another window: the page may have been scrolled since. */
+		bool back = dialog.left && GetFocus() == dialog.left;
+		dialog.left = NULL;
+		if (!back) show_control(id);
+	}
 }
 
 /* Select all or Clear, for a group of tiles. */
@@ -1462,17 +1529,50 @@ static void choose_group(int group, bool on) {
 
 /* What the gallery shows: what's been on the desktop lately, and the favourites. */
 static void fill_gallery(void) {
-	uint64_t seeds[HISTORY_MOST], favourites[FAVOURITES_MOST];
+	uint64_t seeds[HISTORY_MOST], favourites[FAVOURITES_MOST], before[GALLERY_COUNT], now[GALLERY_COUNT] = {0};
 	int count = store_any_history(seeds), favourite_count = store_favourites(favourites);
-	uint64_t before[GALLERY_COUNT];
+	Settings saved = store_load();
+	for (int i = 0; i < RECENT_SHOWN && i < count; i++) {
+		/* As it is by what was saved: what's being chosen here must not make another of it. */
+		uint64_t used;
+		Pattern p = store_pick(&saved, seeds[i], &used);
+		now[i] = seed_is_link(used) ? used : seed_exact(used, p.set);
+	}
+	for (int i = 0; i < favourite_count; i++) now[RECENT_SHOWN + i] = favourites[i];
 	memcpy(before, dialog.gallery, sizeof before);
-	memset(dialog.gallery, 0, sizeof dialog.gallery);
-	for (int i = 0; i < RECENT_SHOWN && i < count; i++) dialog.gallery[i] = seeds[i];
-	for (int i = 0; i < favourite_count; i++) dialog.gallery[RECENT_SHOWN + i] = favourites[i];
-	if (memcmp(before, dialog.gallery, sizeof before) == 0) return;
+	if (memcmp(before, now, sizeof before) == 0) return;
+	memcpy(dialog.gallery, now, sizeof now);
+	/* The pictures go along with their seeds, and only those that are new are drawn. */
+	uint32_t *pictures[GALLERY_COUNT];
+	SIZE sizes[GALLERY_COUNT];
+	bool stale[GALLERY_COUNT];
+	memcpy(pictures, &dialog.pictures[GALLERY], sizeof pictures);
+	memcpy(sizes, &dialog.sizes[GALLERY], sizeof sizes);
+	memcpy(stale, dialog.gallery_stale, sizeof stale);
+	for (int i = 0; i < GALLERY_COUNT; i++) {
+		dialog.pictures[GALLERY + i] = NULL;
+		dialog.gallery_stale[i] = now[i] != 0;
+		for (int k = 0; k < GALLERY_COUNT && now[i] && !dialog.pictures[GALLERY + i]; k++) {
+			if (before[k] != now[i] || !pictures[k]) continue;
+			dialog.pictures[GALLERY + i] = pictures[k];
+			dialog.sizes[GALLERY + i] = sizes[k];
+			dialog.gallery_stale[i] = stale[k];
+			pictures[k] = NULL;
+		}
+	}
+	for (int k = 0; k < GALLERY_COUNT; k++) free(pictures[k]);
+	dialog.gallery_turn++;
 	dialog.gallery_changed = true;
 	want_pictures(false);
+	name_heart();
 	show_page(dialog.page);
+}
+
+/* After a change that all of its pictures show. */
+static void draw_gallery_again(void) {
+	for (int i = 0; i < GALLERY_COUNT; i++) dialog.gallery_stale[i] = dialog.gallery[i] != 0;
+	dialog.gallery_changed = true;
+	want_pictures(false);
 }
 
 /* The preview shows another. */
@@ -1488,6 +1588,10 @@ static void set_favourite(uint64_t seed, bool on) {
 	if (on) favourites[kept++] = seed;
 	for (int i = 1; i <= count; i++)
 		if (favourites[i] != seed) favourites[kept++] = favourites[i];
+	if (kept > FAVOURITES_MOST) {
+		say(dialog.window, FAVOURITES_FULL, MB_ICONINFORMATION);
+		return;
+	}
 	store_set_favourites(favourites, kept);
 	fill_gallery();
 	repaint(IDC_HEART);
@@ -1497,9 +1601,10 @@ static void gallery_menu(HWND window) {
 	int id = GetDlgCtrlID(window), number = id - IDC_RECENT;
 	if (number < 0 || number >= GALLERY_COUNT || !dialog.gallery[number]) return;
 	uint64_t seed = dialog.gallery[number];
-	bool favourite = number >= RECENT_SHOWN || store_is_favourite(seed);
+	bool favourite = number >= RECENT_SHOWN || is_favourite(seed);
 	RECT at;
 	GetWindowRect(window, &at);
+	ui_dark_menus();
 	HMENU menu = CreatePopupMenu();
 	AppendMenuW(menu, MF_STRING, 1, L"Show in the preview");
 	AppendMenuW(menu, MF_STRING, 2, L"Use as my wallpaper");
@@ -1509,18 +1614,30 @@ static void gallery_menu(HWND window) {
 	DestroyMenu(menu);
 	if (chosen == 1 || chosen == 2) preview(seed);
 	if (chosen == 2 && use_preview()) EndDialog(dialog.window, IDOK);
-	if (chosen == 3) {
-		uint64_t used;
-		Pattern p = store_pick(&dialog.settings, seed, &used);
-		set_favourite(seed_is_link(seed) || seed_set_of(seed) >= 0 ? seed : seed_exact(used, p.set), !favourite);
-	}
+	if (chosen == 3) set_favourite(seed, !favourite);
+}
+
+/* A short link's pattern is asked for over the network, which can take long, so not by the window. */
+static uint64_t link_seed;
+static DWORD WINAPI fetch_copied_link(void *window) {
+	enum Copied copied = desktop_link_copied(&link_seed);
+	PostMessageW(window, LINK_OPENED, (WPARAM)copied, 0);
+	return 0;
 }
 
 static void open_copied_link(void) {
-	uint64_t seed;
-	HCURSOR was = SetCursor(LoadCursorW(NULL, IDC_WAIT));
-	enum Copied copied = desktop_link_copied(&seed);
-	SetCursor(was);
+	if (dialog.opening_link) return;
+	HANDLE thread = CreateThread(NULL, 0, fetch_copied_link, dialog.window, 0, NULL);
+	if (!thread) return;
+	CloseHandle(thread);
+	dialog.opening_link = true;
+	enable(IDC_OPEN_LINK, false);
+}
+
+static void link_opened(enum Copied copied) {
+	uint64_t seed = link_seed;
+	dialog.opening_link = false;
+	enable(IDC_OPEN_LINK, true);
 	if (copied == COPIED_LINK) preview(seed);
 	else if (copied == COPIED_GONE)
 		say(dialog.window, L"That link has expired, or doesn't exist: linjal.app has no pattern for it.", MB_ICONINFORMATION);
@@ -1556,6 +1673,7 @@ static void command(int id) {
 	}
 	if (id >= IDC_PAGES && id < IDC_PAGES + PAGE_COUNT) {
 		show_page(id - IDC_PAGES);
+		if (id - IDC_PAGES == P_GALLERY && memcmp(&dialog.gallery_look, &s->look, sizeof s->look)) draw_gallery_again();
 		return;
 	}
 	if (id >= IDC_OWN && id < IDC_OWN + 4) {
@@ -1596,7 +1714,7 @@ static void command(int id) {
 		s->one_for_all = dialog.monitors != EACH_OWN;
 		s->span = dialog.monitors == ACROSS_ALL;
 		return;
-	case IDC_HEART: set_favourite(preview_kept(), !store_is_favourite(preview_kept())); return;
+	case IDC_HEART: set_favourite(preview_kept(), !is_favourite(preview_kept())); return;
 	case IDC_OPEN_LINK: open_copied_link(); return;
 	case IDC_ANOTHER:
 		recent_add(&dialog.recent, dialog.seed);
@@ -1622,11 +1740,17 @@ static void slid(HWND slider) {
 	show_choice();
 }
 
-static void keep_picture(int number, int w, uint32_t *pixels) {
+/* The size comes with it: it's of when it was drawn, and may not be what's wanted by now. */
+static void keep_picture(WPARAM what, uint32_t *pixels) {
+	int number = what & 0xff, turn = what >> 8 & 0xff;
+	if (number >= GALLERY && turn != (dialog.gallery_turn & 0xff)) {
+		free(pixels);
+		return;
+	}
+	if (number >= GALLERY) dialog.gallery_stale[number - GALLERY] = false;
 	free(dialog.pictures[number]);
 	dialog.pictures[number] = pixels;
-	dialog.sizes[number] = (SIZE){w, number == PREVIEW ? preview_size().cy : number >= GALLERY ? px(PICK_H) :
-		px(KIND_PICTURE_H)};
+	dialog.sizes[number] = (SIZE){(LONG)(what >> 16 & 0xffff), (LONG)(what >> 32 & 0xffff)};
 	if (number == PREVIEW) invalidate(0, 0, RAIL, 220);
 	else if (number >= GALLERY) repaint(IDC_RECENT + number - GALLERY);
 	else repaint_tile(IDC_TRY_KINDS + number);
@@ -1668,10 +1792,18 @@ static INT_PTR CALLBACK on_message(HWND window, UINT message, WPARAM w, LPARAM l
 	case WM_MOUSEWHEEL: scroll_by(-GET_WHEEL_DELTA_WPARAM(w) * px(60) / WHEEL_DELTA); return TRUE;
 	case WM_HSCROLL: slid((HWND)l); return TRUE;
 	case WM_CONTEXTMENU: gallery_menu((HWND)w); return TRUE;
-	case PICTURE: keep_picture(w & 0xff, (int)(w >> 8), (uint32_t *)l); return TRUE;
+	case PICTURE: keep_picture(w, (uint32_t *)l); return TRUE;
+	case LINK_OPENED: link_opened((enum Copied)w); return TRUE;
 	case GALLERY_STALE:
 		fill_gallery();
 		repaint(IDC_HEART);
+		return TRUE;
+	case WM_ACTIVATE:
+		if (LOWORD(w) == WA_INACTIVE) dialog.left = GetFocus();
+		return FALSE; /* Windows keeps the focus and gives it back */
+	case WM_DISPLAYCHANGE:
+		place_window((int)GetDpiForWindow(window), NULL);
+		want_pictures(true);
 		return TRUE;
 	case WM_DPICHANGED:
 		place_window(LOWORD(w), (const RECT *)l);

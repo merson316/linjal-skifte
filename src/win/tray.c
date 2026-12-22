@@ -18,7 +18,9 @@
 #define RENDER_MOST_MS 60000 /* then it's taken to have hung */
 #define SETTLE_MS 2000       /* for a change of monitors to be over */
 
-enum { TIMER_CHANGE = 1, TIMER_SETTLE, TIMER_ACCENT, TIMER_NIGHT };
+enum { TIMER_CHANGE = 1, TIMER_SETTLE, TIMER_ACCENT, TIMER_NIGHT, TIMER_ICON };
+#define ICON_AGAIN_MS 5000
+#define ICON_TRIES 24
 #define HOTKEY_NEXT 1
 enum {
 	MENU_NEXT = 1, MENU_PREVIOUS, MENU_SAVE, MENU_LINK, MENU_FAVOURITE, MENU_OPEN_LINK, MENU_PAUSE,
@@ -34,9 +36,11 @@ static struct {
 	HICON icon;
 	UINT taskbar_created;
 	Settings settings;
-	bool locked;
+	bool locked, dark; /* somebody's away, or the display is off: nothing is drawn for nobody */
+	int icon_tries;
+	bool told_moved;
 	HANDLE drawing;    /* the process that's drawing, if there's one */
-	ULONGLONG started; /* when it was started */
+	ULONGLONG started; /* when it was started, by awake_ms */
 	bool redraw;       /* the monitors or settings changed: draw the same patterns again */
 	enum Render asked; /* what the user asked for while it was drawing */
 	uint64_t seed;     /* the pattern asked for, if has_seed */
@@ -50,20 +54,51 @@ HANDLE start_self(const wchar_t *words) {
 	DWORD length = GetModuleFileNameW(NULL, path, PATH_ROOM);
 	if (length == 0 || length >= PATH_ROOM) return NULL;
 	if (_snwprintf(line, ARRAYSIZE(line), L"\"%ls\" %ls", path, words) < 0) return NULL;
-	STARTUPINFOW start = {.cb = sizeof start};
+	/* What wasn't asked for doesn't show the busy cursor, as Windows otherwise has it for seconds. */
+	bool quiet = wcsncmp(words, L"--render", 8) == 0 || wcscmp(words, L"--look-for-update") == 0;
+	STARTUPINFOW start = {.cb = sizeof start, .dwFlags = quiet ? STARTF_FORCEOFFFEEDBACK : 0};
 	PROCESS_INFORMATION made;
 	if (!CreateProcessW(path, line, NULL, NULL, FALSE, 0, NULL, NULL, &start, &made)) return NULL;
 	CloseHandle(made.hThread);
 	return made.hProcess;
 }
 
-static void show_icon(DWORD action) {
+static bool show_icon(DWORD action) {
 	NOTIFYICONDATAW data = {.cbSize = sizeof data, .hWnd = tray.window, .uID = 1,
 		.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP | NIF_SHOWTIP, .uCallbackMessage = TRAY_ICON,
 		.hIcon = tray.icon};
 	lstrcpynW(data.szTip, tray.settings.paused ? APP_TITLE L" (paused)" : APP_TITLE,
 		ARRAYSIZE(data.szTip));
-	Shell_NotifyIconW(action, &data);
+	return Shell_NotifyIconW(action, &data);
+}
+
+/* While Windows is busy starting it may not take the icon in time, or take it and not say so. */
+static void add_icon(void) {
+	if (show_icon(NIM_ADD) || show_icon(NIM_MODIFY)) {
+		KillTimer(tray.window, TIMER_ICON);
+		return;
+	}
+	if (tray.icon_tries++ < ICON_TRIES) SetTimer(tray.window, TIMER_ICON, ICON_AGAIN_MS, NULL);
+	else KillTimer(tray.window, TIMER_ICON);
+}
+
+/* As large as the taskbar's scale asks for, which can change. */
+static void load_icon(HINSTANCE instance) {
+	HWND taskbar = FindWindowW(L"Shell_TrayWnd", NULL);
+	UINT dpi = taskbar ? GetDpiForWindow(taskbar) : 0;
+	if (!dpi) dpi = GetDpiForSystem();
+	HICON icon = LoadImageW(instance, MAKEINTRESOURCEW(IDI_APP), IMAGE_ICON,
+		GetSystemMetricsForDpi(SM_CXSMICON, dpi), GetSystemMetricsForDpi(SM_CYSMICON, dpi), 0);
+	if (!icon) return;
+	if (tray.icon) DestroyIcon(tray.icon);
+	tray.icon = icon;
+}
+
+/* Milliseconds, but for the time that the PC was asleep. */
+static ULONGLONG awake_ms(void) {
+	ULONGLONG time = 0;
+	QueryUnbiasedInterruptTime(&time);
+	return time / 10000;
 }
 
 /* A note by the icon, as copying shows nothing by itself. */
@@ -73,6 +108,12 @@ static void tell(const wchar_t *title, const wchar_t *text) {
 	lstrcpynW(data.szInfoTitle, title, ARRAYSIZE(data.szInfoTitle));
 	lstrcpynW(data.szInfo, text, ARRAYSIZE(data.szInfo));
 	Shell_NotifyIconW(NIM_MODIFY, &data);
+}
+
+/* Windows lets a program's file be moved while it runs, and it can't start itself again then. */
+static void tell_moved(void) {
+	tray.told_update = false;
+	tell(L"Skifte can't change the wallpaper", L"Its file may have been moved. Quit Skifte, then start it again.");
 }
 
 static void tell_copied(int count) {
@@ -89,6 +130,7 @@ static void told(int what) {
 		_snwprintf(title, ARRAYSIZE(title), L"Skifte %hs is out", version);
 		tell(title, L"Click here to get it, or choose it later from this icon's menu.");
 	}
+	if (what == TOLD_FULL) tell(L"Your favourites are full", FAVOURITES_FULL);
 	if (what == TOLD_ADDED) tell(L"Added to your favourites", L"They come back now and then, as the settings say.");
 	if (what == TOLD_REMOVED) tell(L"Taken out of your favourites", L"It won't come back by itself.");
 	if (what == TOLD_NO_FAVOURITE) tell(L"Nothing to add", L"There's no pattern of Skifte's on the desktop.");
@@ -139,7 +181,17 @@ static void render(enum Render what) {
 		what == RENDER_PREVIOUS ? L"--render previous" : L"--render next");
 	if (what != RENDER_SAME) tray.has_seed = false;
 	tray.drawing = start_self(words);
-	tray.started = GetTickCount64();
+	tray.started = awake_ms();
+	if (!tray.drawing && !tray.told_moved) {
+		tray.told_moved = true; /* once: it would be said at every change */
+		tell_moved();
+	}
+	/* It'll be drawn as it's to look now. */
+	if (tray.drawing && tray.settings.night_dims) {
+		SYSTEMTIME now;
+		GetLocalTime(&now);
+		tray.night = night_at(now.wHour * 60 + now.wMinute);
+	}
 	/* Failed or not, the next try is an interval away. */
 	if (what != RENDER_SAME) store_set_last_change(store_now());
 }
@@ -167,11 +219,12 @@ static int64_t clock_offset(void) {
 static void start_and_forget(const wchar_t *words) {
 	HANDLE process = start_self(words);
 	if (process) CloseHandle(process);
+	else if (tray.window) tell_moved();
 }
 
 /* Once a week, when something else has woken the tray anyway: no timer of its own. */
 static void look_for_update(void) {
-	if (tray.settings.updates && !tray.locked && !desktop_is_busy() && update_due(store_now()))
+	if (tray.settings.updates && !tray.locked && !tray.dark && !desktop_is_busy() && update_due(store_now()))
 		start_and_forget(L"--look-for-update");
 }
 
@@ -184,30 +237,39 @@ static void plan(void) {
 		if (what == RENDER_NEXT) tray.redraw = false;
 		render(what);
 	}
-	if (tray.redraw && !tray.drawing && !tray.locked) {
-		/* A game may have changed the monitors itself: not while it's running. */
-		if (desktop_is_busy()) {
-			SetCoalescableTimer(tray.window, TIMER_CHANGE, 60000, NULL, 1000);
-			return;
-		}
-		tray.redraw = false;
-		render(RENDER_SAME);
+	bool away = tray.locked || tray.dark;
+	/* A game may have changed the monitors itself: not while it's running. */
+	if (tray.redraw && !tray.drawing && !away && desktop_is_busy()) {
+		SetCoalescableTimer(tray.window, TIMER_CHANGE, 60000, NULL, 1000);
+		return;
 	}
 	look_for_update();
 	int64_t now = store_now(), last = store_last_change(), anchor = schedule_anchor(last, now);
 	if (anchor != last) store_set_last_change(anchor);
 	Moment moment = {.last_change = anchor, .now = now, .offset = clock_offset(),
 		.minutes = tray.settings.wallpaper_minutes, .paused = tray.settings.paused,
-		.locked = tray.locked,
+		.locked = away,
 		.on_battery = tray.settings.battery_waits && on_battery(), .drawing = tray.drawing != NULL};
 	Plan next = schedule_plan(&moment);
+	/* The same again, unless there's to be another anyway. */
+	if (tray.redraw && !tray.drawing && !away) {
+		tray.redraw = false;
+		if (!next.draw) render(RENDER_SAME);
+		moment.drawing = tray.drawing != NULL;
+		next = schedule_plan(&moment);
+	}
 	if (next.draw && desktop_is_busy()) {
 		moment.busy = true;
 		next = schedule_plan(&moment);
 	}
 	if (next.draw) {
 		render(RENDER_NEXT);
-	} else if (next.wait_seconds >= 0) {
+		if (tray.drawing) return;
+		/* It couldn't be started: again when the next one is due. */
+		moment.last_change = now;
+		next = schedule_plan(&moment);
+	}
+	if (next.wait_seconds >= 0) {
 		/* On the clock, but for the second that lets Windows wake once for several programs. */
 		SetCoalescableTimer(tray.window, TIMER_CHANGE, (UINT)next.wait_seconds * 1000, NULL, 1000);
 	}
@@ -313,7 +375,10 @@ static void set_from_menu(int item) {
 
 static void choose(int item) {
 	switch (item) {
-	case MENU_NEXT: ask(RENDER_NEXT, NULL); break;
+	case MENU_NEXT:
+		tray.told_moved = false; /* asked for, so it's said again */
+		ask(RENDER_NEXT, NULL);
+		break;
 	case MENU_PREVIOUS: ask(RENDER_PREVIOUS, NULL); break;
 	case MENU_SAVE: start_and_forget(L"--save"); break;
 	case MENU_LINK: start_and_forget(L"--link"); break;
@@ -354,6 +419,10 @@ static LRESULT CALLBACK on_message(HWND window, UINT message, WPARAM w, LPARAM l
 			reload();
 			return 0;
 		}
+		if (w == TIMER_ICON) {
+			add_icon();
+			return 0;
+		}
 		if (w == TIMER_NIGHT) wait_for_night();
 		plan();
 		return 0;
@@ -367,6 +436,8 @@ static LRESULT CALLBACK on_message(HWND window, UINT message, WPARAM w, LPARAM l
 	case TRAY_NEXT:
 		tray.settings = store_load();
 		show_icon(NIM_MODIFY);
+		take_hotkey();
+		wait_for_night();
 		ask(RENDER_NEXT, w ? &(uint64_t){(uint64_t)l} : NULL);
 		plan();
 		return 0;
@@ -378,13 +449,23 @@ static LRESULT CALLBACK on_message(HWND window, UINT message, WPARAM w, LPARAM l
 	case TRAY_QUIT: quit(); return 0;
 	case WM_WTSSESSION_CHANGE:
 		if (w == WTS_SESSION_LOCK) tray.locked = true;
-		if (w == WTS_SESSION_UNLOCK) tray.locked = false;
+		if (w == WTS_SESSION_UNLOCK) {
+			tray.locked = false;
+			wait_for_night(); /* it may have been asleep */
+		}
 		plan();
 		return 0;
 	case WM_POWERBROADCAST:
 		/* A timer doesn't count the time asleep. */
-		if (w == PBT_APMRESUMEAUTOMATIC) {
+		if (w == PBT_APMRESUMEAUTOMATIC || w == PBT_APMRESUMESUSPEND) {
 			wait_for_night();
+			plan();
+		}
+		if (w == PBT_POWERSETTINGCHANGE) {
+			const POWERBROADCAST_SETTING *setting = (const POWERBROADCAST_SETTING *)l;
+			bool dark = setting->DataLength >= sizeof(DWORD) && *(const DWORD UNALIGNED *)setting->Data == 0;
+			if (dark == tray.dark) return TRUE;
+			tray.dark = dark;
 			plan();
 		}
 		if (w == PBT_APMPOWERSTATUSCHANGE && tray.settings.battery_waits) plan();
@@ -410,7 +491,10 @@ static LRESULT CALLBACK on_message(HWND window, UINT message, WPARAM w, LPARAM l
 		return 0;
 	}
 	if (message == tray.taskbar_created && message) {
-		show_icon(NIM_ADD);
+		/* The taskbar has started again, or its scale has changed. */
+		load_icon((HINSTANCE)GetWindowLongPtrW(window, GWLP_HINSTANCE));
+		tray.icon_tries = 0;
+		add_icon();
 		return 0;
 	}
 	return DefWindowProcW(window, message, w, l);
@@ -436,10 +520,21 @@ static void watch_session(void) {
 	FreeLibrary(library);
 }
 
+/* GUID_SESSION_DISPLAY_STATUS: of this user's own session, so also right over Remote Desktop. */
+static const GUID DISPLAY_STATUS = {0x2b84c20e, 0xad23, 0x4ddf, {0x93, 0xdb, 0x05, 0xff, 0xbd, 0x7e, 0xfc, 0xa5}};
+
+/* Whether what's on the desktop was drawn for the night; -1 if that isn't known. */
+static int drawn_for_night(void) {
+	wchar_t text[PATH_ROOM];
+	store_get(L"state", L"night", text);
+	return *text == L'1' ? 1 : *text == L'0' ? 0 : -1;
+}
+
 int tray_run(HINSTANCE instance) {
 	HANDLE only = CreateMutexW(NULL, TRUE, L"Local\\SkifteTray");
-	if (!only) return EXIT_FAILED;
-	if (GetLastError() == ERROR_ALREADY_EXISTS) {
+	/* Denied: it runs as an administrator, and this doesn't. */
+	if (!only && GetLastError() != ERROR_ACCESS_DENIED) return EXIT_FAILED;
+	if (!only || GetLastError() == ERROR_ALREADY_EXISTS) {
 		start_and_forget(L"--settings");
 		return EXIT_DONE;
 	}
@@ -447,9 +542,8 @@ int tray_run(HINSTANCE instance) {
 	install_refresh();
 	store_note_kinds();
 	tray.settings = store_load();
-	tray.night = -1;
-	tray.icon = LoadImageW(instance, MAKEINTRESOURCEW(IDI_APP), IMAGE_ICON,
-		GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), 0);
+	tray.night = drawn_for_night();
+	load_icon(instance);
 	tray.taskbar_created = RegisterWindowMessageW(L"TaskbarCreated");
 	WNDCLASSW kind = {.lpfnWndProc = on_message, .hInstance = instance, .lpszClassName = TRAY_CLASS};
 	RegisterClassW(&kind);
@@ -459,7 +553,11 @@ int tray_run(HINSTANCE instance) {
 		NULL, instance, NULL);
 	if (!tray.window) return EXIT_FAILED;
 	watch_session();
-	show_icon(NIM_ADD);
+	/* Or a tray run as an administrator wouldn't hear of the taskbar starting again. */
+	ChangeWindowMessageFilterEx(tray.window, tray.taskbar_created, MSGFLT_ALLOW, NULL);
+	RegisterSuspendResumeNotification(tray.window, DEVICE_NOTIFY_WINDOW_HANDLE);
+	RegisterPowerSettingNotification(tray.window, &DISPLAY_STATUS, DEVICE_NOTIFY_WINDOW_HANDLE);
+	add_icon();
 	take_hotkey();
 	wait_for_night();
 	plan();
@@ -471,7 +569,7 @@ int tray_run(HINSTANCE instance) {
 		}
 		DWORD wait = INFINITE, count = tray.drawing ? 1 : 0;
 		if (count) {
-			ULONGLONG spent = GetTickCount64() - tray.started;
+			ULONGLONG spent = awake_ms() - tray.started;
 			wait = spent < RENDER_MOST_MS ? (DWORD)(RENDER_MOST_MS - spent) : 0;
 		}
 		DWORD why = MsgWaitForMultipleObjectsEx(count, &tray.drawing, wait, QS_ALLINPUT,

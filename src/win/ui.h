@@ -10,7 +10,7 @@
 typedef struct {
 	bool dark, contrast;
 	COLORREF page, rail, card, card_hot, card_down, border, text, faint, off;
-	COLORREF accent, accent_hot, accent_down, on_accent;
+	COLORREF accent, accent_hot, accent_down, on_accent, link;
 } Palette;
 
 /* As the user has Windows: light, dark or a high contrast theme, and the accent colour. */

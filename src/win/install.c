@@ -50,9 +50,19 @@ bool install_is_temporary(void) {
 	return _wcsnicmp(x, y, wcslen(y)) == 0;
 }
 
+/* Task Manager's own switch: Windows keeps what it turned off here, with an odd first byte. */
+static const wchar_t APPROVED[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run";
+
+static bool is_turned_off(void) {
+	BYTE state[64] = {0};
+	DWORD size = sizeof state;
+	return RegGetValueW(HKEY_CURRENT_USER, APPROVED, APP_NAME, RRF_RT_REG_BINARY, NULL, state, &size) == ERROR_SUCCESS &&
+		size > 0 && state[0] & 1;
+}
+
 bool install_startup_get(void) {
 	wchar_t value[PATH_ROOM];
-	return read_value(RUN, APP_NAME, value);
+	return read_value(RUN, APP_NAME, value) && !is_turned_off();
 }
 
 bool install_startup_set(bool on) {
@@ -63,6 +73,7 @@ bool install_startup_set(bool on) {
 	wchar_t path[PATH_ROOM], line[PATH_ROOM + 2];
 	if (install_is_screensaver_file() || install_is_temporary() || !this_file(path)) return false;
 	_snwprintf(line, ARRAYSIZE(line), L"\"%ls\"", path);
+	if (is_turned_off()) RegDeleteKeyValueW(HKEY_CURRENT_USER, APPROVED, APP_NAME);
 	return write_value(RUN, APP_NAME, line);
 }
 
@@ -95,7 +106,14 @@ bool install_saver_path(wchar_t *path, int room) {
 bool install_saver_file(bool there) {
 	wchar_t path[PATH_ROOM], copy[PATH_ROOM];
 	if (!this_file(path) || !install_saver_path(copy, PATH_ROOM)) return false;
-	return there ? CopyFileW(path, copy, FALSE) : DeleteFileW(copy) || !exists(copy);
+	if (there ? CopyFileW(path, copy, FALSE) : DeleteFileW(copy) || !exists(copy)) return true;
+	/* It may be running, in the preview of Windows' own dialog: then it can be moved out of the way, to
+	 * go when Windows next starts. */
+	wchar_t old[PATH_ROOM + 8];
+	_snwprintf(old, ARRAYSIZE(old), L"%ls.old", copy);
+	if (!MoveFileExW(copy, old, MOVEFILE_REPLACE_EXISTING)) return false;
+	MoveFileExW(old, NULL, MOVEFILE_DELAY_UNTIL_REBOOT);
+	return !there || CopyFileW(path, copy, FALSE);
 }
 
 /* Does install_saver_file in a process of its own that Windows asks the user to approve. */
@@ -208,7 +226,7 @@ enum Restore install_remove(enum Restore *lock_screen) {
 	install_startup_set(false);
 	install_saver_set(false);
 	desktop_forget();
-	const wchar_t *const files[] = {L"settings.ini", L"state.ini", COPY, L"lock-before.img"};
+	const wchar_t *const files[] = {L"settings.ini", L"state.ini", COPY, L"lock-before.img", L"lock.png"};
 	wchar_t path[PATH_ROOM];
 	for (int i = 0; i < (int)ARRAYSIZE(files); i++)
 		if (store_path(files[i], path)) DeleteFileW(path);

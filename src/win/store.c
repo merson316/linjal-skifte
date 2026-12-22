@@ -283,15 +283,29 @@ int store_any_history(uint64_t seeds[HISTORY_MOST]) {
 
 bool store_any_seed(uint64_t *seed) { return most_seeds(seed) > 0; }
 
+void store_set_attached(wchar_t *const *monitors, int count) {
+	wchar_t text[PATH_ROOM] = L"", key[32];
+	for (int i = 0; i < count && i < 40; i++) {
+		as_key(monitors[i], key);
+		wcscat(text, key);
+		wcscat(text, L" ");
+	}
+	put(STATE, L"state", L"attached", text);
+}
+
 bool store_shown_are_favourites(void) {
-	wchar_t path[PATH_ROOM], all[4096];
+	wchar_t path[PATH_ROOM], all[4096], attached[PATH_ROOM];
+	get(STATE, L"state", L"attached", attached);
 	int shown = 0, known = 0;
 	if (!store_path(STATE, path)) return false;
 	GetPrivateProfileSectionW(MONITORS, all, ARRAYSIZE(all), path);
 	for (const wchar_t *line = all; *line; line += wcslen(line) + 1) {
 		const wchar_t *value = wcschr(line, L'=');
 		uint64_t seeds[SEEDS_MOST];
-		if (!value || !seeds_of(value + 1, seeds)) continue;
+		/* Not of monitors that aren't there now, if that's known. */
+		wchar_t key[20] = L"";
+		if (value && value - line < 20) wcsncpy(key, line, (size_t)(value - line));
+		if (!value || (*attached && !(*key && wcsstr(attached, key))) || !seeds_of(value + 1, seeds)) continue;
 		shown++;
 		known += store_is_favourite(seeds[0]);
 	}
@@ -402,11 +416,16 @@ Pattern store_pick(const Settings *settings, uint64_t seed, uint64_t *used) {
 	return settings_pick(settings, (uint32_t)seed, used);
 }
 
-/* RtlGenRandom, by the name advapi32 has it under. */
-BOOLEAN NTAPI SystemFunction036(void *buffer, ULONG length);
+/* RtlGenRandom, by the name advapi32 has it under. That passes it on to another library, which Windows
+ * would look for beside this program if it were asked for before wWinMain. */
+static bool random_bytes(void *buffer, ULONG length) {
+	BOOLEAN(NTAPI *fill)(void *, ULONG) =
+		(void *)GetProcAddress(GetModuleHandleW(L"advapi32.dll"), "SystemFunction036");
+	return fill && fill(buffer, length);
+}
 
 uint64_t store_new_seed(void) {
 	uint32_t seed;
-	if (!SystemFunction036(&seed, sizeof seed)) seed = GetTickCount() * 2654435761u;
+	if (!random_bytes(&seed, sizeof seed)) seed = GetTickCount() * 2654435761u;
 	return seed;
 }

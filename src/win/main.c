@@ -11,6 +11,7 @@
  *   --look-for-update                asks GitHub for the newest version, and says if it's newer
  *   --get-update                     opens the page to get it from
  *   --lock                           another picture for the lock screen, or the old one back
+ *   --saver-file on | off            puts the screensaver's file in System32, or takes it away (as an administrator)
  *   --settings, /c, /c:window        settings
  *   --self-test part                 checks itself (tests/win/smoke.ps1)
  *   /s                               the screensaver
@@ -66,6 +67,7 @@ static int change_lock_screen(void) {
 		return EXIT_FAILED;
 	}
 	enum Restore restored = lock_restore();
+	if (restored == RESTORE_FAILED) lock_keep_picture();
 	tell_lock_screen(NULL, restored);
 	return restored == RESTORE_FAILED ? EXIT_FAILED : EXIT_DONE;
 }
@@ -95,8 +97,8 @@ static void tell_tray(WPARAM what, LPARAM value) {
 static int favourite(void) {
 	int changed = com_start() ? desktop_favourite() : 0;
 	if (changed) dialog_gallery_changed();
-	tell_tray(changed > 0 ? TOLD_ADDED : changed < 0 ? TOLD_REMOVED : TOLD_NO_FAVOURITE, 0);
-	return changed ? EXIT_DONE : EXIT_FAILED;
+	tell_tray(changed == FAVOURITES_NO_ROOM ? TOLD_FULL : changed > 0 ? TOLD_ADDED : changed < 0 ? TOLD_REMOVED : TOLD_NO_FAVOURITE, 0);
+	return changed && changed != FAVOURITES_NO_ROOM ? EXIT_DONE : EXIT_FAILED;
 }
 
 static int open_link(void) {
@@ -172,6 +174,9 @@ static int run(HINSTANCE instance, int count, wchar_t **words) {
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE before, wchar_t *line, int show) {
 	(void)before, (void)line, (void)show;
+	/* Libraries come from Windows' own folder, and never from the one this lies in: that may be
+	 * Downloads, and one run of this is as an administrator. */
+	SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
 	int count;
 	wchar_t **words = CommandLineToArgvW(GetCommandLineW(), &count);
 	if (!words) return EXIT_FAILED;

@@ -56,9 +56,11 @@ int store_any_history(uint64_t seeds[HISTORY_MOST]); /* of the monitor with the 
 
 /* The favourites: seeds that give their patterns whatever is chosen, the newest first. */
 #define FAVOURITES_MOST 12
+#define FAVOURITES_FULL L"There's room for 12 favourites. Take one out first: right-click it in the settings' gallery."
 int store_favourites(uint64_t seeds[FAVOURITES_MOST]);
 bool store_set_favourites(const uint64_t *seeds, int count);
 bool store_is_favourite(uint64_t seed);
+void store_set_attached(wchar_t *const *monitors, int count); /* those that are there now */
 bool store_shown_are_favourites(void); /* what the monitors show, by what's kept */
 
 /* The kinds of pattern the user has seen, a bit each: those that came with an update aren't, until

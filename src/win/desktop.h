@@ -5,9 +5,9 @@
 
 /* The wallpaper. All but desktop_is_busy need com_start first. */
 
-/* Keeps what's on the desktop now, so that Remove can put it back. Only the first time: after
- * that what's there is Skifte's own. */
-bool desktop_backup(void);
+/* Keeps what's on the desktop now, so that Remove can put it back. After the first time what's there
+ * is Skifte's own; `again` looks whether the user has chosen something else since. */
+bool desktop_backup(bool again);
 
 enum Restore { RESTORED, RESTORED_NOT_SPOTLIGHT, RESTORE_FAILED };
 /* Leaves pictures that the user has chosen since alone. Fails if the earlier ones are lost. */
@@ -35,9 +35,10 @@ bool desktop_save_pictures(void);
 int desktop_copy_links(void);
 
 /* Adds what the monitors show to the favourites, or takes it away if it's there: how many were added,
- * less than 0 for those taken away, 0 if nothing could be. */
+ * less than 0 for those taken away, 0 if nothing could be, FAVOURITES_NO_ROOM if there are too many. */
+#define FAVOURITES_NO_ROOM 1000
 int desktop_favourite(void);
-/* Keeps the pattern of a link on the clipboard, and gives its seed. False if there's none. */
+
 enum Copied { COPIED_LINK, COPIED_NONE, COPIED_GONE, COPIED_OFFLINE, COPIED_NEWER };
 /* Keeps the pattern of a link to one on the clipboard, a long link or a short one: a short one is
  * asked of linjal.app (fetch.h), and kept as its long link. Newer: made with a Linjal newer than this

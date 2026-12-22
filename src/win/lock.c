@@ -21,6 +21,9 @@
 static const wchar_t SECTION[] = L"lock-screen"; /* in state.ini */
 static const wchar_t BEFORE[] = L"lock-before.img", DRAWN[] = L"lock.png";
 #define WAIT_MOST_MS 20000
+/* What's kept as shown while a picture is being set, and when Windows won't say what it made of it:
+ * it's to be taken for one of ours. */
+#define OURS L"?"
 
 /* --- Windows' own class for it, which these headers don't have --- */
 
@@ -147,8 +150,15 @@ static bool spotlight_is_on(void) {
 }
 
 static bool backup(LockScreen *screen) {
-	if (is_kept(L"kept")) return true;
-	wchar_t path[PATH_ROOM];
+	wchar_t path[PATH_ROOM], shown[PATH_ROOM], now[PATH_ROOM];
+	if (is_kept(L"kept")) {
+		/* Unless the user has chosen another since: then it's that which is to come back. */
+		store_get(SECTION, L"shown", shown);
+		if (!*shown || wcscmp(shown, OURS) == 0) return true;
+		mark_now(screen, now);
+		if (!*now || wcscmp(shown, now) == 0) return true;
+		store_set(SECTION, L"spotlight", NULL);
+	}
 	DWORD size, written = 0;
 	uint8_t *data = picture_now(screen, &size);
 	/* Without it there'd be nothing to put back, so the lock screen is left alone. */
@@ -201,10 +211,6 @@ static bool draw(const Settings *settings, const wchar_t *path) {
 	free(pixels);
 	return drawn;
 }
-
-/* What's kept as shown while a picture is being set, and when Windows won't say what it made of it:
- * it's to be taken for one of ours. */
-#define OURS L"?"
 
 bool lock_next(void) {
 	HANDLE turn = take_turn();
@@ -264,4 +270,5 @@ void lock_keep_picture(void) {
 	CloseHandle(file);
 	if (store_path(png ? L"Earlier lock screen.png" : L"Earlier lock screen.jpg", kept))
 		MoveFileExW(path, kept, MOVEFILE_REPLACE_EXISTING);
+	store_set(SECTION, NULL, NULL); /* or it would count as kept still */
 }

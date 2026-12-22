@@ -5,7 +5,7 @@
 
 #include "desktop.h"
 
-/* What Skifte leaves in Windows besides the wallpaper, all for this user only. */
+/* What Skifte leaves in Windows besides the wallpaper, for this user only but for the screensaver's file. */
 
 bool install_is_screensaver_file(void); /* whether this is the copy that Windows runs */
 

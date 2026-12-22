@@ -39,6 +39,11 @@ static int monitors_of(IDesktopWallpaper *desktop, wchar_t *names[MOST_MONITORS]
 	return n;
 }
 
+static bool is_attached(IDesktopWallpaper *desktop, const wchar_t *monitor) {
+	RECT place;
+	return IDesktopWallpaper_GetMonitorRECT(desktop, monitor, &place) == S_OK;
+}
+
 static bool is_file(const wchar_t *path) {
 	DWORD what = GetFileAttributesW(path);
 	return what != INVALID_FILE_ATTRIBUTES && !(what & FILE_ATTRIBUTE_DIRECTORY);
@@ -145,10 +150,38 @@ static void keep_slideshow(IDesktopWallpaper *desktop) {
 	}
 }
 
-bool desktop_backup(void) {
-	if (kept_number(L"kept")) return true;
+/* Whether the user has chosen pictures since Skifte drew its last: every monitor there now had one
+ * of Skifte's and shows a file of the user's instead. */
+static bool chosen_since(IDesktopWallpaper *desktop) {
+	wchar_t *monitors[MOST_MONITORS];
+	int count = monitors_of(desktop, monitors), attached = 0, chosen = 0;
+	for (int i = 0; i < count; i++) {
+		uint64_t seed;
+		wchar_t *path = NULL;
+		if (is_attached(desktop, monitors[i])) {
+			attached++;
+			chosen += store_seed(monitors[i], &seed) && !shows_ours(desktop, monitors[i]) &&
+				SUCCEEDED(IDesktopWallpaper_GetWallpaper(desktop, monitors[i], &path)) && path && is_file(path) &&
+				!is_windows_own(path);
+			com_free(path);
+		}
+		com_free(monitors[i]);
+	}
+	return attached && chosen == attached;
+}
+
+bool desktop_backup(bool again) {
+	bool kept_before = kept_number(L"kept") != 0;
+	if (kept_before && !again) return true;
 	IDesktopWallpaper *desktop = open_desktop();
 	if (!desktop) return false;
+	if (kept_before) {
+		if (!chosen_since(desktop)) {
+			IDesktopWallpaper_Release(desktop);
+			return true;
+		}
+		store_set(BEFORE, NULL, NULL); /* all of it */
+	}
 	int type = background_type();
 	bool kept = keep_number(L"type", (unsigned long)type);
 	DESKTOP_WALLPAPER_POSITION position = DWPOS_FILL;
@@ -184,7 +217,8 @@ bool desktop_backup(void) {
 	}
 	IDesktopWallpaper_Release(desktop);
 	free(pictures);
-	return kept && keep_number(L"monitors", (unsigned long)count) && keep_number(L"kept", 1);
+	/* With no monitors Windows wasn't ready to say, and there'd be nothing to put back. */
+	return kept && count > 0 && keep_number(L"monitors", (unsigned long)count) && keep_number(L"kept", 1);
 }
 
 static bool start_slideshow(IDesktopWallpaper *desktop, const wchar_t *folder) {
@@ -304,7 +338,7 @@ static enum Restore put_back(void) {
 		done = put_back_pictures(desktop);
 		wchar_t folder[PATH_ROOM];
 		store_get(BEFORE, L"slideshow", folder);
-		if (type == BG_SLIDESHOW && *folder) done = start_slideshow(desktop, folder);
+		if (type == BG_SLIDESHOW && *folder && start_slideshow(desktop, folder)) done = true;
 	}
 	IDesktopWallpaper_Release(desktop);
 	if (!done) return RESTORE_FAILED;
@@ -345,6 +379,7 @@ static bool draw_monitor(IDesktopWallpaper *desktop, const Settings *settings,
 	if (w < 1 || h < 1 || w > RASTER_MOST || h > RASTER_MOST) return false;
 	uint64_t seed;
 	bool drawn = store_seed(monitor, &seed);
+	uint64_t before = seed;
 	if (what == RENDER_SAME && drawn && !shows_ours(desktop, monitor)) return false;
 	if (what == RENDER_PREVIOUS && !for_all && !store_seed_before(monitor, &seed)) return false;
 	if (what == RENDER_NEXT || !drawn || for_all) seed = given;
@@ -375,8 +410,16 @@ static bool draw_monitor(IDesktopWallpaper *desktop, const Settings *settings,
 	}
 	if (what == RENDER_PREVIOUS) store_go_back(monitor);
 	/* An earlier seed may give another now, when the choices have changed. */
-	if (what == RENDER_NEXT) store_set_seed(monitor, seed);
-	else store_replace_seed(monitor, seed);
+	if (what == RENDER_NEXT) {
+		/* What was shown until now stays that, whatever is chosen later: for Previous and the gallery. */
+		if (drawn && !seed_is_link(before)) {
+			uint64_t used;
+			int set = store_pick(settings, before, &used).set;
+			store_replace_seed(monitor, seed_exact(used, set));
+		}
+		store_set_seed(monitor, seed);
+	}
+	if (what != RENDER_NEXT) store_replace_seed(monitor, seed);
 	if (pattern.set == SET_ACCENT) store_set_accent(monitor, settings->accent_colors);
 	return true;
 }
@@ -448,6 +491,7 @@ void desktop_forget(void) {
 	int count = monitors_of(desktop, monitors);
 	tidy(desktop, monitors, count, L"wall-*.png");
 	tidy(desktop, monitors, count, L"before-*");
+	tidy(desktop, monitors, count, L"link-*.txt");
 	for (int i = 0; i < count; i++) com_free(monitors[i]);
 	IDesktopWallpaper_Release(desktop);
 }
@@ -476,7 +520,7 @@ bool desktop_render(enum Render what, const uint64_t *wanted) {
 	if (!turn) return false;
 	IDesktopWallpaper *desktop = open_desktop();
 	bool any = false;
-	if (desktop && desktop_backup()) {
+	if (desktop && desktop_backup(what == RENDER_NEXT)) {
 		Settings settings = store_load();
 		wchar_t *monitors[MOST_MONITORS];
 		int count = monitors_of(desktop, monitors);
@@ -502,6 +546,16 @@ bool desktop_render(enum Render what, const uint64_t *wanted) {
 		}
 		free(whole.pixels);
 		tidy(desktop, monitors, count, L"wall-*.png");
+		if (settings.night_dims) {
+			SYSTEMTIME now;
+			GetLocalTime(&now);
+			store_set(L"state", L"night", night_at(now.wHour * 60 + now.wMinute) ? L"1" : L"0");
+		} else store_set(L"state", L"night", NULL);
+		wchar_t *there[MOST_MONITORS];
+		int attached = 0;
+		for (int i = 0; i < count; i++)
+			if (is_attached(desktop, monitors[i])) there[attached++] = monitors[i];
+		store_set_attached(there, attached);
 		for (int i = 0; i < count; i++) com_free(monitors[i]);
 	}
 	if (desktop) IDesktopWallpaper_Release(desktop);
@@ -664,7 +718,7 @@ int desktop_favourite(void) {
 	int favourite_count = store_favourites(favourites);
 	for (int i = 0; i < count; i++) {
 		uint64_t seed, used;
-		if (shows_ours(desktop, monitors[i]) && store_seed(monitors[i], &seed)) {
+		if (is_attached(desktop, monitors[i]) && shows_ours(desktop, monitors[i]) && store_seed(monitors[i], &seed)) {
 			/* As it is now, whatever is chosen later. */
 			if (!seed_is_link(seed)) {
 				store_accent(monitors[i], settings.accent_colors);
@@ -690,7 +744,8 @@ int desktop_favourite(void) {
 		}
 		return store_set_favourites(favourites, kept) ? -shown : 0;
 	}
-	/* The newest first; the oldest go when there are too many. */
+	if (favourite_count + shown - known > FAVOURITES_MOST) return FAVOURITES_NO_ROOM;
+	/* The newest first. */
 	memmove(&favourites[shown], favourites, (size_t)favourite_count * sizeof *favourites);
 	memcpy(favourites, seeds, (size_t)shown * sizeof *seeds);
 	int all = shown, added = 0;

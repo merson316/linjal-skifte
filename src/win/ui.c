@@ -25,7 +25,8 @@ static Palette contrast_palette(void) {
 	return (Palette){.dark = brightness_of(back) < 128, .contrast = true, .page = back, .rail = back,
 		.card = back, .card_hot = back, .card_down = back, .border = text, .text = text, .faint = text,
 		.off = GetSysColor(COLOR_GRAYTEXT), .accent = accent, .accent_hot = accent,
-		.accent_down = accent, .on_accent = GetSysColor(COLOR_HIGHLIGHTTEXT)};
+		.accent_down = accent, .on_accent = GetSysColor(COLOR_HIGHLIGHTTEXT),
+		.link = GetSysColor(COLOR_HOTLIGHT)};
 }
 
 /* Windows keeps eight shades of the accent colour, from light to dark, as red, green, blue and
@@ -77,6 +78,7 @@ Palette ui_palette(void) {
 			.card = RGB(50, 50, 50), .card_hot = RGB(58, 58, 58), .card_down = RGB(46, 46, 46),
 			.border = RGB(64, 64, 64), .text = RGB(255, 255, 255), .faint = RGB(200, 200, 200),
 			.off = RGB(120, 120, 120), .accent = accent_shade(1, RGB(96, 205, 255))};
+	p.link = p.accent;
 	p.accent_hot = mix(p.accent, p.page, 10);
 	p.accent_down = mix(p.accent, p.page, 20);
 	p.on_accent = brightness_of(p.accent) > 140 ? RGB(0, 0, 0) : RGB(255, 255, 255);

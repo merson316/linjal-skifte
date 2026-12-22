@@ -152,7 +152,7 @@ static int usual(void) {
 /* Whether this Windows has a desktop that can be asked about its wallpaper. */
 static int desktop(void) {
 	EXPECT(com_start());
-	EXPECT(desktop_backup());
+	EXPECT(desktop_backup(false));
 	desktop_is_busy();
 	return 0;
 }
