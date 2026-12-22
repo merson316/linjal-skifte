@@ -775,7 +775,7 @@ static void give_shape(Shown *shown, int shape) {
 
 /* A pattern that needn't be on the desktop, as the main monitor would have it. */
 static int one_shown(Shown shown[], uint64_t seed, int shape) {
-	Settings settings = store_load();
+	Settings settings = store_shared();
 	*shown = (Shown){.w = GetSystemMetrics(SM_CXSCREEN), .h = GetSystemMetrics(SM_CYSCREEN), .percent = settings.look.size, .main = true};
 	shown->pattern = look_colors(store_pick(&settings, seed, &shown->seed), &settings.look);
 	give_shape(shown, shape);
@@ -851,7 +851,7 @@ bool desktop_save_pictures(const uint64_t *seed) {
 	com_free(found);
 	if (length < 0 || length >= PATH_ROOM) return false;
 	Shown shown[MOST_MONITORS];
-	int shape = store_load().save_shape, count = seed ? one_shown(shown, *seed, shape) : shown_now(shown, shape);
+	int shape = (seed ? store_shared() : store_load()).save_shape, count = seed ? one_shown(shown, *seed, shape) : shown_now(shown, shape);
 	if (count) CreateDirectoryW(folder, NULL);
 	bool all = count > 0;
 	for (int i = 0; i < count && all; i++) all = save_large(&shown[i], folder, path);

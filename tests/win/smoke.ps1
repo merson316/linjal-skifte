@@ -564,6 +564,22 @@ $chosen = (Get-Content (Join-Path $data 'settings.ini')) -match '^(kinds|sets)='
 $null = [Native]::PostMessage((Dialog), 0x111, 621, 0) # a click on Penrose's tile
 Start-Sleep 2
 Photo (Dialog) 'try.png'
+# A right click on the preview, and the last of its menu: Copy link.
+function Link-Json {
+    $text = ("$(Get-Clipboard)" -replace '^.*#', '').Replace('-', '+').Replace('_', '/')
+    [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($text + '=' * ((4 - $text.Length % 4) % 4)))
+}
+Set-Clipboard 'nothing'
+$place = New-Object Native+Place
+$null = [Native]::GetWindowRect((Dialog), [ref]$place)
+$null = [Native]::PostMessage((Dialog), 0x7b, (Dialog), (($place.Top + 130) * 65536 + $place.Left + 150))
+$menu = Until { [Native]::FindWindow('#32768', [NullString]::Value) -ne 0 } 5
+Start-Sleep 1
+Photo (Dialog) 'preview-menu.png'
+$null = [Native]::PostMessage((Dialog), 0x100, 0x26, 0)
+$null = [Native]::PostMessage((Dialog), 0x100, 0x0d, 0)
+$copied = Until { "$(Get-Clipboard)" -like 'https://linjal.app/*' } 10
+Check ($menu -and $copied -and (Link-Json) -like '*"kind":"penrose"*') "a right click on the preview copies a link to it ($menu, $copied)"
 Check ((Seen) -eq 'kinds-seen=2147483647') 'a new pattern is marked until it is tried'
 $null = [Native]::PostMessage((Dialog), 0x111, 401, 0)
 Start-Sleep 1

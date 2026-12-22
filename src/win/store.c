@@ -757,6 +757,31 @@ Pattern store_pick(const Settings *settings, uint64_t seed, uint64_t *used) {
 	return settings_pick(settings, (uint32_t)seed, used);
 }
 
+/* By version, as another may have other settings. */
+static const wchar_t SHARED[] = L"Local\\SkifteChoices-" APP_VERSION;
+
+void store_share(const Settings *settings) {
+	static HANDLE shared; /* until the process ends */
+	if (!shared)
+		shared = CreateFileMappingW(INVALID_HANDLE_VALUE, NULL, PAGE_READWRITE, 0, sizeof *settings, SHARED);
+	Settings *view = shared ? MapViewOfFile(shared, FILE_MAP_WRITE, 0, 0, sizeof *view) : NULL;
+	if (!view) return;
+	*view = *settings;
+	UnmapViewOfFile(view);
+}
+
+Settings store_shared(void) {
+	Settings settings = store_load();
+	HANDLE shared = OpenFileMappingW(FILE_MAP_READ, FALSE, SHARED);
+	const Settings *view = shared ? MapViewOfFile(shared, FILE_MAP_READ, 0, 0, sizeof *view) : NULL;
+	if (view) {
+		settings = *view;
+		UnmapViewOfFile(view);
+	}
+	if (shared) CloseHandle(shared);
+	return settings;
+}
+
 /* RtlGenRandom, by the name advapi32 has it under. That passes it on to another library, which Windows
  * would look for beside this program if it were asked for before wWinMain. */
 static bool random_bytes(void *buffer, ULONG length) {

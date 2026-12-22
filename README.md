@@ -21,7 +21,7 @@ for a new version once a week, which you can turn off, and when you open a short
   one monitor at a time. All virtual desktops can share the same wallpaper.
 - **Favourites:** save the ones you like and have them shown again.
 - **Screensaver and lock screen:** both optional.
-- **Save and share:** save a wallpaper in 8K or phone size, copy the picture, or copy a link that opens it on
+- **Save and share:** right-click the preview or any picture in the gallery to save it in 8K or phone size, copy it, or copy a link that opens it on
   [Linjal](https://linjal.app/patterns). Links copied from Linjal open in Skifte too, without animation, margins or borders.
 - **Easy to remove:** Remove restores your previous wallpaper, lock screen and screensaver.
 

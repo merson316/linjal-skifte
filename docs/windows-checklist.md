@@ -52,6 +52,7 @@ signed: choose "More info", then "Run anyway".
       they're tried.
 - [ ] Under Colours, click "Your colours 2", then "Get colours from a picture..." and choose a photo. The four swatches
       and the tile get its colours, and the first palette stays.
+- [ ] Right-click the preview with a brightness that isn't saved, and choose Save picture: it's as bright as the preview.
 - [ ] Right-click a picture in the gallery. Save picture, Copy picture and Copy link are for that one, not the wallpaper.
 - [ ] Set Windows' text size (Accessibility) to 150%. The whole window grows, up to what the screen has room for.
 - [ ] Another shows a new take on the preview's pattern; Random, any of the ticked ones.

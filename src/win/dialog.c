@@ -1957,38 +1957,62 @@ static void set_favourite(uint64_t seed, bool on) {
 	repaint(IDC_HEART);
 }
 
-static void gallery_menu(HWND window) {
-	int id = GetDlgCtrlID(window), number = id - IDC_RECENT;
-	if (number < 0 || number >= GALLERY_COUNT || !dialog.gallery[number]) return;
-	uint64_t seed = dialog.gallery[number];
-	bool favourite = number >= RECENT_SHOWN || is_favourite(seed);
-	RECT at;
-	GetWindowRect(window, &at);
-	ui_dark_menus();
+enum { MENU_PREVIEW = 1, MENU_USE, MENU_LIKE, MENU_SAVE_IT, MENU_COPY_IT, MENU_LINK_IT };
+
+static HMENU picture_menu(bool in_preview, bool favourite) {
 	HMENU menu = CreatePopupMenu();
-	AppendMenuW(menu, MF_STRING, 1, L"Preview");
-	AppendMenuW(menu, MF_STRING, 2, L"Set as wallpaper");
-	AppendMenuW(menu, MF_STRING, 3, favourite ? L"Remove from favourites" : L"Add to favourites");
+	if (!in_preview) AppendMenuW(menu, MF_STRING, MENU_PREVIEW, L"Preview");
+	AppendMenuW(menu, MF_STRING | (IsWindowEnabled(control_of(IDC_USE)->window) ? 0 : MF_GRAYED), MENU_USE, L"Set as wallpaper");
+	AppendMenuW(menu, MF_STRING, MENU_LIKE, favourite ? L"Remove from favourites" : L"Add to favourites");
 	AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
-	static const struct {
-		const wchar_t *text, *word;
-	} others[] = {{L"Save picture", L"--save"}, {L"Copy picture", L"--copy"}, {L"Copy link", L"--link"}};
-	for (int i = 0; i < (int)ARRAYSIZE(others); i++) AppendMenuW(menu, MF_STRING, (UINT_PTR)(4 + i), others[i].text);
-	int chosen = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY, at.left + px(8), at.bottom - px(8), 0,
-		dialog.window, NULL);
+	AppendMenuW(menu, MF_STRING, MENU_SAVE_IT, L"Save picture");
+	AppendMenuW(menu, MF_STRING, MENU_COPY_IT, L"Copy picture");
+	AppendMenuW(menu, MF_STRING, MENU_LINK_IT, L"Copy link");
+	return menu;
+}
+
+/* By a process of its own, as from the tray's menu: a large picture takes a while. It's drawn as it's
+ * shown here, with what isn't saved yet. */
+static void start_with(const wchar_t *word, uint64_t seed) {
+	wchar_t words[48];
+	store_share(&dialog.settings);
+	_snwprintf(words, ARRAYSIZE(words), L"%ls %I64u", word, (unsigned long long)seed);
+	HANDLE process = start_self(words);
+	if (process) CloseHandle(process);
+}
+
+/* For a picture in the gallery, or else for the preview: a click on it, or the keyboard anywhere else. */
+static void show_menu(HWND window, LPARAM place) {
+	int number = GetDlgCtrlID(window) - IDC_RECENT;
+	bool in_preview = number < 0 || number >= GALLERY_COUNT;
+	if (!in_preview && !dialog.gallery[number]) return;
+	uint64_t seed = in_preview ? preview_kept() : dialog.gallery[number];
+	bool favourite = (!in_preview && number >= RECENT_SHOWN) || is_favourite(seed);
+	POINT at = {(short)LOWORD(place), (short)HIWORD(place)};
+	RECT shown = {px(16), px(16), px(16 + PREVIEW_W), px(16 + PREVIEW_H)};
+	if (in_preview) {
+		MapWindowPoints(dialog.window, NULL, (POINT *)&shown, 2);
+		if (place != -1 && !PtInRect(&shown, at)) return;
+	} else GetWindowRect(window, &shown);
+	if (place == -1 || !in_preview) at = (POINT){shown.left + px(8), shown.bottom - px(8)};
+	ui_dark_menus();
+	HMENU menu = picture_menu(in_preview, favourite);
+	int chosen = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY, at.x, at.y, 0, dialog.window, NULL);
 	DestroyMenu(menu);
-	if (chosen >= 4) {
-		/* By a process of its own, as from the tray's menu: a large picture takes a while. */
-		wchar_t words[48];
-		_snwprintf(words, ARRAYSIZE(words), L"%ls %I64u", others[chosen - 4].word, (unsigned long long)seed);
-		HANDLE process = start_self(words);
-		if (process) CloseHandle(process);
-	}
-	if (chosen == 1 || chosen == 2) preview(seed);
-	if (chosen == 2) use_preview();
-	if (chosen == 3) {
+	switch (chosen) {
+	case MENU_SAVE_IT: start_with(L"--save", seed); break;
+	case MENU_COPY_IT: start_with(L"--copy", seed); break;
+	case MENU_LINK_IT: start_with(L"--link", seed); break;
+	case MENU_PREVIEW: preview(seed); break;
+	case MENU_USE:
+		if (!in_preview) preview(seed);
+		use_preview();
+		allow_save();
+		break;
+	case MENU_LIKE:
 		set_favourite(seed, !favourite);
-		if (favourite) preview(seed); /* so that the heart can bring it back */
+		if (favourite && !in_preview) preview(seed); /* so that the heart can bring it back */
+		break;
 	}
 }
 
@@ -2195,7 +2219,7 @@ static INT_PTR CALLBACK on_message(HWND window, UINT message, WPARAM w, LPARAM l
 	case WM_COMMAND: on_command(LOWORD(w), HIWORD(w)); return TRUE;
 	case WM_MOUSEWHEEL: scroll_by(-GET_WHEEL_DELTA_WPARAM(w) * px(60) / WHEEL_DELTA); return TRUE;
 	case WM_HSCROLL: slid((HWND)l); return TRUE;
-	case WM_CONTEXTMENU: gallery_menu((HWND)w); return TRUE;
+	case WM_CONTEXTMENU: show_menu((HWND)w, l); return TRUE;
 	case PICTURE: keep_picture(w, (uint32_t *)l); return TRUE;
 	case LINK_OPENED: link_opened((enum Copied)w); return TRUE;
 	case GALLERY_STALE:
