@@ -5,7 +5,12 @@
 
 #include "check.h"
 
-static bool same(Pattern a, Pattern b) { return memcmp(&a, &b, sizeof a) == 0; }
+/* Not the bytes between the fields: what's in those is up to the compiler. */
+static bool same(Pattern a, Pattern b) {
+	__builtin_clear_padding(&a);
+	__builtin_clear_padding(&b);
+	return memcmp(&a, &b, sizeof a) == 0;
+}
 
 static void puts_back_defaults(void) {
 	const int wrong[] = {0, -5, 7, 100000};

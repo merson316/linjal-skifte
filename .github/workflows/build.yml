@@ -9,7 +9,7 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
@@ -21,6 +21,13 @@ jobs:
         with:
           name: Skifte
           path: build/Skifte.exe
+  # A seed is to give the same whichever compiler it was.
+  older-compiler:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: make -j4 test
   windows:
     needs: build
     runs-on: windows-2025

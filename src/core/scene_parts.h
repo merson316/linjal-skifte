@@ -6,7 +6,7 @@
 #include "num.h"
 #include "scene.h"
 
-/* What the kinds that aren't a mesh share. Only for scene.c, marks.c, contours.c and flow.c. */
+/* What the kinds that aren't a mesh share. Only for scene.c, marks.c, contours.c, flow.c, heat.c and dither.c. */
 
 #define TAU 6.283185307179586
 #define QUARTER 0.5522847498 /* the handles of a quarter of a circle drawn as one curve */

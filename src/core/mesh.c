@@ -131,10 +131,13 @@ double band_start(const Pattern *p, int number, double width) {
 void ray_turns(const Mesh *m, int count, double *turns) {
 	Rng rng = rng_make(m->p->seed);
 	double whole = band_start(m->p, count, 1);
+	/* With fewer rays than colours there may be none with a share: then they're all alike. */
+	bool alike = whole <= 0;
 	for (int i = 0; i < count; i++) {
 		/* A line strays by no more than the narrower of the two beside it allows. */
-		double room = fmin(band_width(m->p, i), band_width(m->p, (i + count - 1) % count)) / whole;
-		turns[i] = band_start(m->p, i, 1) / whole * TAU +
+		double room = alike ? 1.0 / count :
+			fmin(band_width(m->p, i), band_width(m->p, (i + count - 1) % count)) / whole;
+		turns[i] = (alike ? (double)i / count : band_start(m->p, i, 1) / whole) * TAU +
 			(rng_next(&rng) - 0.5) * room * TAU * 0.8 * m->p->stray;
 	}
 	turns[count] = turns[0] + TAU;
@@ -171,6 +174,9 @@ static Tiling rays(Mesh *m) {
 	Vec middle = center_of(m);
 	double turns[361];
 	ray_turns(m, count, turns);
+	/* Two cuts can't leave more than half a turn: a wider ray is put together from pieces. */
+	for (int i = 0; i < count; i++)
+		if (turns[i + 1] - turns[i] >= M_PI) return tiling_twisted_rays(m);
 	Tiling t = {0};
 	for (int i = 0; i < count; i++) {
 		/* Between two lines through the middle: the box cut by each. */

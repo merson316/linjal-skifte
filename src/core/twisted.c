@@ -19,7 +19,8 @@ typedef struct {
 	Vec *spots;
 	int spot_count;
 	Side *sides;
-	int side_count, *next;
+	int side_count, *next; /* the first side out of each corner, counted from 1 */
+	int *after;            /* of each side, the next out of the same corner */
 } Joiner;
 
 static void add_piece(Joiner *j, const Vec *cell, int count) {
@@ -47,16 +48,17 @@ static void finish_ray(Joiner *j, Tiling *t, int ray) {
 		Side side = j->sides[i];
 		/* A side whose way back is also a side is inside the ray. */
 		if (table_find(&j->known, side.to, side.from) >= 0) continue;
-		if (!j->next[side.from]) order[count++] = side.from;
-		j->next[side.from] = side.to + 1;
+		order[count++] = side.from;
+		j->after[i] = j->next[side.from];
+		j->next[side.from] = i + 1;
 	}
 	for (int i = 0; i < count; i++) {
 		int n = 0;
 		for (int at = order[i]; j->next[at];) {
-			int to = j->next[at] - 1;
+			int side = j->next[at] - 1;
 			loop[n++] = j->spots[at];
-			j->next[at] = 0;
-			at = to;
+			j->next[at] = j->after[side];
+			at = j->sides[side].to;
 		}
 		n = corners_tidy(loop, n);
 		if (n >= 3 && poly_area((Poly){loop, n}) > 0.5) tiling_put(j->m, t, loop, n, ray);
@@ -79,7 +81,8 @@ Tiling tiling_twisted_rays(Mesh *m) {
 	Joiner j = {.m = m, .places = table_new(m->arena, (int)corners),
 		.spots = arena_alloc(m->arena, corners * sizeof(Vec)),
 		.sides = arena_alloc(m->arena, (size_t)widest * PIECES * 8 * sizeof(Side)),
-		.next = arena_alloc(m->arena, corners * sizeof(int))};
+		.next = arena_alloc(m->arena, corners * sizeof(int)),
+		.after = arena_alloc(m->arena, (size_t)widest * PIECES * 8 * sizeof(int))};
 	Tiling t = {0};
 	for (int i = 0; i < count; i++) {
 		double from = turns[i], to = turns[i + 1];

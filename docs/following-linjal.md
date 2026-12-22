@@ -38,7 +38,16 @@ when Linjal adds one, the weekly check says so (`link-read`: other output). Then
 4. When the pin moves past it, raise `LINK_VERSION_FOLLOWED` and turn the step around: the pattern
    code now draws the new version's settings, and older links are taken up to it.
 
-### An exception: Splinters
+### Exceptions
+
+**Rays.** In Linjal a twisted ray whose outline comes by the same corner twice is left out or drawn across the
+others, and straight rays wider than half a turn leave a hole. Skifte fills both. That's about 1 seed in 400
+with a twist, and only larger sizes or links without; all others are the same.
+
+**Links that ask for too much.** Dots or dashes less than a unit apart are drawn as a fainter line, Chevrons have at most
+about 20,000 pieces, and Dither with very many glows has softer ones. No seed gives any of these.
+
+**Splinters.**
 
 Linjal shuffles Splinters with a sort whose comparison is random, so the result depends on how the browser
 sorts. Chrome changed that in version 149 (V8 14.9): a copied link to Splinters opens there as

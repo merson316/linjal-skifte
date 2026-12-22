@@ -70,7 +70,6 @@ static double share_at(const Maker *m, Vec at) {
 	return wrap(turn + (p->shape == G_SPIRAL ? 2 * hypot(dx, dy) / corner : 0));
 }
 
-/* Between the colours at even stops, as a canvas gradient mixes them. */
 /* With uneven shares each colour is in the middle of its own: how far along that is if all the
  * colours were as far apart. */
 static double evened(const Pattern *p, double share) {
@@ -79,7 +78,7 @@ static double evened(const Pattern *p, double share) {
 	share = fmin(fmax(share, 0), 1);
 	for (int i = 0; i < p->color_count - 1; i++) {
 		double wide = (pattern_share(p, i) + pattern_share(p, i + 1)) / 2 / whole;
-		if (share <= at + wide) return (i + (share - at) / wide) / (p->color_count - 1);
+		if (share <= at + wide) return (i + (wide > 0 ? (share - at) / wide : 0)) / (p->color_count - 1);
 		at += wide;
 	}
 	return 1;
@@ -170,6 +169,13 @@ void set_stroke(Item *line, const Pattern *p, double width) {
 		line->cap = f->ends == E_FLAT ? CAP_BUTT : f->ends == E_SQUARE ? CAP_SQUARE : CAP_ROUND;
 	line->dash_from = -f->dash_offset * (line->dash + line->gap);
 	line->opacity = f->line_opacity;
+	/* Dashes less than a pixel apart are too fine to see one by one, and there may be a million: a
+	 * fainter line instead. What seeds give is never so fine, so only a link's lines come to this. */
+	double whole = line->dash + line->gap;
+	if (whole > 0 && whole < 1) {
+		line->opacity *= fmin((p->line == L_DOTTED ? width : line->dash) / whole, 1);
+		line->dash = line->gap = 0;
+	}
 }
 
 /* The colour of the lines between cells and round shapes: a darker shade of the first. */

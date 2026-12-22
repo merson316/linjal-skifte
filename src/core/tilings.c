@@ -221,7 +221,6 @@ Tiling tiling_herringbone(Mesh *m) {
 	return t;
 }
 
-/* Zigzag bands, one under the next, each cut into the slanted pieces of its zigzag. */
 /* As Skifte 1.0 had them: they turn as often as their size says. */
 static Tiling classic_chevrons(Mesh *m) {
 	double band = size_for(m, m->p->size, 1), run = band * 1.25, rise = run * m->p->height * 2;
@@ -239,6 +238,7 @@ static Tiling classic_chevrons(Mesh *m) {
 	return t;
 }
 
+/* Zigzag bands, one under the next, each cut into the slanted pieces of its zigzag. */
 Tiling tiling_chevrons(Mesh *m) {
 	if (m->p->variant == V_CLASSIC) return classic_chevrons(m);
 	double band = size_for(m, m->p->size, 1);
@@ -246,6 +246,8 @@ Tiling tiling_chevrons(Mesh *m) {
 	 * it starts, so nothing shows above that one. */
 	int turns = (m->p->count < 1 ? 1 : m->p->count) * 2, raised = m->p->variant != V_DOWN;
 	double step = m->w / turns, rise = step * m->p->height * 2;
+	/* Only a link asks for more pieces than this: seeds give less than 3000. */
+	band = fmax(band, turns * (m->h + rise) / 20000);
 	Tiling t = {0};
 	for (int k = 0; band_start(m->p, k, band) - rise < m->h && k < MOST_CELLS; k++) {
 		double top = band_start(m->p, k, band), low = band_start(m->p, k + 1, band);

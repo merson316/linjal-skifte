@@ -1,4 +1,5 @@
 #include "raster.h"
+#include <stddef.h>
 
 #include <math.h>
 #include <stdlib.h>
@@ -9,7 +10,7 @@
  * sides leaves, in every row it passes, the change in cover from one pixel to the next, and
  * summing a row from the left then gives the cover. */
 
-#define BAND 64
+#define BAND 32
 
 /* A colour, or where little is drawn yet the part of it there: `a` is how much is covered, to 255. */
 typedef struct {
@@ -472,6 +473,30 @@ static void blur_line(float *at, int count, int next, double reach, float *line)
 	}
 }
 
+/* The same down several columns side by side at once, as one after another would go all over memory. */
+enum { ABREAST = 16 };
+static void blur_columns(float *at, int count, int next, int columns, double reach, float *lines) {
+	int whole = (int)reach;
+	float part = (float)(reach - whole), share = (float)(1 / (reach * 2 + 1));
+	for (int pass = 0; pass < 3; pass++) {
+		float *from = lines + (size_t)(whole + 1) * ABREAST;
+		memset(lines, 0, (size_t)(count + 2 * whole + 3) * ABREAST * sizeof(float));
+		for (int i = 0; i < count; i++) memcpy(&from[(size_t)i * ABREAST], &at[(size_t)i * next], (size_t)columns * sizeof(float));
+		double sum[ABREAST] = {0};
+		for (int i = 0; i <= whole && i < count; i++)
+			for (int k = 0; k < columns; k++) sum[k] += from[(size_t)i * ABREAST + k];
+		for (int i = 0; i < count; i++) {
+			float *to = &at[(size_t)i * next];
+			const float *here = &from[(ptrdiff_t)i * ABREAST], *first = here - (ptrdiff_t)whole * ABREAST;
+			const float *before = first - ABREAST, *after = here + (size_t)(whole + 1) * ABREAST;
+			for (int k = 0; k < columns; k++) {
+				to[k] = ((float)sum[k] + part * (before[k] + after[k])) * share;
+				sum[k] += after[k] - first[k];
+			}
+		}
+	}
+}
+
 static bool band_make(Band *b, const Scene *scene, int width, double scale_x, double scale_y) {
 	size_t area = (size_t)width * BAND;
 	*b = (Band){.width = width, .scale_x = scale_x, .scale_y = scale_y, .ink = malloc(area * sizeof(Ink)),
@@ -492,14 +517,17 @@ static void band_free(Band *b) {
 }
 
 /* Made smaller the wider it is: it's too soft to tell. False if memory runs out. */
-static bool glow_make(Glow *glow, const Scene *scene, const Layer *layer, int width, int height) {
+#define GLOW_MOST (64 << 20) /* bytes that all of a picture's glows take together */
+
+static bool glow_make(Glow *glow, const Scene *scene, const Layer *layer, int width, int height, int glowing) {
 	double scale_x = width / scene->w, scale_y = height / scene->h;
 	double wide = layer->glow_radius / 2 * sqrt(scale_x * scale_y);
 	const Rgba *color = &scene->items[layer->first].color;
 	*glow = (Glow){.shrink = 1, .channels = 1, .ink = {color->r, color->g, color->b, 255}};
-	while (glow->shrink < 32 && wide / glow->shrink >= 3) glow->shrink *= 2;
 	for (int i = layer->first; i < layer->first + layer->count; i++)
 		if (memcmp(&scene->items[i].color, color, sizeof *color) != 0) glow->channels = 4;
+	double whole = (double)width * height * glow->channels * sizeof(float) * glowing;
+	while (glow->shrink < 32 && (wide / glow->shrink >= 3 || whole / glow->shrink / glow->shrink > GLOW_MOST)) glow->shrink *= 2;
 	wide /= glow->shrink;
 	glow->width = (width + glow->shrink - 1) / glow->shrink;
 	glow->height = (height + glow->shrink - 1) / glow->shrink;
@@ -508,7 +536,8 @@ static bool glow_make(Glow *glow, const Scene *scene, const Layer *layer, int wi
 	Band b;
 	bool ready = band_make(&b, scene, w, scale_x / glow->shrink, scale_y / glow->shrink);
 	glow->v = malloc((size_t)w * h * c * sizeof(float));
-	float *line = malloc(((size_t)(w > h ? w : h) + 2 * (size_t)reach + 4) * sizeof(float));
+	size_t along = (size_t)w + 2 * (size_t)reach + 4, down = ((size_t)h + 2 * (size_t)reach + 4) * ABREAST;
+	float *line = malloc((along > down ? along : down) * sizeof(float));
 	ready = ready && glow->v && line;
 	for (b.top = 0; ready && b.top < h; b.top += BAND) {
 		b.rows = h - b.top < BAND ? h - b.top : BAND;
@@ -519,10 +548,10 @@ static bool glow_make(Glow *glow, const Scene *scene, const Layer *layer, int wi
 		else
 			for (size_t i = 0; i < (size_t)w * b.rows; i++) out[i] = b.ink[i].a;
 	}
-	for (int k = 0; ready && k < c; k++) {
+	for (int k = 0; ready && k < c; k++)
 		for (int y = 0; y < h; y++) blur_line(&glow->v[(size_t)y * w * c + k], w, c, reach, line);
-		for (int x = 0; x < w; x++) blur_line(&glow->v[x * c + k], h, w * c, reach, line);
-	}
+	for (int x = 0; ready && x < w * c; x += ABREAST)
+		blur_columns(&glow->v[x], h, w * c, w * c - x < ABREAST ? w * c - x : ABREAST, reach, line);
 	free(line);
 	band_free(&b);
 	return ready;
@@ -624,11 +653,13 @@ bool raster_draw(const Scene *scene, int width, int height, uint8_t *pixels) {
 	if (width < 1 || height < 1 || width > RASTER_MOST || height > RASTER_MOST) return false;
 	Glow *glows = calloc((size_t)scene->layer_count + 1, sizeof(Glow));
 	bool ready = glows != NULL, fades = false;
+	int glowing = 0;
+	for (int i = 0; i < scene->layer_count; i++) glowing += scene->layers[i].glow_radius > 0;
 	for (int i = 0; i < scene->count; i++) fades |= scene->items[i].type == I_RADIAL;
 	for (int i = 0; i < scene->layer_count && ready; i++) {
 		const Layer *layer = &scene->layers[i];
 		if (!layer->count || layer->glow_radius <= 0 || layer->glow_strength <= 0) continue;
-		ready = glow_make(&glows[i], scene, layer, width, height);
+		ready = glow_make(&glows[i], scene, layer, width, height, glowing);
 		fades = true;
 	}
 	Band b;

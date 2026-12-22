@@ -670,7 +670,7 @@ static void draw_side(Drawn *d, Vec from, Vec to, int step, bool goes_on) {
 static double *heats_of(Maker *m, const Field *f, const Trail *trail) {
 	double *heats = arena_alloc(m->arena, (size_t)trail->n * sizeof(double));
 	for (int i = 0; i < trail->n; i++) {
-		double base = heat_at(f, trail->spots[i]), share = (double)i / (trail->n - 1);
+		double base = heat_at(f, trail->spots[i]), share = (double)i / (trail->n > 1 ? trail->n - 1 : 1);
 		heats[i] = base;
 		if (trail->pulse == 0) continue;
 		double along = (trail->pulse_speed < 0 ? 1 - share : share) * js_round(trail->pulse_count);
