@@ -601,8 +601,6 @@ static void favourite_colors(uint64_t seed, Settings *settings) {
 			memcpy(colors, list[i].colors, sizeof list[i].colors);
 }
 
-#define ALL_KINDS ((((uint64_t)1 << (KIND_COUNT - 1)) << 1) - 1)
-
 uint64_t store_kinds_seen(void) {
 	return (uint64_t)get_number(STATE, L"state", L"kinds-seen", (int64_t)ALL_KINDS);
 }

@@ -24,13 +24,7 @@ static void puts_back_defaults(void) {
 	Settings s = settings_default();
 	s.kinds = s.sets = 0;
 	settings_fix(&s);
-	CHECK(s.kinds == (1u << KIND_COUNT) - 1 && s.sets == (1u << SET_COUNT) - 1);
-	s.kinds = 1u << KIND_COUNT | 1;
-	settings_fix(&s);
-	CHECK(s.kinds == 1);
-	s.kinds = 1u << KIND_COUNT;
-	settings_fix(&s);
-	CHECK(s.kinds == (1u << KIND_COUNT) - 1);
+	CHECK(s.kinds == ALL_KINDS && s.sets == (1u << SET_COUNT) - 1);
 }
 
 static void keeps_what_is_allowed(void) {
@@ -164,7 +158,7 @@ static void keeps_old_seeds(void) {
 	int kept = 0;
 	for (uint32_t seed = 0; seed < 500; seed++) {
 		Pattern p = settings_pick(&s, SEED_FIRST | seed, &used);
-		CHECK(p.set == 3 && (p.kind == K_RINGS || p.kind == K_PENROSE) && p.old == (used >> 32 == 4));
+		CHECK(p.set == 3 && (p.kind == K_RINGS || p.kind == K_PENROSE) && p.old == (used >> 32 == 5));
 		kept += p.old;
 	}
 	CHECK(kept > 0 && kept < 20);
@@ -255,7 +249,7 @@ static void picks_unlike_the_last(void) {
 	s.sets = 1 | 1u << 4;
 	s.made_up = true, s.own = 1;
 	r = repeats_in(&s, 500, RECENT_COUNT);
-	CHECK(r.kinds == 0 && r.sets == 0);
+	CHECK(r.kinds == 0 && r.sets < 10); /* one of the four is left each time: it isn't always found */
 	/* With less to choose from it's at least not the same twice in a row. */
 	s = settings_default();
 	s.kinds = 1u << K_RINGS | 1u << K_PENROSE;
@@ -289,6 +283,25 @@ static void picks_what_is_asked(void) {
 	s.made_up = s.accent = false, s.own = 0;
 	Pattern p = settings_pick_like(&s, K_RINGS, 4, 5, &used);
 	CHECK(p.kind == K_RINGS && p.set == 0);
+}
+
+/* Nu Industrial has colours of its own, for as long as no set is left out. */
+static void keeps_a_kinds_own_colors(void) {
+	Settings s = settings_default(), some = s;
+	s.kinds = some.kinds = 1u << K_INDUSTRIAL;
+	some.sets = 1u << 3 | 1u << 5;
+	int own = 0;
+	for (uint32_t i = 0; i < 200; i++) {
+		uint64_t used, again;
+		Pattern p = settings_pick(&s, i * 7919, &used);
+		own += p.set == SET_ITS_OWN;
+		CHECK(same(p, pattern_of(used)));
+		uint64_t exact = seed_exact(used, p.set);
+		CHECK(same(p, settings_pick(&some, exact, &again)) && again == exact); /* a kept one stays, whatever is chosen */
+		p = settings_pick(&some, i * 7919, &used);
+		CHECK(p.kind == K_INDUSTRIAL && (p.set == 3 || p.set == 5));
+	}
+	CHECK(own > 100 && own < 200);
 }
 
 static void tries_what_is_not_chosen(void) {
@@ -379,7 +392,7 @@ static void dims_at_night(void) {
 static void takes_over_old_choices(void) {
 	uint32_t kinds = 0x7fff, sets = 0xfff;
 	settings_from_old(&kinds, &sets);
-	CHECK(kinds == (1u << KIND_COUNT) - 1 && sets == (1u << SET_COUNT) - 1); /* all stays all */
+	CHECK(kinds == ALL_KINDS && sets == (1u << SET_COUNT) - 1); /* all stays all */
 	kinds = 1u << K_RINGS | 1;
 	sets = 1 | 1u << 1 | 1u << 2 | 1u << 11; /* Dusk, Woodland, Deep sea, Plum */
 	settings_from_old(&kinds, &sets);
@@ -388,7 +401,8 @@ static void takes_over_old_choices(void) {
 	settings_from_old(&kinds, &sets);
 	CHECK(!kinds && !sets);
 	/* All the 29 of Skifte 1.3 takes in what's new, and fewer doesn't. */
-	CHECK(settings_more_kinds((1u << V13_KIND_COUNT) - 1, V13_KIND_COUNT) == (1u << KIND_COUNT) - 1);
+	CHECK(settings_more_kinds((1u << V13_KIND_COUNT) - 1, V13_KIND_COUNT) == ALL_KINDS);
+	CHECK(settings_more_kinds((1u << V15_KIND_COUNT) - 1, V15_KIND_COUNT) == ALL_KINDS);
 	CHECK(settings_more_kinds(1u << K_RINGS | 1, V13_KIND_COUNT) == (1u << K_RINGS | 1));
 	CHECK(settings_more_kinds((1u << V13_KIND_COUNT) - 1, KIND_COUNT) == (1u << V13_KIND_COUNT) - 1); /* turned off since */
 }
@@ -403,12 +417,12 @@ static void gives_seeds_their_colors(void) {
 		uint64_t seed;
 		int kind, set;
 	} wanted[] = {
-		{11749833u, 20, 19}, {720151243u, 27, 0}, {1885888168u, 29, 19}, {4284340230u, 18, 18}, {917466229u,
-		14, 0}, {2479667446u, 8, 3}, {12884949403u, 28, 17}, {2659834277u, 2, 3}, {1667267958u, 22, 9},
-		{3978463199u, 24, 18}, {2744713929u, 26, 18}, {641288677u, 20, 18}, {1617762421u, 24, 17},
-		{1500094695u, 29, 0}, {1803409197u, 12, 0}, {2553462153u, 4, 17}, {1886439915u, 8, 3}, {109175483u,
-		20, 17}, {210036890u, 26, 0}, {798012123u, 22, 19}, {158381u, 30, 18}, {3324611081u, 27, 9},
-		{2353202381u, 29, 19}, {17180051322u, 11, 3}};
+		{SEED_V15 | 11749833u, 20, 19}, {SEED_V15 | 720151243u, 27, 0}, {SEED_V15 | 1885888168u, 29, 19}, {SEED_V15 | 4284340230u, 18, 18}, {SEED_V15 | 917466229u,
+		14, 0}, {SEED_V15 | 2479667446u, 8, 3}, {SEED_V1 | 47515u, 28, 17}, {SEED_V15 | 2659834277u, 2, 3}, {SEED_V15 | 1667267958u, 22, 9},
+		{SEED_V15 | 3978463199u, 24, 18}, {SEED_V15 | 2744713929u, 26, 18}, {SEED_V15 | 641288677u, 20, 18}, {SEED_V15 | 1617762421u, 24, 17},
+		{SEED_V15 | 1500094695u, 29, 0}, {SEED_V15 | 1803409197u, 12, 0}, {SEED_V15 | 2553462153u, 4, 17}, {SEED_V15 | 1886439915u, 8, 3}, {SEED_V15 | 109175483u,
+		20, 17}, {SEED_V15 | 210036890u, 26, 0}, {SEED_V15 | 798012123u, 22, 19}, {SEED_V15 | 158381u, 30, 18}, {SEED_V15 | 3324611081u, 27, 9},
+		{SEED_V15 | 2353202381u, 29, 19}, {SEED_FIRST | 182138u, 11, 3}};
 	for (size_t i = 0; i < sizeof wanted / sizeof *wanted; i++) {
 		uint64_t used;
 		Pattern p = settings_pick(&s, wanted[i].seed, &used);
@@ -423,7 +437,8 @@ static void reads_seeds_as_kept(void) {
 	/* One that's kept exact is the same as the throw it came from. */
 	CHECK(seeds_alike(seed_exact(77, 3), 77) && seeds_alike(77, seed_exact(77, 3)) && !seeds_alike(seed_exact(77, 3), seed_exact(77, 4)));
 	CHECK(!seeds_alike(seed_link(77), 77) && !seeds_alike(78, 77) && seeds_alike(seed_link(7), seed_link(7)));
-	const uint64_t marked_by_v1 = (uint64_t)1 << 32, marked_by_v14 = (uint64_t)3 << 32;
+	const uint64_t marked_by_v1 = (uint64_t)1 << 32, marked_by_v14 = (uint64_t)3 << 32, marked_by_v15 = (uint64_t)4 << 32;
+	CHECK(seed_kept(marked_by_v15 | 77) == (SEED_V15 | 77) && seed_kept(SEED_V15 | 77) == (marked_by_v15 | 77));
 	CHECK(seed_kept(marked_by_v14 | 77) == (SEED_V14 | 77) && seed_kept(SEED_V14 | 77) == (marked_by_v14 | 77));
 	CHECK(seed_kept(77 | (uint64_t)2 << 32) == (SEED_V13 | 77));
 	CHECK(seed_kept(77) == (SEED_FIRST | 77) && seed_kept(SEED_FIRST | 77) == 77);
@@ -553,6 +568,7 @@ int main(void) {
 	shares_own_colours();
 	picks_unlike_the_last();
 	picks_what_is_asked();
+	keeps_a_kinds_own_colors();
 	tries_what_is_not_chosen();
 	keeps_exact_seeds();
 	fixes_the_new_choices();

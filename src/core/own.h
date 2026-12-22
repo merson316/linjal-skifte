@@ -22,8 +22,10 @@ typedef struct {
 	int count;
 } OwnGroup;
 
-extern const OwnGroup OWN_HEAT, OWN_HEAT_PULSE, OWN_GROUND, OWN_SPECKS, OWN_POINT, OWN_CONNECTION, OWN_DITHER;
-extern const char *const GROUND_NAMES[4], *const ROUTE_NAMES[4], *const METHOD_NAMES[9];
+extern const OwnGroup OWN_HEAT, OWN_HEAT_PULSE, OWN_GROUND, OWN_SPECKS, OWN_POINT, OWN_CONNECTION, OWN_DITHER,
+	OWN_INDUSTRIAL, OWN_HERO, OWN_GUIDE;
+extern const char *const GROUND_NAMES[4], *const ROUTE_NAMES[4], *const METHOD_NAMES[9], *const COMPOSITION_NAMES[COMPOSITIONS],
+	*const ICON_SET_NAMES[4], *const ICON_STYLE_NAMES[4], *const CORNERS_NAMES[3], *const SUBJECT_NAMES[6], *const GUIDES_NAMES[5];
 
 static inline double *own_at(void *held, const Own *own) { return (double *)((char *)held + own->offset); }
 
@@ -33,9 +35,13 @@ HeatGround ground_default(void);
 HeatSpecks specks_default(void);
 Hotspot hotspot_default(void);
 HeatConnection connection_default(void);
+Industrial industrial_default(void);
+Hero hero_default(void);
+Guide guide_default(void);
 
-/* Throws the settings of the pattern's own kind, if it has any, and what goes with them. */
-void own_throw(Pattern *pattern, Rng *rng);
+/* Throws the settings of the pattern's own kind, if it has any, and what goes with them. `in_set` leaves
+ * it the colours it has, where the kind may have some of its own. */
+void own_throw(Pattern *pattern, Rng *rng, bool in_set);
 
 /* Which throw one of a list has, by its id, so that taking another away leaves it as it was. */
 int own_place(const char *id);

@@ -72,15 +72,55 @@ static const Own DITHER[] = {
 	{"glowReach", offsetof(Dither, glow_reach), 0, 120, 6, 26, 1, 1, 1, false},
 };
 
+#define HELD Industrial
+static const Own INDUSTRIAL[] = {
+	SHARE("fullness", fullness, 3, 38),
+	SHARE("accentShare", accent_share, 5, 45),
+	{"markKinds", offsetof(Industrial, mark_kinds), 1, 12, 1, 6, 1, 1, 1, true},
+	SHARE("iconShare", icon_share, 20, 100),
+	SHARE("codeShare", code_share, 0, 70),
+	SHARE("gaugeShare", gauge_share, 0, 70),
+	SHARE("textureShare", texture_share, 0, 70),
+	SHARE("letteringShare", lettering_share, 10, 80),
+	SHARE("finePrint", fine_print, 20, 90),
+	{"cornerSize", offsetof(Industrial, corner_size), 0, 0.5, 10, 35, 1, 100, 1, false},
+};
+#undef HELD
+#define HELD Hero
+static const Own HERO[] = {
+	PLAIN("take", take, 1, 999, true),
+	{"size", offsetof(Hero, size), 0.1, 2, 50, 115, 1, 100, 1, false},
+	SHARE("x", x, 28, 72),
+	SHARE("y", y, 42, 58),
+	PLAIN("turn", turn, -360, 360, false),
+	{"grooveDepth", offsetof(Hero, groove_depth), 0, 1, 40, 95, 1, 100, 0.4, false},
+};
+#undef HELD
+#define HELD Guide
+static const Own GUIDE[] = {
+	{"step", offsetof(Guide, step), 1, 12, 1, 4, 1, 1, 1, true},
+	{"size", offsetof(Guide, size), 0.01, 1, 6, 24, 1, 100, 1, false},
+	SHARE("strength", strength, 25, 80),
+};
+#undef HELD
+
 #define GROUP(path, list) {path, list, sizeof list / sizeof *list}
 const OwnGroup OWN_HEAT = GROUP("heat.", HEAT), OWN_HEAT_PULSE = GROUP("heat.", PULSE),
 	OWN_GROUND = GROUP("heat.grounds.*.", GROUND), OWN_SPECKS = GROUP("heat.specks.*.", SPECKS),
-	OWN_POINT = GROUP("", POINT), OWN_CONNECTION = GROUP("", CONNECTION), OWN_DITHER = GROUP("dither.", DITHER);
+	OWN_POINT = GROUP("", POINT), OWN_CONNECTION = GROUP("", CONNECTION), OWN_DITHER = GROUP("dither.", DITHER),
+	OWN_INDUSTRIAL = GROUP("nuIndustrial.", INDUSTRIAL), OWN_HERO = GROUP("nuIndustrial.heroes.*.", HERO),
+	OWN_GUIDE = GROUP("nuIndustrial.grids.*.", GUIDE);
 
 const char *const GROUND_NAMES[4] = {"none", "bands", "squares", "hexagons"};
 const char *const ROUTE_NAMES[4] = {"straight", "curved", "wavy", "wandering"};
 const char *const METHOD_NAMES[9] = {"bayer2", "bayer4", "bayer8", "dots", "lines", "crosshatch", "noise",
 	"smooth", "crisp"};
+const char *const COMPOSITION_NAMES[COMPOSITIONS] = {"auto", "corner", "band", "crop", "split", "row", "block", "middle", "stripe"};
+const char *const ICON_SET_NAMES[4] = {"all", "parts", "marks", "signs"};
+const char *const ICON_STYLE_NAMES[4] = {"solid", "plate", "outline", "mixed"};
+const char *const CORNERS_NAMES[3] = {"square", "cut", "round"};
+const char *const SUBJECT_NAMES[6] = {"icon", "number", "dial", "ribs", "burst", "none"};
+const char *const GUIDES_NAMES[5] = {"squares", "crosses", "corners", "lines", "none"};
 
 const Finish USUAL_FINISH = {.line_opacity = 1, .gap_scale = 1, .dash_scale = 1, .heavy_every = 5,
 	.shade_strength = 1, .field_reach = 0.25};
@@ -108,6 +148,20 @@ Heat heat_default(void) {
 
 Dither dither_default(void) {
 	return (Dither){.method = D_BAYER4, .strength = 1, .scale = 1, .contrast = 1.2, .glow_reach = 12};
+}
+
+Hero hero_default(void) {
+	return (Hero){.id = "h1", .subject = SUBJECT_ICON, .has_callouts = true, .take = 1, .size = 0.6, .x = 0.62, .y = 0.5};
+}
+
+Guide guide_default(void) {
+	return (Guide){.id = "g1", .style = GUIDES_CROSSES, .step = 2, .size = 0.12, .strength = 0.5};
+}
+
+Industrial industrial_default(void) {
+	return (Industrial){.fullness = 0.15, .accent_share = 0.25, .mark_kinds = 4, .icon_share = 0.6, .code_share = 0.4,
+		.gauge_share = 0.4, .texture_share = 0.4, .lettering_share = 0.5, .fine_print = 0.5, .corner_size = 0.18,
+		.hero_count = 1, .guide_count = 1, .heroes = {hero_default()}, .guides = {guide_default()}};
 }
 
 uint32_t seed_of_text(const char *before, const char *text, uint32_t most) {
@@ -147,11 +201,86 @@ static void throw_group(uint32_t thrown, const OwnGroup *group, void *held) {
 	}
 }
 
-void own_throw(Pattern *p, Rng *rng) {
+static int pick_by(double share, int count) { return (int)(share * count); }
+/* One of a list of names, some of them there more than once to come oftener. */
+#define CHOICE(thrown, path, name, ...) ((const uint8_t[]){__VA_ARGS__})[ \
+	pick_by(share_of(thrown, path, name), (int)sizeof((const uint8_t[]){__VA_ARGS__}))]
+
+/* Colours that suit it best, on any of them: the first of each is often its ground. */
+static const struct {
+	int count;
+	uint32_t colors[5];
+} INDUSTRIAL_SETS[8] = {
+	{3, {0xffd60a, 0x0d0d0c, 0xf7f7f3}},                     /* Caution */
+	{4, {0xeceeea, 0x0d0e11, 0x2437ff, 0xc6f432}},           /* Clean Room */
+	{5, {0xc6f432, 0x0b0c0e, 0xf1f3ee, 0x2437ff, 0xff4a1c}}, /* Hazmat */
+	{3, {0xff4a1c, 0x0b0c0e, 0xf1f3ee}},                     /* Signal */
+	{4, {0x2437ff, 0xf1f3ee, 0x0b0c0e, 0xc6f432}},           /* Blueprint */
+	{4, {0x00d5c8, 0x061a1f, 0xf4f7f5, 0xff5a36}},           /* Coolant */
+	{3, {0x0d0d0c, 0xf7f7f3, 0xffd60a}},                     /* Night Shift */
+	{2, {0xf7f7f3, 0x0d0d0c}},                               /* Sterile */
+};
+
+static void throw_industrial(Pattern *p, uint32_t thrown, Rng *rng, bool in_set) {
+	static const char *const own = "nuIndustrial.", *const large = "nuIndustrial.heroes.*.", *const guides = "nuIndustrial.grids.*.";
+	Industrial *n = &p->industrial;
+	Hero *hero = &n->heroes[0];
+	throw_group(thrown, &OWN_INDUSTRIAL, n);
+	n->corner_style = (enum Corners)CHOICE(thrown, own, "cornerStyle", CORNERS_SQUARE, CORNERS_SQUARE, CORNERS_SQUARE,
+		CORNERS_CUT, CORNERS_CUT, CORNERS_ROUND);
+	n->icon_set = (enum IconSet)CHOICE(thrown, own, "iconSet", ICONS_ALL, ICONS_ALL, ICONS_PARTS, ICONS_MARKS, ICONS_MARKS);
+	n->icon_style = (enum IconStyle)CHOICE(thrown, own, "iconStyle", ICON_MIXED, ICON_SOLID, ICON_SOLID, ICON_SOLID,
+		ICON_PLATE, ICON_OUTLINE);
+	throw_group(thrown, &OWN_HERO, hero);
+	hero->subject = (enum Subject)CHOICE(thrown, large, "subject", SUBJECT_ICON, SUBJECT_ICON, SUBJECT_ICON,
+		SUBJECT_NUMBER, SUBJECT_DIAL, SUBJECT_RIBS, SUBJECT_BURST, SUBJECT_NONE);
+	hero->has_callouts = share_of(thrown, large, "hasCallouts") < 0.75;
+	throw_group(thrown, &OWN_GUIDE, &n->guides[0]);
+	n->guides[0].style = (enum Guides)CHOICE(thrown, guides, "style", GUIDES_CROSSES, GUIDES_CROSSES, GUIDES_SQUARES,
+		GUIDES_CORNERS, GUIDES_LINES, GUIDES_NONE);
+
+	double is_own = rng_next(rng), dealt = rng_next(rng), ground = rng_next(rng), few = rng_next(rng), style = rng_next(rng);
+	if (is_own < 0.8 && !in_set) {
+		p->set = SET_ITS_OWN;
+		int set = pick_by(dealt, 8), count = INDUSTRIAL_SETS[set].count, first = pick_by(ground, count);
+		p->color_count = 0;
+		memset(p->colors, 0, sizeof p->colors);
+		for (int i = -1; i < count; i++) {
+			if (i == first) continue;
+			uint32_t rgb = INDUSTRIAL_SETS[set].colors[i < 0 ? first : i];
+			p->colors[p->color_count++] = (Rgba){(uint8_t)(rgb >> 16), (uint8_t)(rgb >> 8), (uint8_t)rgb, 255};
+		}
+	}
+	/* Three are enough more often than not: the ground, what's read on it, and one more. */
+	double light = color_lightness(p->colors[0]), most = -1;
+	int ink = 1;
+	for (int i = 1; i < p->color_count; i++) {
+		double apart = fabs(color_lightness(p->colors[i]) - light);
+		if (apart > most) most = apart, ink = i;
+	}
+	if (few < 0.65 && p->color_count > 3) {
+		int other = 1 + pick_by(few / 0.65, p->color_count - 2);
+		if (other >= ink) other++;
+		const Rgba kept[3] = {p->colors[0], p->colors[ink], p->colors[other]};
+		memset(p->colors, 0, sizeof p->colors);
+		memcpy(p->colors, kept, sizeof kept);
+		p->color_count = 3;
+	}
+	p->variant = (const uint8_t[]){V_POSTER, V_POSTER, V_POSTER, V_SHEET, V_SHEET, V_SHEET, V_PANELS, V_ICONS,
+		V_TAPE}[pick_by(style, 9)];
+	p->gap = rng_next(rng) < 0.7 ? 0 : 0.04;
+}
+
+void own_throw(Pattern *p, Rng *rng, bool in_set) {
 	p->heat = heat_default();
 	p->dither = dither_default();
-	if (p->kind != K_HEATMAP && p->kind != K_DITHER) return;
+	p->industrial = industrial_default();
+	if (p->kind != K_HEATMAP && p->kind != K_DITHER && p->kind != K_INDUSTRIAL) return;
 	uint32_t thrown = (uint32_t)(rng_next(rng) * MOST_SEED);
+	if (p->kind == K_INDUSTRIAL) {
+		throw_industrial(p, thrown, rng, in_set);
+		return;
+	}
 	if (p->kind == K_DITHER) {
 		static const uint8_t methods[] = {D_BAYER4, D_BAYER4, D_BAYER8, D_BAYER8, D_BAYER2, D_DOTS, D_LINES,
 			D_CROSSHATCH, D_NOISE, D_SMOOTH, D_CRISP};

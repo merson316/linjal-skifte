@@ -188,13 +188,38 @@ static void draws_dots_and_specks(void) {
 	free(out);
 }
 
+static void turns_sharply_and_clips(void) {
+	enum { SIDE = 40 };
+	uint8_t *out = malloc(SIDE * SIDE * 4);
+	Vec p[] = {{10, 30}, {10, 10}, {30, 10}};
+	Chain chain = {.p = p, .n = 3};
+	Item item = {.type = I_LINE, .color = RED, .opacity = 1, .chains = &chain, .chain_count = 1, .width = 8, .cap = CAP_BUTT};
+	Scene scene = scene_of(&item, 1, SIDE, SIDE);
+	/* The corner's outer pixel is there when it's sharp, and what's inside it never is. */
+	for (int sharp = 0; sharp < 2; sharp++) {
+		item.miters = sharp;
+		CHECK(raster_draw(&scene, SIDE, SIDE, out));
+		CHECK(sharp ? pixel(out, SIDE, 6, 6)[2] == 200 : pixel(out, SIDE, 6, 6)[2] < 60);
+		CHECK(pixel(out, SIDE, 16, 16)[2] == 0 && pixel(out, SIDE, 5, 5)[2] == 0);
+		CHECK(pixel(out, SIDE, 10, 31)[2] == 0 && pixel(out, SIDE, 20, 7)[2] == 200);
+	}
+	/* A layer shows no more than its part of the box, and half of a pixel that's half in it. */
+	Layer layer = {.count = 1, .opacity = 1, .clip_w = 20.5, .clip_h = SIDE};
+	scene.layers = &layer;
+	scene.layer_count = 1;
+	CHECK(raster_draw(&scene, SIDE, SIDE, out));
+	CHECK(pixel(out, SIDE, 19, 10)[2] == 200 && pixel(out, SIDE, 21, 10)[2] == 0);
+	CHECK(pixel(out, SIDE, 20, 10)[2] > 60 && pixel(out, SIDE, 20, 10)[2] < 170);
+	free(out);
+}
+
 static void glows_and_fades_a_layer_as_one(void) {
 	enum { SIDE = 200 };
 	uint8_t *out = malloc(SIDE * SIDE * 4);
 	Vec p[] = {{80, 80}, {120, 80}, {120, 120}, {80, 120}}, q[] = {{90, 90}, {130, 90}, {130, 110}, {90, 110}};
 	Poly a = {p, 4}, b = {q, 4};
 	Item items[] = {{.type = I_FILL, .color = RED, .opacity = 1, .shape = one(&a)}, {.type = I_FILL, .color = RED, .opacity = 1, .shape = one(&b)}};
-	Layer layer = {0, 2, 0.5, 0, 0};
+	Layer layer = {.count = 2, .opacity = 0.5};
 	Scene scene = scene_of(items, 2, SIDE, SIDE);
 	scene.layers = &layer;
 	scene.layer_count = 1;
@@ -203,7 +228,7 @@ static void glows_and_fades_a_layer_as_one(void) {
 	CHECK_NEAR(pixel(out, SIDE, 85, 85)[2], 100, 1);
 	CHECK_NEAR(pixel(out, SIDE, 100, 100)[2], 100, 1);
 	CHECK(pixel(out, SIDE, 70, 100)[2] == 0);
-	layer = (Layer){0, 2, 1, 40, 1};
+	layer = (Layer){.count = 2, .opacity = 1, .glow_radius = 40, .glow_strength = 1};
 	for (int two = 0; two < 2; two++) {
 		/* A blur of 20: half as bright at a long side, and gone some way off. The same with two colours. */
 		if (two) items[1].color = (Rgba){200, 30, 8, 255};
@@ -235,6 +260,7 @@ int main(void) {
 	fades_a_patch_without_bands();
 	ends_lines_as_asked();
 	draws_dots_and_specks();
+	turns_sharply_and_clips();
 	glows_and_fades_a_layer_as_one();
 	refuses_sizes_out_of_range();
 	CHECK_DONE();

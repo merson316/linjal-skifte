@@ -240,6 +240,27 @@ static void draw_span(Band *b, const Pen *pen, Vec from, Vec to, double before, 
 		round_to);
 }
 
+#define MITER_MOST 10 /* how far a sharp corner reaches, in halves of its line's width */
+
+/* The corner of a line where it turns, out to where its edges meet. A round one is drawn under it. */
+static void draw_miter(Band *b, Vec from, Vec at, Vec to, double width) {
+	double before = hypot(at.x - from.x, at.y - from.y), after = hypot(to.x - at.x, to.y - at.y), half = width / 2;
+	if (before <= 0 || after <= 0) return;
+	Vec u = {(at.x - from.x) / before, (at.y - from.y) / before}, v = {(to.x - at.x) / after, (to.y - at.y) / after};
+	double turn = u.x * v.y - u.y * v.x, straight = 1 + u.x * v.x + u.y * v.y;
+	/* 2 over this is the square of how many halves away the tip is. */
+	if (fabs(turn) < 1e-6 || 2 > straight * MITER_MOST * MITER_MOST) return;
+	if (at.y + half * MITER_MOST <= b->top || at.y - half * MITER_MOST >= b->top + b->rows) return;
+	double side = turn > 0 ? half : -half, back = fmin(half, before), on = fmin(half, after);
+	/* The outer side of each piece is to the left of its way when it turns right, on a page whose y is down. */
+	Vec a = {at.x + u.y * side, at.y - u.x * side}, c = {at.x + v.y * side, at.y - v.x * side};
+	Vec tip = {at.x + (u.y + v.y) * side / straight, at.y - (u.x + v.x) * side / straight};
+	const Vec p[5] = {{a.x - u.x * back, a.y - u.y * back}, tip, {c.x + v.x * on, c.y + v.y * on}, at, at};
+	clear_rows(b);
+	add_outline(b, p, 4, 1, 1);
+	sweep(b, (Rgba){0}, 1, TO_LINE);
+}
+
 static void draw_chain(Band *b, const Item *item, const Chain *chain) {
 	double scale = sqrt(b->scale_x * b->scale_y), along = 0;
 	Pen pen = {item, item->width * scale, 0};
@@ -288,6 +309,10 @@ static void draw_chain(Band *b, const Item *item, const Chain *chain) {
 			}
 		}
 		along += length;
+		if (item->miters && (chain->closed || k + 1 < sides)) {
+			Vec after = chain->p[(k + 2) % chain->n];
+			draw_miter(b, from, to, (Vec){after.x * b->scale_x, after.y * b->scale_y}, pen.width);
+		}
 	}
 }
 
@@ -503,7 +528,7 @@ static bool band_make(Band *b, const Scene *scene, int width, double scale_x, do
 		.cells = calloc(area, sizeof(Ink)), .cover = calloc(area, sizeof(float)),
 		.change = calloc(((size_t)width + 2) * BAND, sizeof(float))};
 	bool parted = false;
-	for (int i = 0; i < scene->layer_count; i++) parted |= scene->layers[i].opacity < 1;
+	for (int i = 0; i < scene->layer_count; i++) parted |= scene->layers[i].opacity < 1 || scene->layers[i].clip_w > 0;
 	if (parted) b->spare = malloc(area * sizeof(Ink));
 	return b->ink && b->cells && b->cover && b->change && (b->spare || !parted);
 }
@@ -589,6 +614,25 @@ static void draw_glow(Band *b, const Glow *glow, double strength) {
 
 /* A layer's items, drawn by themselves first if they're see-through together. */
 static void draw_layer(Band *b, const Scene *scene, const Layer *layer, const Glow *glow) {
+	if (layer->clip_w > 0) {
+		/* Drawn over a copy of all that's under it, and as much of that kept as shows. */
+		Ink *whole = b->ink;
+		memcpy(b->spare, whole, (size_t)b->width * b->rows * sizeof(Ink));
+		b->ink = b->spare;
+		draw_items(b, scene, layer->first, layer->first + layer->count);
+		b->ink = whole;
+		for (int row = 0; row < b->rows; row++) {
+			float down = (float)fmin(fmax(layer->clip_h * b->scale_y - b->top - row, 0), 1);
+			for (int x = 0; x < b->width && down > 0; x++) {
+				float share = down * (float)fmin(fmax(layer->clip_w * b->scale_x - x, 0), 1);
+				Ink *at = &whole[(size_t)row * b->width + x];
+				if (share <= 0) break;
+				if (share >= 1) *at = b->spare[(size_t)row * b->width + x];
+				else lay(at, b->spare[(size_t)row * b->width + x], share);
+			}
+		}
+		return;
+	}
 	if (glow->v) draw_glow(b, glow, layer->glow_strength * layer->opacity);
 	if (layer->opacity >= 1) {
 		draw_items(b, scene, layer->first, layer->first + layer->count);

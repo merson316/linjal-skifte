@@ -10,7 +10,8 @@ const int SECONDS[SECONDS_COUNT] = {10, 30, 60, 300};
 const int FADES[FADES_COUNT] = {0, 1000, 3000};
 const int FAVOURITES_PERCENT[FAVOURITES_CHOICES] = {0, 20, 50, 100};
 
-#define ALL(count) ((1u << (count)) - 1)
+/* A bit for each of so many: at least one, and at most 32. */
+#define ALL(count) (((uint32_t)2 << ((count) - 1)) - 1)
 
 Settings settings_default(void) {
 	return (Settings){.wallpaper_minutes = 60, .saver_seconds = 30, .kinds = ALL(KIND_COUNT),
@@ -107,14 +108,21 @@ static void give_colors(const Settings *s, uint64_t seed, Pattern *p, int choice
 /* The pattern of a seed, if it's one that's wanted. */
 static bool fits(const Settings *s, uint64_t seed, Pattern *p) {
 	*p = pattern_of(seed);
+	if (!(s->kinds >> p->kind & 1)) return false;
+	/* A kind's own colours stand in for a set's, and only while no set is left out. */
+	Pattern own = *p;
+	if (own.set == SET_ITS_OWN) *p = pattern_in_set(seed);
 	bool others = s->made_up || s->own || s->accent;
 	int choice = others ? colors_of(s, seed) : p->set;
 	bool from_set = choice < SET_COUNT || choice == SET_RETIRED;
-	if (choice < 0 || !(s->kinds >> p->kind & 1) || (from_set && !wants_set(s, p->set))) return false;
+	if (choice < 0 || (from_set && !wants_set(s, p->set))) return false;
 	/* A seed comes with one of the sets. Holding the other colours to one of them too gives them
 	 * the same chance as each set that's wanted. */
 	if (others && p->set != (from_set ? choice : 0)) return false;
-	if (from_set) return true;
+	if (from_set) {
+		if (s->sets == ALL(SET_COUNT)) *p = own;
+		return true;
+	}
 	give_colors(s, seed, p, choice);
 	return true;
 }
@@ -142,8 +150,8 @@ Pattern settings_pick(const Settings *settings, uint64_t seed, uint64_t *used) {
 	Pattern p;
 	int set = seed_set_of(seed);
 	if (set >= 0) {
-		p = pattern_of(seed);
-		if (set >= SET_COUNT && set != SET_RETIRED) give_colors(&s, seed, &p, set);
+		p = set == SET_ITS_OWN ? pattern_of(seed) : pattern_in_set(seed);
+		if (set >= SET_COUNT && set != SET_RETIRED && set != SET_ITS_OWN) give_colors(&s, seed, &p, set);
 		*used = seed;
 		return p;
 	}
@@ -260,6 +268,7 @@ const char *colors_name(int set) {
 	case SET_OWN_MORE + 2: return "Your colours 4";
 	case SET_ACCENT: return "Accent colour";
 	case SET_LINK: return "From a link";
+	case SET_ITS_OWN: return "Its own colours";
 	case SET_RETIRED: return WOODLAND.name;
 	default: return SETS[set].name;
 	}
@@ -267,7 +276,7 @@ const char *colors_name(int set) {
 
 _Static_assert(SET_NUMBERS < 0xff, "a set is kept in a seed's highest byte but one");
 
-static bool is_kept_set(int set) { return set_is_offered(set) || set == SET_RETIRED; }
+static bool is_kept_set(int set) { return set_is_offered(set) || set == SET_RETIRED || set == SET_ITS_OWN; }
 
 uint64_t seed_exact(uint64_t seed, int set) {
 	seed &= SEED_BITS;

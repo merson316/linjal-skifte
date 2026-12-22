@@ -9,10 +9,12 @@ enum Kind {
 	K_WAVES, K_PEAKS, K_STEPS, K_BUBBLES, K_RINGS, K_DOTS, K_BLOBS, K_WASH,
 	K_CELLS, K_CUBES, K_BRICKS, K_HERRINGBONE, K_CHEVRONS, K_QUILT, K_PENROSE,
 	K_PLAID, K_SCALES, K_ARCHES, K_CONFETTI, K_CONTOURS, K_TRUCHET, K_FLOW,
-	K_HEATMAP, K_DITHER, KIND_COUNT
+	K_HEATMAP, K_DITHER, K_INDUSTRIAL, KIND_COUNT
 };
 #define OLD_KIND_COUNT (K_WASH + 1)
 #define V13_KIND_COUNT (K_FLOW + 1) /* in Skifte 1.1 to 1.3 */
+#define V15_KIND_COUNT (K_DITHER + 1) /* in Skifte 1.4 and 1.5 */
+#define ALL_KINDS (((uint32_t)2 << (KIND_COUNT - 1)) - 1) /* a bit for each */
 
 enum Family { F_MESH, F_LAYERS, F_STREWN, F_LINES, FAMILY_COUNT };
 enum Coloring { C_GRADIENT, C_PALETTE, C_FACETS, C_TILED };
@@ -33,12 +35,14 @@ enum { V_ARCS, V_DIAGONALS, V_HALVES };
 enum { V_EVEN, V_TAPERED };
 enum { V_TRAILS, V_ARCS_OVER, V_ORBITS, V_STREETS };
 enum { V_CLOUDS, V_ORBS, V_BALLS, V_RIPPLES, V_SPIRAL, V_MARBLE, V_RIDGES, V_SEA, V_SWEEP };
+enum { V_SHEET, V_POSTER, V_PANELS, V_ICONS, V_TAPE };
 enum { V_UP, V_DOWN, V_CLASSIC }; /* the last as Skifte 1.0 had them: only its seeds give it */
 
 #define SET_COUNT 17
 #define OLD_SET_COUNT 12
 #define SET_RETIRED (SET_COUNT + 3) /* Woodland, which only old seeds still give */
 #define SET_LINK (SET_COUNT + 4)    /* the colours of a link that was opened */
+#define SET_ITS_OWN (SET_COUNT + 8) /* colours that a kind has for itself */
 #define MOST_COLORS 12 /* in links; a set has 5 at most */
 
 typedef struct {
@@ -91,6 +95,37 @@ typedef struct {
 	double strength, scale, brightness, contrast, warp, edge_fade, shrink, glitch, glow_strength, glow_reach;
 } Dither;
 
+/* And what only Nu Industrial does. Its lists have one of each from a seed, and more only in links. */
+enum Composition { COMPOSED_AUTO, COMPOSED_CORNER, COMPOSED_BAND, COMPOSED_CROP, COMPOSED_SPLIT, COMPOSED_ROW, COMPOSED_BLOCK,
+	COMPOSED_MIDDLE, COMPOSED_STRIPE, COMPOSITIONS };
+enum IconSet { ICONS_ALL, ICONS_PARTS, ICONS_MARKS, ICONS_SIGNS };
+enum IconStyle { ICON_SOLID, ICON_PLATE, ICON_OUTLINE, ICON_MIXED };
+enum Corners { CORNERS_SQUARE, CORNERS_CUT, CORNERS_ROUND };
+enum Subject { SUBJECT_ICON, SUBJECT_NUMBER, SUBJECT_DIAL, SUBJECT_RIBS, SUBJECT_BURST, SUBJECT_NONE };
+enum Guides { GUIDES_SQUARES, GUIDES_CROSSES, GUIDES_CORNERS, GUIDES_LINES, GUIDES_NONE };
+typedef struct {
+	char id[ID_ROOM];
+	enum Subject subject;
+	bool has_callouts;
+	double take, size, x, y, turn, groove_depth;
+} Hero; /* a mark drawn large */
+typedef struct {
+	char id[ID_ROOM];
+	enum Guides style;
+	double step, size, strength;
+} Guide; /* marks that everything lines up with */
+typedef struct {
+	enum Composition composition;
+	enum IconSet icon_set;
+	enum IconStyle icon_style;
+	enum Corners corner_style;
+	double fullness, accent_share, mark_kinds, icon_share, code_share, gauge_share, texture_share, lettering_share,
+		fine_print, corner_size;
+	int hero_count, guide_count;
+	Hero heroes[MOST_LOTS];
+	Guide guides[MOST_LOTS];
+} Industrial;
+
 /* What Linjal's links can say of any pattern, and seeds never do: as it is when nothing is said. */
 typedef struct {
 	bool has_line_color;
@@ -130,6 +165,7 @@ typedef struct {
 	Finish finish;
 	Dither dither;
 	Heat heat;
+	Industrial industrial;
 } Pattern;
 
 typedef struct {
@@ -144,7 +180,7 @@ typedef struct {
 	const char *variants[9];
 	int mark_count;
 	enum Mark marks[7]; /* the first is its usual one */
-	bool later;         /* not in Skifte before 1.4 */
+	int since;          /* the first Skifte that has it, 14 for 1.4; 0 for those before that */
 } KindInfo;
 
 typedef struct {
@@ -167,6 +203,9 @@ Pattern pattern_random_of(uint32_t seed, enum Kind kind);
 /* What a seed gave before Linjal had more kinds. */
 Pattern pattern_random_old(uint32_t seed);
 
+/* What a seed gave in Skifte 1.5. For a kind, if there is one. */
+Pattern pattern_random_v15(uint32_t seed, const enum Kind *kind);
+
 /* What a seed gave in Skifte 1.4. For a kind, if there is one. */
 Pattern pattern_random_v14(uint32_t seed, const enum Kind *kind);
 
@@ -176,13 +215,17 @@ Pattern pattern_random_v13(uint32_t seed, const enum Kind *kind);
 /* What a seed gave in Skifte 1.0. For a kind, if there is one. */
 Pattern pattern_random_v1(uint32_t seed, const enum Kind *kind);
 
+/* What a seed gives, in the colours of its set where its kind has some of its own for it. */
+Pattern pattern_in_set(uint64_t seed);
+
 /* A seed says above its 32 bits how many times what seeds give has changed since it was thrown, so
  * that a picture in use stays as it is. */
-#define SEED_V14 ((uint64_t)1 << 32)   /* from Skifte 1.4 */
-#define SEED_V13 ((uint64_t)2 << 32)   /* from Skifte 1.1 to 1.3 */
-#define SEED_V1 ((uint64_t)3 << 32)    /* from Skifte 1.0 */
-#define SEED_FIRST ((uint64_t)4 << 32) /* from before Linjal had more kinds */
-#define SEED_CHANGES 4                 /* one more each time, and one more for each of those above */
+#define SEED_V15 ((uint64_t)1 << 32)   /* from Skifte 1.5 */
+#define SEED_V14 ((uint64_t)2 << 32)   /* from Skifte 1.4 */
+#define SEED_V13 ((uint64_t)3 << 32)   /* from Skifte 1.1 to 1.3 */
+#define SEED_V1 ((uint64_t)4 << 32)    /* from Skifte 1.0 */
+#define SEED_FIRST ((uint64_t)5 << 32) /* from before Linjal had more kinds */
+#define SEED_CHANGES 5                 /* one more each time, and one more for each of those above */
 Pattern pattern_of(uint64_t seed);
 
 /* A colour's part of the whole, from 0 to 1. */

@@ -157,7 +157,7 @@ static int settings(void) {
 /* Run with the files of the first version in place. */
 static int old_files(void) {
 	Settings s = store_load();
-	EXPECT(s.kinds == (1u << KIND_COUNT) - 1);
+	EXPECT(s.kinds == ALL_KINDS);
 	EXPECT(s.sets == (1 | 1u << 1)); /* there was one between them that's gone */
 	uint64_t seed;
 	EXPECT(store_any_seed(&seed) && seed == (SEED_FIRST | 5));

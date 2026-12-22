@@ -29,6 +29,8 @@ static void reads_its_own(void) {
 	for (uint32_t seed = 0; seed < 600; seed++) {
 		Pattern p = pattern_of(seed), q;
 		char link[LINK_ROOM], again[LINK_ROOM];
+		/* Nu Industrial may drop some colours after their shares are thrown: a link's reader drops theirs. */
+		if (p.share_count > p.color_count) p.share_count = p.color_count;
 		CHECK(link_make(&p, 100, 1920, 1080, link));
 		CHECK(link_read(link, &q));
 		CHECK(link_make(&q, 100, 1920, 1080, again) && strcmp(link, again) == 0);
@@ -193,8 +195,12 @@ static void reads_each_version(void) {
 	CHECK(read_json("{\"v\":3,\"pattern\":{\"kind\":\"waves\",\"margin\":0,\"borders\":[]}}", &p) == LINK_READ && p.left_out == 0);
 	/* Newer than Skifte knows: a version, a kind, a style or another name it hasn't met. */
 	CHECK(read_json("{\"v\":5,\"pattern\":{\"kind\":\"waves\",\"colors\":[\"#000000\"]}}", &p) == LINK_NEWER);
-	/* Version 4 only added Nu Industrial, which isn't in Skifte yet: the others are as they were. */
-	CHECK(read_json("{\"v\":4,\"pattern\":{\"kind\":\"nuIndustrial\",\"variant\":\"sheet\",\"colors\":[\"#000000\"]}}", &p) == LINK_NEWER);
+	/* Version 4 only added Nu Industrial: the others are as they were. */
+	CHECK(read_json("{\"v\":4,\"pattern\":{\"kind\":\"nuIndustrial\",\"variant\":\"sheet\",\"colors\":[\"#000000\"]}}", &p) == LINK_READ &&
+		p.kind == K_INDUSTRIAL && p.industrial.hero_count == 1 && p.industrial.composition == COMPOSED_AUTO);
+	CHECK(read_json("{\"v\":4,\"pattern\":{\"kind\":\"nuIndustrial\",\"nuIndustrial\":{\"composition\":\"heap\"}}}", &p) == LINK_NEWER);
+	CHECK(read_json("{\"v\":4,\"pattern\":{\"kind\":\"nuIndustrial\",\"nuIndustrial\":{\"heroes\":[{\"id\":\"a\"},{\"id\":\"a\"}]}}}", &p) == LINK_NOT);
+	CHECK(read_json("{\"v\":4,\"pattern\":{\"kind\":\"nuIndustrial\",\"nuIndustrial\":{\"fullness\":7}}}", &p) == LINK_NOT);
 	CHECK(read_json("{\"v\":4,\"pattern\":{\"kind\":\"waves\",\"colors\":[\"#000000\"],\"nuIndustrial\":{\"fullness\":0.5}},"
 		"\"grid\":{\"enabled\":false,\"kindsAsOf\":4,\"ownTiles\":{}}}", &p) == LINK_READ && p.kind == K_WAVES);
 	CHECK(read_json("{\"v\":4,\"pattern\":{\"kind\":\"contours\",\"variant\":\"outlined\","

@@ -37,6 +37,7 @@ typedef struct {
 	int ramp_count;
 	double ramp_angle;
 	enum Cap cap;
+	bool miters;             /* sharp where it turns, not round */
 	const Polys *within;     /* a line only shows inside these outlines, if there are any */
 	enum Mark mark;
 	double size; /* of dots, across */
@@ -52,6 +53,7 @@ typedef struct {
 	int first, count;
 	double opacity;
 	double glow_radius, glow_strength; /* a radius of 0 is none */
+	double clip_w, clip_h; /* only this much of the box from 0,0 shows them, unless it's 0 */
 } Layer;
 
 typedef struct {

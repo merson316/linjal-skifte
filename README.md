@@ -10,7 +10,7 @@ for a new version once a week, which you can turn off, and when you open a short
 
 ## Features
 
-- **31 patterns**, including mosaics, waves, contour maps, heat maps and dithering.
+- **32 patterns**, including mosaics, waves, contour maps, heat maps, dithering and industrial signs.
 - **Colours:** 17 colour sets, random colours, your Windows accent colour, and four palettes of your own. You can
   get a palette from a picture. Pattern size, brightness and colour strength can be adjusted.
 - **Schedule:** change the wallpaper every minute, once a day or anything between. Changes wait while the PC is locked, the
@@ -61,7 +61,7 @@ Measured on GitHub's Windows runner by [`tests/win/smoke.ps1`](tests/win/smoke.p
 | Memory while waiting (private) | about 2 MB |
 | CPU while waiting | 0 ms in 20 s |
 | Drawing and saving a 3840 x 2160 wallpaper | about 0.2 to 0.5 s |
-| Program size | 369 KB |
+| Program size | 477 KB |
 
 ## Building
 

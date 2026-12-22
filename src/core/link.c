@@ -347,6 +347,59 @@ static enum LinkRead dither_from(const Members *top, Dither *dither) {
 	return read;
 }
 
+/* What only Nu Industrial has. */
+static enum LinkRead industrial_from(const Members *top, Industrial *n) {
+	Reader r;
+	Members m, item;
+	if (!member(top, "nuIndustrial", &r)) return LINK_READ;
+	if (!read_object(&r, &m) || !own_of(&m, &OWN_INDUSTRIAL, n)) return LINK_NOT;
+	int composition = (int)n->composition, set = (int)n->icon_set, style = (int)n->icon_style, corners = (int)n->corner_style;
+	const enum LinkRead names[] = {name_of(&m, "composition", COMPOSITION_NAMES, COMPOSITIONS, &composition),
+		name_of(&m, "iconSet", ICON_SET_NAMES, 4, &set), name_of(&m, "iconStyle", ICON_STYLE_NAMES, 4, &style),
+		name_of(&m, "cornerStyle", CORNERS_NAMES, 3, &corners)};
+	for (int i = 0; i < 4; i++)
+		if (names[i] != LINK_READ) return names[i];
+	n->composition = (enum Composition)composition;
+	n->icon_set = (enum IconSet)set;
+	n->icon_style = (enum IconStyle)style;
+	n->corner_style = (enum Corners)corners;
+	for (int list = 0; list < 2; list++) {
+		if (!member(&m, list ? "grids" : "heroes", &r)) continue;
+		if (!next_is(&r, '[')) return LINK_NOT;
+		int count = 0;
+		char id[ID_ROOM];
+		bool more, read = next_item(&r, true, &item, id, &more);
+		for (; read && more; read = next_item(&r, false, &item, id, &more)) {
+			if (count == MOST_LOTS) return LINK_NOT;
+			for (int i = 0; i < count; i++)
+				if (strcmp(list ? n->guides[i].id : n->heroes[i].id, id) == 0) return LINK_NOT;
+			if (list) {
+				Guide *guide = &n->guides[count++];
+				*guide = guide_default();
+				strcpy(guide->id, id);
+				int named = (int)guide->style;
+				enum LinkRead known = name_of(&item, "style", GUIDES_NAMES, 5, &named);
+				if (known != LINK_READ) return known;
+				guide->style = (enum Guides)named;
+				if (!own_of(&item, &OWN_GUIDE, guide)) return LINK_NOT;
+			} else {
+				Hero *hero = &n->heroes[count++];
+				*hero = hero_default();
+				strcpy(hero->id, id);
+				int named = (int)hero->subject;
+				enum LinkRead known = name_of(&item, "subject", SUBJECT_NAMES, 6, &named);
+				if (known != LINK_READ) return known;
+				hero->subject = (enum Subject)named;
+				if (!own_of(&item, &OWN_HERO, hero) || !flag_of(&item, "hasCallouts", &hero->has_callouts)) return LINK_NOT;
+			}
+		}
+		if (!read) return LINK_NOT;
+		if (list) n->guide_count = count;
+		else n->hero_count = count;
+	}
+	return LINK_READ;
+}
+
 /* How it's finished: its lines, and where it is as it moves. */
 static enum LinkRead finish_from(const Members *m, Finish *f) {
 	int ends = (int)f->ends, side = (int)f->side;
@@ -378,7 +431,8 @@ static enum LinkRead pattern_from(const Members *m, int version, Pattern *p) {
 	*p = (Pattern){.kind = K_TRIANGLES, .size = 40, .stray = 0.5, .count = 5, .height = 0.5, .angle = 45,
 		.line_width = 1, .center_x = 0.5, .center_y = 0.5, .seed = 1, .set = SET_LINK, .color_count = 4,
 		.colors = {{0x1d, 0x1b, 0x4b, 255}, {0x7a, 0x3c, 0xff, 255}, {0xff, 0x3d, 0x81, 255}, {0xff, 0xc5, 0x3d, 255}},
-		.finish = USUAL_FINISH, .dither = dither_default(), .heat = heat_default()};
+		.finish = USUAL_FINISH, .dither = dither_default(), .heat = heat_default(),
+		.industrial = industrial_default()};
 	int kind = 0, coloring = 0, shape = 0, line = 0, mark = 0;
 	const char *kinds[KIND_COUNT];
 	for (int i = 0; i < KIND_COUNT; i++) kinds[i] = KINDS[i].id;
@@ -396,6 +450,7 @@ static enum LinkRead pattern_from(const Members *m, int version, Pattern *p) {
 	enum LinkRead own = finish_from(m, &p->finish);
 	if (own == LINK_READ && kind == K_HEATMAP) own = heat_from(m, &p->heat);
 	if (own == LINK_READ && kind == K_DITHER) own = dither_from(m, &p->dither);
+	if (own == LINK_READ && kind == K_INDUSTRIAL) own = industrial_from(m, &p->industrial);
 	if (own != LINK_READ) return own;
 	if (!number_of(m, "size", 1, 1e9, &p->size) ||
 		!number_of(m, "stray", 0, 1, &p->stray) || !number_of(m, "count", 1, 1e9, &count) ||
@@ -598,6 +653,35 @@ static void put_dither(Writer *w, const Dither *d) {
 	put(w, "}");
 }
 
+/* The same: its choices are in among its numbers. */
+static void put_industrial(Writer *w, const Industrial *n) {
+	const struct {
+		const char *before, *name, *value;
+	} choices[] = {{"markKinds", "composition", COMPOSITION_NAMES[n->composition]}, {"finePrint", "iconSet", ICON_SET_NAMES[n->icon_set]},
+		{"finePrint", "iconStyle", ICON_STYLE_NAMES[n->icon_style]}, {"cornerSize", "cornerStyle", CORNERS_NAMES[n->corner_style]}};
+	put(w, ",\"nuIndustrial\":{");
+	for (int i = 0; i < OWN_INDUSTRIAL.count; i++) {
+		const Own *own = &OWN_INDUSTRIAL.own[i];
+		for (int k = 0; k < 4; k++)
+			if (strcmp(choices[k].before, own->name) == 0) put(w, ",\"%s\":\"%s\"", choices[k].name, choices[k].value);
+		put(w, "%s\"%s\":%.10g", i ? "," : "", own->name, *own_at((void *)n, own) + 0.0);
+	}
+	put(w, ",\"heroes\":[");
+	for (int i = 0; i < n->hero_count; i++) {
+		const Hero *hero = &n->heroes[i];
+		put(w, "%s{\"id\":\"%s\",\"subject\":\"%s\"", i ? "," : "", hero->id, SUBJECT_NAMES[hero->subject]);
+		put_own(w, &OWN_HERO, hero, ",");
+		put(w, ",\"hasCallouts\":%s}", hero->has_callouts ? "true" : "false");
+	}
+	put(w, "],\"grids\":[");
+	for (int i = 0; i < n->guide_count; i++) {
+		put(w, "%s{\"id\":\"%s\",\"style\":\"%s\"", i ? "," : "", n->guides[i].id, GUIDES_NAMES[n->guides[i].style]);
+		put_own(w, &OWN_GUIDE, &n->guides[i], ",");
+		put(w, "}");
+	}
+	put(w, "]}");
+}
+
 bool link_make(const Pattern *pattern, int percent, int screen_w, int screen_h, char link[LINK_ROOM]) {
 	if (screen_w < 1 || screen_h < 1 || percent < 1) return false;
 	double width, height;
@@ -633,6 +717,7 @@ bool link_make(const Pattern *pattern, int percent, int screen_w, int screen_h, 
 		f->dash_offset + 0.0, f->color_offset + 0.0, f->field_shift + 0.0, f->field_reach, f->flow_shift + 0.0);
 	if (p.kind == K_HEATMAP) put_heat(&w, &p.heat);
 	if (p.kind == K_DITHER) put_dither(&w, &p.dither);
+	if (p.kind == K_INDUSTRIAL) put_industrial(&w, &p.industrial);
 	put(&w, "},\"width\":%.0f,\"height\":%.0f}", js_round(width * fit), js_round(height * fit));
 	if (w.full) return false;
 	strcpy(link, PAGE);

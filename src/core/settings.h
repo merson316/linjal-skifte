@@ -20,12 +20,14 @@ extern const int FADES[FADES_COUNT];     /* from one picture to the next, in mil
  * and those of pattern.h, as seeds are kept with these. */
 #define OWN_COUNT 4
 #define SET_OWN_MORE (SET_COUNT + 5)
-#define SET_NUMBERS (SET_OWN_MORE + OWN_COUNT - 1) /* all of them, with two that can't be chosen */
+#define SET_OWN_END (SET_OWN_MORE + OWN_COUNT - 1)
+#define SET_NUMBERS (SET_ITS_OWN + 1) /* all of them, with three that can't be chosen */
+_Static_assert(SET_ITS_OWN == SET_OWN_END, "each has a number of its own");
 #define ALL_OWN ((1u << OWN_COUNT) - 1)
 /* The set of one of them, by its place, and back: -1 if it's none. */
 static inline int set_of_own(int place) { return place ? SET_OWN_MORE + place - 1 : SET_OWN; }
 static inline int own_of_set(int set) {
-	return set == SET_OWN ? 0 : set >= SET_OWN_MORE && set < SET_NUMBERS ? set - SET_OWN_MORE + 1 : -1;
+	return set == SET_OWN ? 0 : set >= SET_OWN_MORE && set < SET_OWN_END ? set - SET_OWN_MORE + 1 : -1;
 }
 /* Whether it can be chosen, and so whether it has a tile. */
 static inline bool set_is_offered(int set) { return (set >= 0 && set <= SET_ACCENT) || own_of_set(set) > 0; }

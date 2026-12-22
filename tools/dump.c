@@ -37,7 +37,7 @@ static void dump_num(void) {
 	for (int i = 0; i < 3; i++) printf("hash %.17f\n", hash_unit(texts[i]));
 }
 
-enum Age { FIRST, V1, V13, V14, NOW };
+enum Age { FIRST, V1, V13, V14, V15, NOW };
 
 static void print_own(const OwnGroup *group, const void *held, int from) {
 	for (int i = from; i < group->count; i++) printf(" %.17g", *own_at((void *)held, &group->own[i]));
@@ -47,7 +47,7 @@ static void print_own(const OwnGroup *group, const void *held, int from) {
 static void print_options(uint32_t seed, const Pattern *p, enum Age age) {
 	bool v1 = age == V1, lines = p->has_lines;
 	const char *variant = !KINDS[p->kind].variant_count ? "-" :
-		age == NOW ? pattern_linjal_variant(p, &lines) : KINDS[p->kind].variants[p->variant];
+		age >= V15 ? pattern_linjal_variant(p, &lines) : KINDS[p->kind].variants[p->variant];
 	printf("%u %s %.17g %.17g %d %.17g %.17g %s %s %d %.17g %s", seed, KINDS[p->kind].id, p->size,
 		p->stray, p->count, p->height, p->angle, COLORINGS[p->coloring], SHAPES[p->shape], lines,
 		p->line_width, LINES[p->line]);
@@ -74,18 +74,27 @@ static void print_options(uint32_t seed, const Pattern *p, enum Age age) {
 			d->strength, d->scale, d->brightness, d->contrast, d->warp, d->inverts, d->edge_fade, d->shrink, d->glitch,
 			d->glow_strength, d->glow_reach);
 	}
+	if (p->kind == K_INDUSTRIAL) {
+		/* In the order of Linjal's schema: its choices are in among its numbers. */
+		const Industrial *n = &p->industrial;
+		const Hero *hero = &n->heroes[0];
+		printf(" %.17g %.17g %s %.17g %.17g %.17g %.17g %.17g %.17g %s %s %.17g %s %.17g", n->fullness, n->accent_share,
+			COMPOSITION_NAMES[n->composition], n->mark_kinds, n->icon_share, n->code_share, n->gauge_share, n->texture_share,
+			n->lettering_share, ICON_SET_NAMES[n->icon_set], ICON_STYLE_NAMES[n->icon_style], n->fine_print,
+			CORNERS_NAMES[n->corner_style], n->corner_size);
+		printf(" %s", SUBJECT_NAMES[hero->subject]);
+		print_own(&OWN_HERO, hero, 0);
+		printf(" %d %s", hero->has_callouts, GUIDES_NAMES[n->guides[0].style]);
+		print_own(&OWN_GUIDE, &n->guides[0], 0);
+	}
 	printf("\n");
 }
 
 /* Linjal lists its newest kinds last, whatever family they're of. */
 static enum Kind listed_kind(int i) {
-	int at = 0;
-	for (int later = 0; later < 2; later++)
-		for (int k = 0; k < KIND_COUNT; k++)
-			if (KINDS[KIND_ORDER[k]].later == later && at++ == i) {
-				/* Heat map came before Dither. */
-				return later ? (enum Kind)(K_HEATMAP + i - V13_KIND_COUNT) : KIND_ORDER[k];
-			}
+	if (i >= V13_KIND_COUNT) return (enum Kind)i;
+	for (int k = 0, at = 0; k < KIND_COUNT; k++)
+		if (!KINDS[KIND_ORDER[k]].since && at++ == i) return KIND_ORDER[k];
 	return K_TRIANGLES;
 }
 
@@ -94,6 +103,7 @@ static Pattern thrown(uint32_t seed, const enum Kind *kind, enum Age age) {
 	if (age == V1) return pattern_random_v1(seed, kind);
 	if (age == V13) return pattern_random_v13(seed, kind);
 	if (age == V14) return pattern_random_v14(seed, kind);
+	if (age == V15) return pattern_random_v15(seed, kind);
 	return kind ? pattern_random_of(seed, *kind) : pattern_random(seed);
 }
 
@@ -102,13 +112,14 @@ static void print_all_options(enum Age age) {
 	for (uint32_t s = 0; s < 2000; s++) p = thrown(s, NULL, age), print_options(s, &p, age);
 	for (uint64_t s = 4294000000u; s <= 4294967295u; s += 9973)
 		p = thrown((uint32_t)s, NULL, age), print_options((uint32_t)s, &p, age);
-	for (int i = 0; i < (age == NOW ? KIND_COUNT : V13_KIND_COUNT); i++) {
+	for (int i = 0; i < (age == NOW ? KIND_COUNT : age == V15 ? V15_KIND_COUNT : V13_KIND_COUNT); i++) {
 		enum Kind kind = listed_kind(i);
 		for (uint32_t s = 0; s < 40; s++) p = thrown(s, &kind, age), print_options(s, &p, age);
 	}
 }
 
 static void dump_options(void) { print_all_options(NOW); }
+static void dump_v15_options(void) { print_all_options(V15); }
 static void dump_v13_options(void) { print_all_options(V13); }
 static void dump_v1_options(void) { print_all_options(V1); }
 
@@ -532,7 +543,7 @@ int main(int argc, char **argv) {
 		const char *name;
 		void (*dump)(void);
 	} all[] = {{"num", dump_num}, {"options", dump_options}, {"old-options", dump_old_options}, {"colors", dump_colors}, {"cells", dump_cells}, {"sort", dump_sort},
-		{"mesh-scene", dump_mesh_scene}, {"old-mesh", dump_old_mesh}, {"shapes", dump_shapes}, {"v1-options", dump_v1_options}, {"v13-options", dump_v13_options},
+		{"mesh-scene", dump_mesh_scene}, {"old-mesh", dump_old_mesh}, {"shapes", dump_shapes}, {"v1-options", dump_v1_options}, {"v13-options", dump_v13_options}, {"v15-options", dump_v15_options},
 		{"v1-cells", dump_v1_cells}, {"v1-mesh-scene", dump_v1_mesh_scene}, {"v14-mesh-scene", dump_v14_mesh_scene}, {"pictures", dump_pictures}, {"link", dump_link}, {"link-read", dump_link_read}};
 	for (size_t i = 0; argc == 2 && i < sizeof all / sizeof *all; i++) {
 		if (strcmp(argv[1], all[i].name) == 0) {

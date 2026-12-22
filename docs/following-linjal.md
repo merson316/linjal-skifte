@@ -1,7 +1,7 @@
 # Following Linjal
 
 Skifte's patterns are a port of Linjal's, as they were at the commit in `tests/ref/PIN`. The files in
-`tests/fixtures` are that commit's own output, and `make test` compares Skifte with them. (Those named `old-*`, `v1-*`, `v13-*` and `v14-*` are what earlier versions
+`tests/fixtures` are that commit's own output, and `make test` compares Skifte with them. (Those named `old-*`, `v1-*`, `v13-*`, `v14-*` and `v15-*` are what earlier versions
 gave, whose seeds are still in use.) `tests/look` draws some seeds with both and says how far apart the
 pictures are, which is the only check of glow and the like. (Mosaics differ there: Skifte strays its
 cells' colours by numbers of its own.)
@@ -23,8 +23,9 @@ with a message that a newer Skifte will open it, never drawn as a guess.
 
 Skifte's own Contours keep the names from before version 2: its `V_CONTOUR_MAP` is Linjal's Bands with
 contour lines, and its bands with outlines are Linjal's Outlined (`pattern_linjal_variant`). Every
-setting that only Heat map or Dither has is in the lists in `src/core/own.c`, which throws, reads and
-writes them. A pattern that moves is opened as it is when still, and margins and borders are left out.
+setting that only Heat map, Dither or Nu Industrial has is in the lists in `src/core/own.c`, which throws,
+reads and writes them. Letters in Nu Industrial are Linjal's outlines: `tools/make_lettering.mjs` writes
+`src/core/lettering.c`. A pattern that moves is opened as it is when still, and margins and borders are left out.
 
 `tests/ref/link-cases.txt` holds links of each version. `link-read.mjs` has Linjal read and draw
 them, and `make test` has Skifte do the same. Its first line is the newest version Linjal makes, so
@@ -39,6 +40,9 @@ when Linjal adds one, the weekly check says so (`link-read`: other output). Then
    code now draws the new version's settings, and older links are taken up to it.
 
 ### Exceptions
+
+**Nu Industrial's colours.** Most seeds give it one of eight sets made for it, as in Linjal. Skifte uses those
+only while all colour sets are chosen; otherwise it takes one of the chosen sets.
 
 **Rays.** In Linjal a twisted ray whose outline comes by the same corner twice is left out or drawn across the
 others, and straight rays wider than half a turn leave a hole. Skifte fills both. That's about 1 seed in 400

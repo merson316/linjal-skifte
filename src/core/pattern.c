@@ -52,16 +52,18 @@ const KindInfo KINDS[KIND_COUNT] = {
 		3, {"arcs", "lines", "triangles"}, NO_MARKS},
 	[K_FLOW] = {"Flow", "flow", F_LINES, {10, 36}, USUAL_COUNTS, 2, {"even", "tapered"}, NO_MARKS},
 	[K_HEATMAP] = {"Heat map", "heatmap", F_LINES, {16, 70}, {3, 9}, 4, {"trails", "arcs", "orbits", "streets"},
-		3, {M_CIRCLE, M_SQUARE, M_STRIP}, .later = true},
+		3, {M_CIRCLE, M_SQUARE, M_STRIP}, .since = 14},
 	[K_DITHER] = {"Dither", "dither", F_STREWN, {6, 16}, {2, 7},
 		9, {"clouds", "orbs", "balls", "ripples", "spiral", "marble", "ridges", "waves", "sweep"},
-		5, {M_SQUARE, M_CIRCLE, M_DIAMOND, M_CROSS, M_RING}, .later = true},
+		5, {M_SQUARE, M_CIRCLE, M_DIAMOND, M_CROSS, M_RING}, .since = 14},
+	[K_INDUSTRIAL] = {"Nu Industrial", "nuIndustrial", F_STREWN, {70, 150}, USUAL_COUNTS,
+		5, {"sheet", "poster", "panels", "icons", "tape"}, NO_MARKS, .since = 16},
 };
 
 const enum Kind KIND_ORDER[KIND_COUNT] = {K_TRIANGLES, K_SHARDS, K_SPLINTERS, K_CELLS, K_SQUARES,
 	K_HEXAGONS, K_CUBES, K_BRICKS, K_HERRINGBONE, K_CHEVRONS, K_QUILT, K_PENROSE, K_STRIPES, K_RAYS,
 	K_WAVES, K_PEAKS, K_STEPS, K_RINGS, K_PLAID, K_SCALES, K_ARCHES, K_WASH,
-	K_BUBBLES, K_DOTS, K_BLOBS, K_CONFETTI, K_DITHER, K_CONTOURS, K_TRUCHET, K_FLOW, K_HEATMAP};
+	K_BUBBLES, K_DOTS, K_BLOBS, K_CONFETTI, K_DITHER, K_INDUSTRIAL, K_CONTOURS, K_TRUCHET, K_FLOW, K_HEATMAP};
 
 const ColorSet SETS[SET_COUNT] = {
 	{"Dusk", 4, {0x1d1b4b, 0x7a3cff, 0xff3d81, 0xffc53d}},
@@ -117,7 +119,8 @@ bool pattern_is_lines(const Pattern *p) {
 }
 
 bool pattern_takes_outlines(const Pattern *p) {
-	return KINDS[p->kind].family != F_MESH && p->kind != K_WASH && p->kind != K_DITHER && !pattern_is_lines(p);
+	return KINDS[p->kind].family != F_MESH && p->kind != K_WASH && p->kind != K_DITHER && p->kind != K_INDUSTRIAL &&
+		!pattern_is_lines(p);
 }
 
 const char *pattern_linjal_variant(const Pattern *p, bool *lines) {
@@ -132,8 +135,8 @@ const char *pattern_linjal_variant(const Pattern *p, bool *lines) {
 	return kind->variants[p->variant];
 }
 
-/* When a seed was thrown. */
-enum Age { AGE_V1, AGE_V13, AGE_V14, AGE_NOW };
+/* When a seed was thrown: the last Skifte that gave what it then did, 13 for 1.3. */
+enum Age { AGE_V1 = 10, AGE_V13 = 13, AGE_V14 = 14, AGE_V15 = 15, AGE_NOW = 16 };
 
 /* A family first, then a kind in it, so the many tilings don't crowd out the few kinds of lines. */
 static enum Kind pick_kind(Rng *rng, enum Age age) {
@@ -141,15 +144,15 @@ static enum Kind pick_kind(Rng *rng, enum Age age) {
 	int first = 0, count = 0;
 	while (KINDS[KIND_ORDER[first]].family != family) first++;
 	while (first + count < KIND_COUNT && KINDS[KIND_ORDER[first + count]].family == family &&
-		!(age < AGE_V14 && KINDS[KIND_ORDER[first + count]].later))
+		KINDS[KIND_ORDER[first + count]].since <= (int)age)
 		count++;
 	return KIND_ORDER[first + pick(rng, count)];
 }
 
-static Pattern throw_all(uint32_t seed, const enum Kind *wanted, enum Age age) {
+static Pattern throw_all(uint32_t seed, const enum Kind *wanted, enum Age age, bool in_set) {
 	/* The draws are in Linjal's order: each one moves the next along. */
 	Rng rng = rng_make((double)seed * 2654435761.0 + 17);
-	Pattern p = {.finish = USUAL_FINISH, .sorts_shards = age != AGE_NOW};
+	Pattern p = {.finish = USUAL_FINISH, .sorts_shards = age < AGE_V15};
 	bool v1 = age == AGE_V1;
 	p.kind = pick_kind(&rng, age);
 	if (wanted) p.kind = *wanted;
@@ -191,26 +194,29 @@ static Pattern throw_all(uint32_t seed, const enum Kind *wanted, enum Age age) {
 	}
 	if (p.kind == K_RAYS && rng_next(&rng) < 0.45)
 		p.twist = js_round((rng_next(&rng) - 0.5) * 30) / 10 + 0.0;
-	if ((p.kind == K_ARCHES || p.kind == K_CONTOURS || p.kind == K_DITHER) && rng_next(&rng) < 0.3)
+	if ((p.kind == K_ARCHES || p.kind == K_CONTOURS || p.kind == K_DITHER || p.kind == K_INDUSTRIAL) &&
+		rng_next(&rng) < 0.3)
 		p.gap = share(&rng, 0.04, 0.25);
 	p.seed = (uint32_t)between(&rng, 1, 9999);
 	/* Now and then some of the colours take more than the rest. */
 	if (!v1 && rng_next(&rng) < 0.25) p.share_count = p.color_count;
 	for (int i = 0; i < p.share_count; i++)
 		p.shares[i] = (const uint8_t[]){1, 1, 1, 3, 5}[pick(&rng, 5)];
-	own_throw(&p, &rng);
+	own_throw(&p, &rng, in_set);
 	return p;
 }
 
-Pattern pattern_random(uint32_t seed) { return throw_all(seed, NULL, AGE_NOW); }
+Pattern pattern_random(uint32_t seed) { return throw_all(seed, NULL, AGE_NOW, false); }
 
-Pattern pattern_random_of(uint32_t seed, enum Kind kind) { return throw_all(seed, &kind, AGE_NOW); }
+Pattern pattern_random_of(uint32_t seed, enum Kind kind) { return throw_all(seed, &kind, AGE_NOW, false); }
 
-Pattern pattern_random_v14(uint32_t seed, const enum Kind *kind) { return throw_all(seed, kind, AGE_V14); }
+Pattern pattern_random_v15(uint32_t seed, const enum Kind *kind) { return throw_all(seed, kind, AGE_V15, false); }
 
-Pattern pattern_random_v1(uint32_t seed, const enum Kind *kind) { return throw_all(seed, kind, AGE_V1); }
+Pattern pattern_random_v14(uint32_t seed, const enum Kind *kind) { return throw_all(seed, kind, AGE_V14, false); }
 
-Pattern pattern_random_v13(uint32_t seed, const enum Kind *kind) { return throw_all(seed, kind, AGE_V13); }
+Pattern pattern_random_v1(uint32_t seed, const enum Kind *kind) { return throw_all(seed, kind, AGE_V1, false); }
+
+Pattern pattern_random_v13(uint32_t seed, const enum Kind *kind) { return throw_all(seed, kind, AGE_V13, false); }
 
 double pattern_share(const Pattern *p, int color) {
 	if (!p->share_count) return 1.0 / p->color_count;
@@ -249,7 +255,8 @@ Pattern pattern_random_old(uint32_t seed) {
 
 Pattern pattern_of(uint64_t seed) {
 	seed &= ((uint64_t)1 << 48) - 1; /* what's above is for the settings */
-	if (seed < SEED_V14) return pattern_random((uint32_t)seed);
+	if (seed < SEED_V15) return pattern_random((uint32_t)seed);
+	if (seed < SEED_V14) return pattern_random_v15((uint32_t)seed, NULL);
 	if (seed < SEED_V13) return pattern_random_v14((uint32_t)seed, NULL);
 	if (seed < SEED_V1) return pattern_random_v13((uint32_t)seed, NULL);
 	if (seed < SEED_FIRST) return pattern_random_v1((uint32_t)seed, NULL);
@@ -257,6 +264,12 @@ Pattern pattern_of(uint64_t seed) {
 	/* Dots took no notice of it, and grew as they now do by half. */
 	if (p.kind == K_DOTS) p.height = 0.5;
 	return p;
+}
+
+Pattern pattern_in_set(uint64_t seed) {
+	Pattern p = pattern_of(seed);
+	/* Only what's thrown now can have others. */
+	return p.set == SET_ITS_OWN ? throw_all((uint32_t)seed, NULL, AGE_NOW, true) : p;
 }
 
 void pattern_made_up_colors(uint32_t seed, Rgba out[4]) {

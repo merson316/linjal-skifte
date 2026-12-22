@@ -10,11 +10,12 @@ from PIL import Image, ImageChops, ImageStat
 root = Path(__file__).resolve().parents[2]
 ref = root / "reference/linjal"
 per_kind = int(sys.argv[1]) if len(sys.argv) > 1 else 2
+only = sys.argv[2:]  # some kinds, by Linjal's names
 found = {}
 for line in open(root / "tests/fixtures/options.txt"):
     seed, kind = line.split()[:2]
     found.setdefault(kind, []).append(seed)
-seeds = [(kind, seed) for kind in found for seed in found[kind][3:3 + per_kind]]
+seeds = [(kind, seed) for kind in only or found for seed in found[kind][3:3 + per_kind]]
 (ref / "skifte").mkdir(exist_ok=True)
 for name in ("page.mjs", "linjal.mjs"):
     (ref / "skifte" / name).write_text((root / "tests/look" / name).read_text())

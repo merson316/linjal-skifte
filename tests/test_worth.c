@@ -15,14 +15,14 @@ static void tells_empty_ones(void) {
 	Settings s = settings_default();
 	/* Looked at one by one: dither, peaks, waves, steps, contours, flow, heatmap, truchet, blobs that look like a plain colour. */
 	const uint32_t empty[] = {2428003935u, 3822527036u, 2439785442u, 555039332u, 1014370274u, 290596127u, 289548133u, 592089959u, 2840093247u};
-	for (size_t i = 0; i < sizeof empty / sizeof *empty; i++) CHECK(worth_of(&s, empty[i]) < 1);
+	for (size_t i = 0; i < sizeof empty / sizeof *empty; i++) CHECK(worth_of(&s, SEED_V15 | empty[i]) < 1);
 	/* And one of each kind that doesn't. */
-	const uint32_t full[KIND_COUNT] = {
+	const uint32_t full[V15_KIND_COUNT] = {
 		2373427596u, 3908715030u, 2641131087u, 3453520089u, 1402326800u, 2444734903u, 803007565u, 3311988824u,
 		642176409u, 91711032u, 3815154637u, 2074251872u, 1767855884u, 613108510u, 4276676070u, 7932u,
 		707913242u, 690842164u, 1121413741u, 2885612002u, 842641453u, 910195731u, 71584389u, 3388143684u,
 		483076981u, 3574952828u, 2944936502u, 2753132351u, 514968399u, 3714959808u, 469049398u};
-	for (int i = 0; i < KIND_COUNT; i++) CHECK(worth_of(&s, full[i]) >= 1);
+	for (int i = 0; i < V15_KIND_COUNT; i++) CHECK(worth_of(&s, SEED_V15 | full[i]) >= 1);
 }
 
 static void passes_over_them(void) {

@@ -1,6 +1,12 @@
 import { PATTERN_KINDS, randomPattern } from "../src/doc/patterns.ts";
-// The settings that only Heat map or Dither has.
-const own = ({ kind, heat, dither }) => {
+// The settings that only Heat map, Dither or Nu Industrial has.
+const own = ({ kind, heat, dither, nuIndustrial }) => {
+	if (kind === "nuIndustrial") {
+		const { heroes: [{ id, ...hero }, ...heroes], grids: [grid, ...grids], ...rest } = nuIndustrial;
+		if (heroes.length || grids.length || id !== "h1" || grid.id !== "g1") throw new Error("thrown with more");
+		return [...Object.values(rest), ...Object.values({ ...hero, hasCallouts: Number(hero.hasCallouts) }),
+			...Object.values(grid).slice(1)];
+	}
 	if (kind === "dither") return Object.values({ ...dither, inverts: Number(dither.inverts) });
 	if (kind !== "heatmap") return [];
 	const { grounds: [ground], specks: [specks], points, connections, ...rest } = heat;
