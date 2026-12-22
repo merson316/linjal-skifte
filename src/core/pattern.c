@@ -133,7 +133,7 @@ const char *pattern_linjal_variant(const Pattern *p, bool *lines) {
 }
 
 /* When a seed was thrown. */
-enum Age { AGE_V1, AGE_V13, AGE_NOW };
+enum Age { AGE_V1, AGE_V13, AGE_V14, AGE_NOW };
 
 /* A family first, then a kind in it, so the many tilings don't crowd out the few kinds of lines. */
 static enum Kind pick_kind(Rng *rng, enum Age age) {
@@ -141,7 +141,7 @@ static enum Kind pick_kind(Rng *rng, enum Age age) {
 	int first = 0, count = 0;
 	while (KINDS[KIND_ORDER[first]].family != family) first++;
 	while (first + count < KIND_COUNT && KINDS[KIND_ORDER[first + count]].family == family &&
-		!(age != AGE_NOW && KINDS[KIND_ORDER[first + count]].later))
+		!(age < AGE_V14 && KINDS[KIND_ORDER[first + count]].later))
 		count++;
 	return KIND_ORDER[first + pick(rng, count)];
 }
@@ -149,7 +149,7 @@ static enum Kind pick_kind(Rng *rng, enum Age age) {
 static Pattern throw_all(uint32_t seed, const enum Kind *wanted, enum Age age) {
 	/* The draws are in Linjal's order: each one moves the next along. */
 	Rng rng = rng_make((double)seed * 2654435761.0 + 17);
-	Pattern p = {.finish = USUAL_FINISH};
+	Pattern p = {.finish = USUAL_FINISH, .sorts_shards = age != AGE_NOW};
 	bool v1 = age == AGE_V1;
 	p.kind = pick_kind(&rng, age);
 	if (wanted) p.kind = *wanted;
@@ -206,6 +206,8 @@ Pattern pattern_random(uint32_t seed) { return throw_all(seed, NULL, AGE_NOW); }
 
 Pattern pattern_random_of(uint32_t seed, enum Kind kind) { return throw_all(seed, &kind, AGE_NOW); }
 
+Pattern pattern_random_v14(uint32_t seed, const enum Kind *kind) { return throw_all(seed, kind, AGE_V14); }
+
 Pattern pattern_random_v1(uint32_t seed, const enum Kind *kind) { return throw_all(seed, kind, AGE_V1); }
 
 Pattern pattern_random_v13(uint32_t seed, const enum Kind *kind) { return throw_all(seed, kind, AGE_V13); }
@@ -222,7 +224,7 @@ static int old_set(int number) { return number == 0 ? 0 : number == 1 ? SET_RETI
 
 Pattern pattern_random_old(uint32_t seed) {
 	Rng rng = rng_make((double)seed * 2654435761.0 + 17);
-	Pattern p = {.center_x = 0.5, .center_y = 0.5, .old = true, .finish = USUAL_FINISH};
+	Pattern p = {.center_x = 0.5, .center_y = 0.5, .old = true, .sorts_shards = true, .finish = USUAL_FINISH};
 	p.kind = (enum Kind)pick(&rng, OLD_KIND_COUNT);
 	const KindInfo *kind = &KINDS[p.kind];
 	p.mark = kind->marks[0];
@@ -247,7 +249,8 @@ Pattern pattern_random_old(uint32_t seed) {
 
 Pattern pattern_of(uint64_t seed) {
 	seed &= ((uint64_t)1 << 48) - 1; /* what's above is for the settings */
-	if (seed < SEED_V13) return pattern_random((uint32_t)seed);
+	if (seed < SEED_V14) return pattern_random((uint32_t)seed);
+	if (seed < SEED_V13) return pattern_random_v14((uint32_t)seed, NULL);
 	if (seed < SEED_V1) return pattern_random_v13((uint32_t)seed, NULL);
 	if (seed < SEED_FIRST) return pattern_random_v1((uint32_t)seed, NULL);
 	Pattern p = pattern_random_old((uint32_t)seed);

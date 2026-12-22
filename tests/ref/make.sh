@@ -12,9 +12,11 @@ mkdir -p "$ref/skifte" "$out"
 # let out, and what was joined is kept as it was before, by the first of its edges.
 git -C "$ref" checkout -q -f -- src
 echo 'export { MESHES };' >> "$ref/src/doc/patterns.ts"
-sed -i 's/^export const outlinesParts = (/const joinedParts = (/' "$ref/src/doc/patternParts.ts"
+sed -i 's/^export const outlinesParts = (/const joinedParts = (/; s/^export const withGapsEmpty = (/const gapsEmptied = (/' "$ref/src/doc/patternParts.ts"
 cat >> "$ref/src/doc/patternParts.ts" <<'END'
 export const APART = new Map<string, any>();
+// Between outlines that aren't joined there are no gaps to leave empty.
+export const withGapsEmpty = (shape: TShape, _cells: string[][]) => shape;
 export const outlinesParts = (outlines: TVec[][]) => {
 	const made = joinedParts(outlines);
 	const points: TPoint[] = [];

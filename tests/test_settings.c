@@ -164,7 +164,7 @@ static void keeps_old_seeds(void) {
 	int kept = 0;
 	for (uint32_t seed = 0; seed < 500; seed++) {
 		Pattern p = settings_pick(&s, SEED_FIRST | seed, &used);
-		CHECK(p.set == 3 && (p.kind == K_RINGS || p.kind == K_PENROSE) && p.old == (used >> 32 == 3));
+		CHECK(p.set == 3 && (p.kind == K_RINGS || p.kind == K_PENROSE) && p.old == (used >> 32 == 4));
 		kept += p.old;
 	}
 	CHECK(kept > 0 && kept < 20);
@@ -404,11 +404,11 @@ static void gives_seeds_their_colors(void) {
 		int kind, set;
 	} wanted[] = {
 		{11749833u, 20, 19}, {720151243u, 27, 0}, {1885888168u, 29, 19}, {4284340230u, 18, 18}, {917466229u,
-		14, 0}, {2479667446u, 8, 3}, {8589982107u, 28, 17}, {2659834277u, 2, 3}, {1667267958u, 22, 9},
+		14, 0}, {2479667446u, 8, 3}, {12884949403u, 28, 17}, {2659834277u, 2, 3}, {1667267958u, 22, 9},
 		{3978463199u, 24, 18}, {2744713929u, 26, 18}, {641288677u, 20, 18}, {1617762421u, 24, 17},
 		{1500094695u, 29, 0}, {1803409197u, 12, 0}, {2553462153u, 4, 17}, {1886439915u, 8, 3}, {109175483u,
 		20, 17}, {210036890u, 26, 0}, {798012123u, 22, 19}, {158381u, 30, 18}, {3324611081u, 27, 9},
-		{2353202381u, 29, 19}, {12885084026u, 11, 3}};
+		{2353202381u, 29, 19}, {17180051322u, 11, 3}};
 	for (size_t i = 0; i < sizeof wanted / sizeof *wanted; i++) {
 		uint64_t used;
 		Pattern p = settings_pick(&s, wanted[i].seed, &used);
@@ -423,7 +423,9 @@ static void reads_seeds_as_kept(void) {
 	/* One that's kept exact is the same as the throw it came from. */
 	CHECK(seeds_alike(seed_exact(77, 3), 77) && seeds_alike(77, seed_exact(77, 3)) && !seeds_alike(seed_exact(77, 3), seed_exact(77, 4)));
 	CHECK(!seeds_alike(seed_link(77), 77) && !seeds_alike(78, 77) && seeds_alike(seed_link(7), seed_link(7)));
-	const uint64_t marked_by_v1 = (uint64_t)1 << 32;
+	const uint64_t marked_by_v1 = (uint64_t)1 << 32, marked_by_v14 = (uint64_t)3 << 32;
+	CHECK(seed_kept(marked_by_v14 | 77) == (SEED_V14 | 77) && seed_kept(SEED_V14 | 77) == (marked_by_v14 | 77));
+	CHECK(seed_kept(77 | (uint64_t)2 << 32) == (SEED_V13 | 77));
 	CHECK(seed_kept(77) == (SEED_FIRST | 77) && seed_kept(SEED_FIRST | 77) == 77);
 	CHECK(seed_kept(marked_by_v1 | 77) == (SEED_V1 | 77) && seed_kept(SEED_V1 | 77) == (marked_by_v1 | 77));
 	CHECK(seed_kept(seed_kept(4294967295u)) == 4294967295u);

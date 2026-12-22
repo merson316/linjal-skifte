@@ -1,7 +1,7 @@
 # Following Linjal
 
 Skifte's patterns are a port of Linjal's, as they were at the commit in `tests/ref/PIN`. The files in
-`tests/fixtures` are that commit's own output, and `make test` compares Skifte with them. (Those named `old-*`, `v1-*` and `v13-*` are what earlier versions
+`tests/fixtures` are that commit's own output, and `make test` compares Skifte with them. (Those named `old-*`, `v1-*`, `v13-*` and `v14-*` are what earlier versions
 gave, whose seeds are still in use.) `tests/look` draws some seeds with both and says how far apart the
 pictures are, which is the only check of glow and the like. (Mosaics differ there: Skifte strays its
 cells' colours by numbers of its own.)
@@ -50,12 +50,9 @@ about 20,000 pieces, and Dither with very many glows has softer ones. No seed gi
 **Patterns with next to nothing to see** are passed over when a random one is chosen (`src/core/worth.c`), about 1 in 200.
 How a seed or a link is drawn is the same as ever.
 
-**Splinters.**
-
-Linjal shuffles Splinters with a sort whose comparison is random, so the result depends on how the browser
-sorts. Chrome changed that in version 149 (V8 14.9): a copied link to Splinters opens there as
-another picture. Skifte keeps the order of before, or everyone's own would change. Node 26, which the weekly
-check uses, still has the old sort too.
+**Splinters** in use from Skifte 1.4 and before keep the picture they had. Linjal shuffled the shards with a sort whose
+comparison was random until its pull request 9, so that browsers disagreed; now every one gives the same, and so does
+Skifte for new seeds and for links. `sorts_shards` in `src/core/pattern.h` keeps the old order for older seeds.
 
 ## What to do with a change
 

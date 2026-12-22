@@ -119,6 +119,7 @@ typedef struct {
 	bool has_lines;
 	enum Line line;
 	bool old; /* dealt its colours as the first version did */
+	bool sorts_shards; /* shuffles those of Splinters as Skifte did up to 1.4 */
 	Rgba colors[MOST_COLORS];
 	int color_count;
 	uint8_t shares[MOST_COLORS]; /* how much of a mesh each colour takes, beside the others */
@@ -166,6 +167,9 @@ Pattern pattern_random_of(uint32_t seed, enum Kind kind);
 /* What a seed gave before Linjal had more kinds. */
 Pattern pattern_random_old(uint32_t seed);
 
+/* What a seed gave in Skifte 1.4. For a kind, if there is one. */
+Pattern pattern_random_v14(uint32_t seed, const enum Kind *kind);
+
 /* What a seed gave in Skifte 1.1 to 1.3. For a kind, if there is one. */
 Pattern pattern_random_v13(uint32_t seed, const enum Kind *kind);
 
@@ -174,10 +178,11 @@ Pattern pattern_random_v1(uint32_t seed, const enum Kind *kind);
 
 /* A seed says above its 32 bits how many times what seeds give has changed since it was thrown, so
  * that a picture in use stays as it is. */
-#define SEED_V13 ((uint64_t)1 << 32)   /* from Skifte 1.1 to 1.3 */
-#define SEED_V1 ((uint64_t)2 << 32)    /* from Skifte 1.0 */
-#define SEED_FIRST ((uint64_t)3 << 32) /* from before Linjal had more kinds */
-#define SEED_CHANGES 3                 /* one more each time, and one more for each of those above */
+#define SEED_V14 ((uint64_t)1 << 32)   /* from Skifte 1.4 */
+#define SEED_V13 ((uint64_t)2 << 32)   /* from Skifte 1.1 to 1.3 */
+#define SEED_V1 ((uint64_t)3 << 32)    /* from Skifte 1.0 */
+#define SEED_FIRST ((uint64_t)4 << 32) /* from before Linjal had more kinds */
+#define SEED_CHANGES 4                 /* one more each time, and one more for each of those above */
 Pattern pattern_of(uint64_t seed);
 
 /* A colour's part of the whole, from 0 to 1. */

@@ -37,7 +37,7 @@ static void dump_num(void) {
 	for (int i = 0; i < 3; i++) printf("hash %.17f\n", hash_unit(texts[i]));
 }
 
-enum Age { FIRST, V1, V13, NOW };
+enum Age { FIRST, V1, V13, V14, NOW };
 
 static void print_own(const OwnGroup *group, const void *held, int from) {
 	for (int i = from; i < group->count; i++) printf(" %.17g", *own_at((void *)held, &group->own[i]));
@@ -93,6 +93,7 @@ static enum Kind listed_kind(int i) {
 static Pattern thrown(uint32_t seed, const enum Kind *kind, enum Age age) {
 	if (age == V1) return pattern_random_v1(seed, kind);
 	if (age == V13) return pattern_random_v13(seed, kind);
+	if (age == V14) return pattern_random_v14(seed, kind);
 	return kind ? pattern_random_of(seed, *kind) : pattern_random(seed);
 }
 
@@ -214,7 +215,7 @@ static void print_mesh_scene(enum Kind kind, enum Coloring coloring, enum Shape 
 	enum Age age, bool shares) {
 	Arena *arena = arena_new();
 	bool old = age == FIRST;
-	Pattern p = old ? pattern_random_old(seed) : age == V1 ? pattern_random_v1(seed, &kind) :
+	Pattern p = old ? pattern_random_old(seed) : age == V1 ? pattern_random_v1(seed, &kind) : age == V14 ? pattern_random_v14(seed, &kind) :
 		pattern_random_of(seed, kind);
 	if (shares) memcpy(p.shares, (const uint8_t[]){5, 1, 3, 1, 1}, p.share_count = p.color_count);
 	p.kind = kind;
@@ -288,6 +289,7 @@ static void dump_mesh_scene(void) {
 	}
 }
 
+static void dump_v14_mesh_scene(void) { print_looks(K_SPLINTERS, EVEN_LOOKS, V14); }
 static void dump_v1_mesh_scene(void) { print_looks(K_CHEVRONS, EVEN_LOOKS, V1); }
 
 static void dump_old_mesh(void) {
@@ -531,7 +533,7 @@ int main(int argc, char **argv) {
 		void (*dump)(void);
 	} all[] = {{"num", dump_num}, {"options", dump_options}, {"old-options", dump_old_options}, {"colors", dump_colors}, {"cells", dump_cells}, {"sort", dump_sort},
 		{"mesh-scene", dump_mesh_scene}, {"old-mesh", dump_old_mesh}, {"shapes", dump_shapes}, {"v1-options", dump_v1_options}, {"v13-options", dump_v13_options},
-		{"v1-cells", dump_v1_cells}, {"v1-mesh-scene", dump_v1_mesh_scene}, {"pictures", dump_pictures}, {"link", dump_link}, {"link-read", dump_link_read}};
+		{"v1-cells", dump_v1_cells}, {"v1-mesh-scene", dump_v1_mesh_scene}, {"v14-mesh-scene", dump_v14_mesh_scene}, {"pictures", dump_pictures}, {"link", dump_link}, {"link-read", dump_link_read}};
 	for (size_t i = 0; argc == 2 && i < sizeof all / sizeof *all; i++) {
 		if (strcmp(argv[1], all[i].name) == 0) {
 			all[i].dump();

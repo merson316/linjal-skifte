@@ -30,7 +30,7 @@ Check ((Run '--render-file', '7', '1920', '1080', "`"$png`"") -eq 0) 'draws a fi
 $image = [Drawing.Image]::FromFile($png)
 Check ($image.Width -eq 1920 -and $image.Height -eq 1080) 'the file is 1920 x 1080'
 $image.Dispose()
-Check ((Run '--render-file', '4294967303', '1920', '1080', "`"$png`"") -eq 0) 'draws a pattern of the first version'
+Check ((Run '--render-file', '17179869191', '1920', '1080', "`"$png`"") -eq 0) 'draws a pattern of the first version'
 Check ((Run '--render-file', '7', '0', '1080', "`"$png`"") -eq 1) 'refuses a size of 0'
 Check ((Run '--render-file', '7', '64', '64', "`"$folder\none\x.png`"") -eq 1) 'fails where it cannot write'
 Check ((Run '--nonsense') -eq 2) 'refuses unknown words'

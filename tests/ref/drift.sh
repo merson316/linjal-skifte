@@ -15,6 +15,8 @@ mkdir -p reference "$out"
 rm -f "$out"/* "$report"
 [ -d "$new" ] || git clone -q https://github.com/leonlarsson/linjal.git "$new" || exit 2
 git -C "$new" fetch -q origin || exit 2
+# The pin may be of a pull request that isn't merged yet.
+git -C "$new" cat-file -e "$pin" 2>/dev/null || git -C "$new" fetch -q origin "$pin" || exit 2
 # Their code runs on this machine, so only the pull requests of Linjal's own author.
 case $1 in
 pull/*)

@@ -78,6 +78,7 @@ static int outline_of(const Shards *s, int (*beside)[3], const int *members, int
 	return length == count ? length : 0;
 }
 
+/* How the shards were shuffled up to Skifte 1.4: by a sort that's told anything. */
 static double at_random(void *rng, int a, int b) {
 	(void)a, (void)b;
 	return rng_next(rng) - 0.5;
@@ -91,7 +92,12 @@ Polys splinters(Mesh *m) {
 	bool *taken = arena_alloc(m->arena, (size_t)s.n + 1);
 	int *order = arena_alloc(m->arena, (size_t)(s.n + 1) * sizeof(int));
 	for (int i = 0; i < s.n; i++) order[i] = i;
-	v8_sort(order, s.n, at_random, &rng);
+	if (m->p->sorts_shards) v8_sort(order, s.n, at_random, &rng);
+	for (int i = m->p->sorts_shards ? 0 : s.n - 1; i > 0; i--) {
+		int j = (int)(rng_next(&rng) * (i + 1)), kept = order[i];
+		order[i] = order[j];
+		order[j] = kept;
+	}
 	Polys made = {0};
 	for (int i = 0; i < s.n; i++) {
 		if (taken[order[i]]) continue;
