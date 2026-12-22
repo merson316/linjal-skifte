@@ -345,7 +345,7 @@ static void dims_at_night(void) {
 	CHECK(look_at(look, true, NIGHT_STARTS).brightness == 60 && look_at(look, true, 0).brightness == 60);
 	CHECK(look_at(look, true, NIGHT_ENDS - 1).brightness == 60 && look_at(look, true, NIGHT_ENDS).brightness == 100);
 	look.brightness = 50;
-	CHECK(look_at(look, true, 0).brightness == BRIGHTNESS_LEAST && look_at(look, true, 0).size == 100);
+	CHECK(look_at(look, true, 0).brightness == look.brightness * 60 / 100 && look_at(look, true, 0).size == 100);
 	/* When it changes next, in minutes. */
 	CHECK(night_at(0) && night_at(NIGHT_STARTS) && !night_at(NIGHT_ENDS) && !night_at(12 * 60));
 	CHECK(night_change_in(12 * 60) == NIGHT_STARTS - 12 * 60);

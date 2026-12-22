@@ -10,6 +10,9 @@
 /* Draws another pattern for it, as the settings say. What was there before the first one is kept. */
 bool lock_next(void);
 
+/* Draws the same one again if it's to look otherwise now, as at night. */
+bool lock_again(void);
+
 /* Puts back what was there before Skifte, unless the user has chosen another picture since. */
 enum Restore lock_restore(void);
 

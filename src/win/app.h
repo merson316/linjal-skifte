@@ -5,8 +5,8 @@
 
 #define APP_NAME L"Skifte" /* in paths and the registry, where a colon can't be */
 #define APP_TITLE L"Linjal: Skifte" /* as people see it */
-#define APP_VERSION "1.4"
-#define APP_VERSION_PARTS 1,4,0,0 /* the same for Windows */
+#define APP_VERSION "1.5"
+#define APP_VERSION_PARTS 1,5,0,0 /* the same for Windows */
 #define IDI_APP 1
 
 /* The settings window. */
@@ -37,7 +37,9 @@
 #define IDC_HEART 127
 #define IDC_LIKE 128 /* Another: like the preview; IDC_ANOTHER is Random */
 #define IDC_UPDATES 129
-#define IDC_UPDATE 130 /* gets the new version */
+#define IDC_UPDATE 130 /* gets the new version, or says what's new in this one */
+#define IDC_TRY_SAVER 131
+#define IDC_BACK 132 /* the pattern that the preview showed before */
 #define IDC_KINDS 200 /* and on, the tick of each */
 #define IDC_SETS 300  /* the same, then the made up colours, the user's own and the accent's */
 #define IDC_OWN 330   /* the four colours */

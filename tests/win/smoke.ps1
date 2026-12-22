@@ -162,7 +162,13 @@ else {
     Check ((Drawn).Count -eq $first.Count) 'only the current pictures are kept'
     $last = (Get-FileHash (Drawn)[0].FullName).Hash
     $null = Run '--render', 'next'
+    $hashAhead = (Get-FileHash (Drawn)[0].FullName).Hash
     Check ((Run '--render', 'previous') -eq 0 -and (Get-FileHash (Drawn)[0].FullName).Hash -eq $last) 'goes back to the one before'
+    $null = Run '--render', 'forward'
+    $newest = (Get-FileHash (Drawn)[0].FullName).Hash
+    Check ($newest -ne $last -and $newest -eq $hashAhead) 'and forward to it again'
+    $null = Run '--render', 'forward'
+    Check ((Get-FileHash (Drawn)[0].FullName).Hash -ne $newest) 'and then to a new one'
     $null = Run '--render', 'next', '42'
     $size = [Drawing.Image]::FromFile((Drawn)[0].FullName)
     $null = Run '--render-file', '42', $size.Width, $size.Height, "`"$(Join-Path $folder '42.png')`""
@@ -479,15 +485,18 @@ Set-Dark 1
 $null = Start-Process $exe
 $null = Until { (Dialog) -ne 0 } 10
 Pages 'dark'
-function Shows([int]$id) { [Native]::IsWindowVisible([Native]::GetDlgItem((Dialog), $id)) }
+function Shows([int]$id) {
+    $scroller = [Native]::FindWindowEx((Dialog), 0, 'SkifteScroll', [NullString]::Value)
+    [Native]::IsWindowVisible([Native]::GetDlgItem($scroller, $id))
+}
 $null = [Native]::PostMessage((Dialog), 0x111, 404, 0)
-Check ((Until { Shows 1006 } 5) -and -not (Shows 1007)) 'the gallery shows the favourite'
+Check ((Until { Shows 1012 } 5) -and -not (Shows 1013)) 'the gallery shows the favourite'
 $state = Join-Path $data 'state.ini'
 $first = "$((Get-Content $state) -match '^[0-9a-f]{16}=')"
 $null = [Native]::PostMessage((Tray), 0x8003, 0, 0)
 $null = Until { "$((Get-Content $state -ErrorAction SilentlyContinue) -match '^[0-9a-f]{16}=')" -ne $first } 20
 $null = Run '--favourite'
-Check (Until { Shows 1007 } 5) 'and one that is added while it is open'
+Check (Until { Shows 1013 } 5) 'and one that is added while it is open'
 Photo (Dialog) 'gallery.png'
 # More than fit the page: it scrolls, and draws those that come into view.
 $list = Join-Path $data 'favourites.txt'
@@ -499,7 +508,7 @@ $null = Start-Process $exe
 $null = Until { (Dialog) -ne 0 } 10
 Start-Sleep 1
 $null = [Native]::PostMessage((Dialog), 0x111, 404, 0)
-Check ((Until { Shows 1105 } 5) -and -not (Shows 1106)) 'shows a hundred favourites'
+Check ((Until { Shows 1111 } 5) -and -not (Shows 1112)) 'shows a hundred favourites'
 Start-Sleep 1
 Photo (Dialog) 'favourites.png'
 1..60 | ForEach-Object { $null = [Native]::PostMessage((Dialog), 0x20a, -7864320, 0) }
@@ -514,9 +523,9 @@ $null = Until { (Dialog) -eq 0 } 10
 $null = Start-Process $exe
 $null = Until { (Dialog) -ne 0 } 10
 $null = [Native]::PostMessage((Dialog), 0x111, 404, 0)
-$null = Until { Shows 1007 } 5
+$null = Until { Shows 1013 } 5
 $null = Run '--favourite'
-Check (Until { -not (Shows 1007) } 5) 'and not one that is taken away'
+Check (Until { -not (Shows 1013) } 5) 'and not one that is taken away'
 $null = [Native]::PostMessage((Dialog), 0x111, 2, 0)
 $null = Until { (Dialog) -eq 0 } 10
 function Menu { [Native]::FindWindow('#32768', [NullString]::Value) }

@@ -16,6 +16,8 @@ bool install_is_temporary(void);
 /* Whether it starts when the user signs in. Can't be turned on from a temporary file. */
 bool install_startup_get(void);
 bool install_startup_set(bool on);
+#define AT_SIGN_IN L"--at-sign-in" /* how Windows starts it then */
+bool install_is_same_path(const wchar_t *a, const wchar_t *b);
 
 /* The screensaver is a copy of the program in Windows' system folder, beside Windows' own. Only an
  * administrator can write there, so Windows asks for approval when it's put there, brought up to

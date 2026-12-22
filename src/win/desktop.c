@@ -371,6 +371,14 @@ static Look look_now(const Settings *settings) {
 	return look_at(settings->look, settings->night_dims, now.wHour * 60 + now.wMinute);
 }
 
+/* Has a monitor's newest seed give what it gives now, whatever is chosen later. */
+static void keep_exact(const Settings *settings, const wchar_t *monitor, uint64_t seed) {
+	uint64_t used;
+	if (seed_is_link(seed)) return;
+	int set = store_pick(settings, seed, &used).set;
+	store_replace_seed(monitor, seed_exact(used, set));
+}
+
 static bool draw_monitor(IDesktopWallpaper *desktop, const Settings *settings,
 	const wchar_t *monitor, int number, enum Render what, uint64_t given, bool for_all, const Whole *whole) {
 	RECT place;
@@ -408,15 +416,14 @@ static bool draw_monitor(IDesktopWallpaper *desktop, const Settings *settings,
 		DeleteFileW(path);
 		return false;
 	}
-	if (what == RENDER_PREVIOUS) store_go_back(monitor);
+	if (what == RENDER_PREVIOUS) {
+		if (drawn) keep_exact(settings, monitor, before);
+		store_go_back(monitor);
+	}
 	/* An earlier seed may give another now, when the choices have changed. */
 	if (what == RENDER_NEXT) {
 		/* What was shown until now stays that, whatever is chosen later: for Previous and the gallery. */
-		if (drawn && !seed_is_link(before)) {
-			uint64_t used;
-			int set = store_pick(settings, before, &used).set;
-			store_replace_seed(monitor, seed_exact(used, set));
-		}
+		if (drawn) keep_exact(settings, monitor, before);
 		store_set_seed(monitor, seed);
 	}
 	if (what != RENDER_NEXT) store_replace_seed(monitor, seed);
@@ -458,6 +465,7 @@ static uint64_t seed_unlike(const Settings *settings, const wchar_t *monitor, co
 		}
 		if (fresh_count) return fresh[store_new_seed() % (uint32_t)fresh_count];
 		if (older_count) return older[store_new_seed() % (uint32_t)older_count];
+		if (settings->favourites == FAVOURITES_ONLY) return favourites[0]; /* there's just the one */
 	}
 	settings_pick_unlike(settings, store_new_seed(), others, all, &seed);
 	return seed;
@@ -496,21 +504,27 @@ void desktop_forget(void) {
 	IDesktopWallpaper_Release(desktop);
 }
 
-/* The box round all the monitors, and its picture. False if it would be too large. */
-static bool draw_whole(IDesktopWallpaper *desktop, wchar_t **monitors, int count, const Settings *settings,
-	Whole *whole) {
+/* The box round all the monitors there are. False if a picture of it would be too large. */
+static bool box_of(IDesktopWallpaper *desktop, wchar_t **monitors, int count, RECT *box) {
 	bool any = false;
 	for (int i = 0; i < count; i++) {
 		RECT place;
 		if (IDesktopWallpaper_GetMonitorRECT(desktop, monitors[i], &place) != S_OK || place.right <= place.left ||
 			place.bottom <= place.top)
 			continue;
-		if (!any) whole->box = place;
-		else UnionRect(&whole->box, &whole->box, &place);
+		if (!any) *box = place;
+		else UnionRect(box, box, &place);
 		any = true;
 	}
+	int w = box->right - box->left, h = box->bottom - box->top;
+	return any && w <= RASTER_MOST && h <= RASTER_MOST && (int64_t)w * h <= WHOLE_MOST;
+}
+
+/* One picture for all of them. */
+static bool draw_whole(IDesktopWallpaper *desktop, wchar_t **monitors, int count, const Settings *settings,
+	Whole *whole) {
+	if (!box_of(desktop, monitors, count, &whole->box)) return false;
 	int w = whole->box.right - whole->box.left, h = whole->box.bottom - whole->box.top;
-	if (!any || w > RASTER_MOST || h > RASTER_MOST || (int64_t)w * h > WHOLE_MOST) return false;
 	whole->pixels = malloc((size_t)w * h * 4);
 	return whole->pixels && draw_pattern_sized(&whole->pattern, settings->look.size, w, h, whole->pixels);
 }
@@ -520,7 +534,7 @@ bool desktop_render(enum Render what, const uint64_t *wanted) {
 	if (!turn) return false;
 	IDesktopWallpaper *desktop = open_desktop();
 	bool any = false;
-	if (desktop && desktop_backup(what == RENDER_NEXT)) {
+	if (desktop && desktop_backup(what == RENDER_NEXT || what == RENDER_FORWARD)) {
 		Settings settings = store_load();
 		wchar_t *all[MOST_MONITORS], *monitors[MOST_MONITORS];
 		int all_count = monitors_of(desktop, all), count = 0;
@@ -528,10 +542,17 @@ bool desktop_render(enum Render what, const uint64_t *wanted) {
 		for (int i = 0; i < all_count; i++)
 			if (is_attached(desktop, all[i])) monitors[count++] = all[i];
 		uint64_t seed = store_new_seed(), chosen[MOST_MONITORS];
-		bool for_all = settings.one_for_all, given = false;
+		bool for_all = settings.one_for_all, given = false, forward = false;
+		uint64_t ahead;
+		for (int i = 0; what == RENDER_FORWARD && i < count; i++) forward |= store_ahead(monitors[i], &ahead, false);
+		if (what == RENDER_FORWARD) what = RENDER_NEXT;
+		if (what == RENDER_NEXT && !forward) store_forget_ahead();
 		if (what == RENDER_NEXT) {
 			if (wanted) seed = *wanted;
 			given = wanted || store_take_wanted(&seed);
+			/* The same for all: what the first that has any went back from. */
+			for (int i = count - 1; for_all && forward && i >= 0; i--)
+				if (store_ahead(monitors[i], &ahead, true)) seed = ahead, given = true;
 			if (for_all && !given && count > 0) seed = seed_unlike(&settings, monitors[0], chosen, 0);
 			for_all |= given;
 		} else if (for_all) {
@@ -544,7 +565,9 @@ bool desktop_render(enum Render what, const uint64_t *wanted) {
 			one = draw_whole(desktop, monitors, count, &settings, &whole) ? &whole : NULL;
 		}
 		for (int i = 0; i < count; i++) {
-			if (!for_all) seed = chosen[i] = seed_unlike(&settings, monitors[i], chosen, i);
+			if (!for_all && forward) {
+				if (!store_ahead(monitors[i], &seed, true)) continue; /* it's at its newest already */
+			} else if (!for_all) seed = chosen[i] = seed_unlike(&settings, monitors[i], chosen, i);
 			any |= draw_monitor(desktop, &settings, monitors[i], i, what, seed, for_all, one);
 		}
 		free(whole.pixels);
@@ -612,8 +635,15 @@ static int shown_now(Shown shown[MOST_MONITORS], bool wide) {
 				again |= shown[k].seed == one.seed && shown[k].w == one.w && shown[k].h == one.h;
 			if (!again) shown[count++] = one;
 		}
-		com_free(monitors[i]);
 	}
+	/* One picture across all of them is as large as they are together. */
+	RECT box;
+	if (settings.span && monitor_count > 1 && count && !wide && box_of(desktop, monitors, monitor_count, &box)) {
+		shown[0].w = box.right - box.left;
+		shown[0].h = box.bottom - box.top;
+		count = 1;
+	}
+	for (int i = 0; i < monitor_count; i++) com_free(monitors[i]);
 	IDesktopWallpaper_Release(desktop);
 	return count;
 }
@@ -628,8 +658,8 @@ static bool save_large(const Shown *shown, const wchar_t *folder, wchar_t path[P
 	for (int copy = 1;; copy++) {
 		wchar_t again[16] = L"";
 		if (copy > 1) _snwprintf(again, ARRAYSIZE(again), L" %d", copy);
-		int length = _snwprintf(path, PATH_ROOM, L"%ls\\" APP_NAME L" %lu (%d x %d)%ls.png", folder,
-			(unsigned long)(uint32_t)shown->seed, w, h, again);
+		int length = _snwprintf(path, PATH_ROOM, L"%ls\\" APP_NAME L" %hs, %hs (%d x %d)%ls.png", folder,
+			KINDS[shown->pattern.kind].name, pattern_colors_name(&shown->pattern), w, h, again);
 		if (length <= 0 || length >= PATH_ROOM) return false;
 		if (GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES) break;
 	}
@@ -733,7 +763,8 @@ int desktop_favourite(void) {
 	IDesktopWallpaper_Release(desktop);
 	for (int i = 0; i < shown; i++) known += store_is_favourite(seeds[i]);
 	if (!shown) return 0;
-	return known == shown ? -store_change_favourites(seeds, shown, false) : store_change_favourites(seeds, shown, true);
+	return known == shown ? -store_change_favourites(seeds, shown, false, &settings) :
+		store_change_favourites(seeds, shown, true, &settings);
 }
 
 static enum Copied copied(const char *link, uint64_t *seed) {

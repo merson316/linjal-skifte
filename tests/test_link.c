@@ -187,7 +187,10 @@ static void reads_each_version(void) {
 	CHECK(read_json("{\"v\":1,\"pattern\":{\"kind\":\"squares\",\"lineColor\":\"#ff0000\"}}", &p) == LINK_READ && p.finish.has_line_color);
 	/* A pattern that moves is read as it is when still. */
 	CHECK(read_json("{\"v\":2,\"pattern\":{\"kind\":\"waves\",\"colors\":[\"#000000\"]},\"motion\":{\"duration\":4,"
-		"\"tracks\":[{\"property\":\"angle\",\"keys\":[{\"id\":\"a\",\"time\":0,\"value\":0}]}]}}", &p) == LINK_READ);
+		"\"tracks\":[{\"property\":\"angle\",\"keys\":[{\"id\":\"a\",\"time\":0,\"value\":0}]}]}}", &p) == LINK_READ && p.left_out == LEFT_MOTION);
+	CHECK(read_json("{\"v\":3,\"pattern\":{\"kind\":\"waves\",\"margin\":20,\"borders\":[]},\"motion\":{\"tracks\":[]}}", &p) == LINK_READ &&
+		p.left_out == LEFT_MARGIN);
+	CHECK(read_json("{\"v\":3,\"pattern\":{\"kind\":\"waves\",\"margin\":0,\"borders\":[]}}", &p) == LINK_READ && p.left_out == 0);
 	/* Newer than Skifte knows: a version, a kind, a style or another name it hasn't met. */
 	CHECK(read_json("{\"v\":4,\"pattern\":{\"kind\":\"waves\",\"colors\":[\"#000000\"]}}", &p) == LINK_NEWER);
 	CHECK(read_json("{\"v\":2,\"pattern\":{\"kind\":\"spirals\",\"colors\":[\"#000000\"]}}", &p) == LINK_NEWER);

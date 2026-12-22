@@ -67,7 +67,8 @@ static bool show_icon(DWORD action) {
 	NOTIFYICONDATAW data = {.cbSize = sizeof data, .hWnd = tray.window, .uID = 1,
 		.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP | NIF_SHOWTIP, .uCallbackMessage = TRAY_ICON,
 		.hIcon = tray.icon};
-	lstrcpynW(data.szTip, tray.settings.paused ? APP_TITLE L" (paused)" : APP_TITLE,
+	lstrcpynW(data.szTip, tray.settings.paused ? APP_TITLE L" (paused)\nRight-click to resume" :
+		APP_TITLE L"\nDouble-click for another wallpaper, right-click for more",
 		ARRAYSIZE(data.szTip));
 	return Shell_NotifyIconW(action, &data);
 }
@@ -122,7 +123,7 @@ static void tell_copied(int count) {
 	else tell(L"Link copied", L"It opens this pattern on linjal.app.");
 }
 
-static void told(int what) {
+static void told(int what, int count) {
 	char version[VERSION_ROOM];
 	tray.told_update = what == TOLD_UPDATE && update_known(version);
 	if (tray.told_update) {
@@ -131,7 +132,15 @@ static void told(int what) {
 		tell(title, L"Click here to get it, or choose it later from this icon's menu.");
 	}
 	if (what == TOLD_FULL) tell(L"Your favourites are full", FAVOURITES_FULL);
-	if (what == TOLD_ADDED) tell(L"Added to your favourites", L"They come back now and then, as the settings say.");
+	if (what == TOLD_ADDED) {
+		static const wchar_t *const back[FAVOURITES_CHOICES] = {L"They're in the settings' gallery.",
+			L"They come back now and then.", L"They come back often.", L"Only your favourites are shown."};
+		if (count > 1) tell(L"Added to your favourites", L"One from each monitor. To take one out, right-click it in the settings' gallery.");
+		else tell(L"Added to your favourites", back[tray.settings.favourites]);
+	}
+	if (what == TOLD_LEFT_OUT)
+		tell(L"Opened, but not all of it", count & LEFT_MOTION ? L"The pattern moves on Linjal. Here it stands still." :
+			L"Skifte leaves out the margin or borders it has on Linjal.");
 	if (what == TOLD_REMOVED) tell(L"Taken out of your favourites", L"It won't come back by itself.");
 	if (what == TOLD_NO_FAVOURITE) tell(L"Nothing to add", L"There's no pattern of Skifte's on the desktop.");
 	if (what == TOLD_NO_LINK)
@@ -180,7 +189,8 @@ static void render(enum Render what) {
 	if (what == RENDER_NEXT && tray.has_seed)
 		_snwprintf(words, ARRAYSIZE(words), L"--render next %I64u", (unsigned long long)tray.seed);
 	else wcscpy(words, what == RENDER_SAME ? L"--render same" :
-		what == RENDER_PREVIOUS ? L"--render previous" : L"--render next");
+		what == RENDER_PREVIOUS ? L"--render previous" :
+		what == RENDER_FORWARD ? L"--render forward" : L"--render next");
 	if (what != RENDER_SAME) tray.has_seed = false;
 	tray.drawing = start_self(words);
 	tray.started = awake_ms();
@@ -203,7 +213,7 @@ static void ask(enum Render what, const uint64_t *seed) {
 	tray.has_seed = seed != NULL;
 	if (seed) tray.seed = *seed;
 	/* It's drawn as the settings and monitors are now. */
-	if (what == RENDER_NEXT) tray.redraw = false;
+	if (what == RENDER_NEXT || what == RENDER_FORWARD) tray.redraw = false;
 	if (tray.drawing) tray.asked = what;
 	else render(what);
 }
@@ -253,7 +263,7 @@ static void plan(void) {
 	if (tray.asked && !tray.drawing) {
 		enum Render what = tray.asked;
 		tray.asked = RENDER_NONE;
-		if (what == RENDER_NEXT) tray.redraw = false;
+		if (what == RENDER_NEXT || what == RENDER_FORWARD) tray.redraw = false;
 		render(what);
 	}
 	bool away = tray.locked || tray.dark;
@@ -389,7 +399,10 @@ static void quit(void) {
 static void set_from_menu(int item) {
 	tray.settings = store_load();
 	if (item == MENU_PAUSE) tray.settings.paused = !tray.settings.paused;
-	else tray.settings.wallpaper_minutes = MINUTES[item - MENU_MINUTES];
+	else {
+		tray.settings.wallpaper_minutes = MINUTES[item - MENU_MINUTES];
+		tray.settings.paused = false; /* or it would seem to do nothing */
+	}
 	store_save_tray(&tray.settings);
 	show_icon(NIM_MODIFY);
 }
@@ -398,7 +411,7 @@ static void choose(int item) {
 	switch (item) {
 	case MENU_NEXT:
 		tray.told_moved = false; /* asked for, so it's said again */
-		ask(RENDER_NEXT, NULL);
+		ask(RENDER_FORWARD, NULL);
 		break;
 	case MENU_PREVIOUS: ask(RENDER_PREVIOUS, NULL); break;
 	case MENU_SAVE: start_and_forget(L"--save"); break;
@@ -422,6 +435,8 @@ static void reload(void) {
 	bool alike = settings_look_alike(&before, &tray.settings) &&
 		(before.one_for_all || !tray.settings.one_for_all);
 	if (store_last_change() && !alike) tray.redraw = true;
+	/* A pattern for each now, and they all have the same. */
+	if (store_last_change() && before.one_for_all && !tray.settings.one_for_all) ask(RENDER_NEXT, NULL);
 	show_icon(NIM_MODIFY);
 	take_hotkey();
 	wait_for_night();
@@ -463,7 +478,7 @@ static LRESULT CALLBACK on_message(HWND window, UINT message, WPARAM w, LPARAM l
 		plan();
 		return 0;
 	case TRAY_COPIED: tell_copied((int)w); return 0;
-	case TRAY_TOLD: told((int)w); return 0;
+	case TRAY_TOLD: told((int)w, (int)l); return 0;
 	case WM_HOTKEY:
 		if (w == HOTKEY_NEXT) choose(MENU_NEXT);
 		return 0;
@@ -551,11 +566,51 @@ static int drawn_for_night(void) {
 	return *text == L'1' ? 1 : *text == L'0' ? 0 : -1;
 }
 
-int tray_run(HINSTANCE instance) {
+/* The tray that's running: its process, to wait for, and its file. NULL if it can't be told. */
+static HANDLE running_tray(wchar_t path[PATH_ROOM]) {
+	DWORD id = 0, length = PATH_ROOM;
+	HWND window = FindWindowW(TRAY_CLASS, NULL);
+	if (!window || !GetWindowThreadProcessId(window, &id)) return NULL;
+	HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, id);
+	if (process && QueryFullProcessImageNameW(process, 0, path, &length)) return process;
+	if (process) CloseHandle(process);
+	return NULL;
+}
+
+/* When Skifte is started while another file of it runs, as after a new version was downloaded: true if
+ * the user wants this one, and that one has ended. */
+static bool takes_over(void) {
+	wchar_t mine[PATH_ROOM], other[PATH_ROOM], text[PATH_ROOM + 256];
+	DWORD length = GetModuleFileNameW(NULL, mine, PATH_ROOM);
+	HANDLE process = running_tray(other);
+	if (!process) return false;
+	bool wanted = false;
+	if (length && length < PATH_ROOM && !install_is_same_path(mine, other)) {
+		_snwprintf(text, ARRAYSIZE(text), L"Skifte is already running, from another file:\n\n%ls\n\nUse this one (Skifte "
+			L"%hs) from now on instead? Your settings and favourites stay.", other, APP_VERSION);
+		text[ARRAYSIZE(text) - 1] = 0;
+		wanted = MessageBoxW(NULL, text, APP_TITLE, MB_YESNO | MB_ICONQUESTION | MB_SETFOREGROUND) == IDYES;
+	}
+	if (wanted) {
+		HWND window = FindWindowW(TRAY_CLASS, NULL);
+		if (window) PostMessageW(window, TRAY_QUIT, 0, 0);
+		wanted = WaitForSingleObject(process, 20000) == WAIT_OBJECT_0;
+	}
+	CloseHandle(process);
+	return wanted;
+}
+
+int tray_run(HINSTANCE instance, bool by_hand) {
 	HANDLE only = CreateMutexW(NULL, TRUE, L"Local\\SkifteTray");
+	DWORD error = GetLastError();
+	if ((!only || error == ERROR_ALREADY_EXISTS) && by_hand && takes_over()) {
+		if (only) CloseHandle(only);
+		only = CreateMutexW(NULL, TRUE, L"Local\\SkifteTray");
+		error = GetLastError();
+	}
 	/* Denied: it runs as an administrator, and this doesn't. */
-	if (!only && GetLastError() != ERROR_ACCESS_DENIED) return EXIT_FAILED;
-	if (!only || GetLastError() == ERROR_ALREADY_EXISTS) {
+	if (!only && error != ERROR_ACCESS_DENIED) return EXIT_FAILED;
+	if (!only || error == ERROR_ALREADY_EXISTS) {
 		start_and_forget(L"--settings");
 		return EXIT_DONE;
 	}
@@ -579,6 +634,7 @@ int tray_run(HINSTANCE instance) {
 	RegisterSuspendResumeNotification(tray.window, DEVICE_NOTIFY_WINDOW_HANDLE);
 	RegisterPowerSettingNotification(tray.window, &DISPLAY_STATUS, DEVICE_NOTIFY_WINDOW_HANDLE);
 	add_icon();
+	if (by_hand) tell(L"Skifte is here", L"Double-click its icon for another wallpaper, or right-click it for everything else.");
 	take_hotkey();
 	wait_for_night();
 	plan();

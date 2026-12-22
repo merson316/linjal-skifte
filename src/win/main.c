@@ -1,8 +1,10 @@
 /* One program that runs in several ways, by how it's started:
  *
  *   (nothing)                        the tray, or settings if the file is a .scr
+ *   --at-sign-in                     the tray, without a word about it
  *   --render next [seed]             draws and sets the wallpapers, then ends
- *   --render previous | same         draws and sets the wallpapers, then ends
+ *   --render previous | forward | same
+ *                                            draws and sets the wallpapers, then ends
  *   --render-file seed w h file      draws one PNG
  *   --save                           saves what's on the desktop as large pictures
  *   --link                           copies links to it
@@ -53,7 +55,10 @@ static int render(enum Render what, const uint64_t *wanted) {
 	if (!com_start()) return EXIT_FAILED;
 	bool done = desktop_render(what, wanted);
 	dialog_gallery_changed();
-	if (what == RENDER_NEXT && store_load().lock_screen) lock_next();
+	if (store_load().lock_screen) {
+		if (what == RENDER_NEXT || what == RENDER_FORWARD) lock_next();
+		if (what == RENDER_SAME) lock_again();
+	}
 	return done ? EXIT_DONE : EXIT_FAILED;
 }
 
@@ -97,7 +102,7 @@ static void tell_tray(WPARAM what, LPARAM value) {
 static int favourite(void) {
 	int changed = com_start() ? desktop_favourite() : 0;
 	if (changed) dialog_gallery_changed();
-	tell_tray(changed == FAVOURITES_NO_ROOM ? TOLD_FULL : changed > 0 ? TOLD_ADDED : changed < 0 ? TOLD_REMOVED : TOLD_NO_FAVOURITE, 0);
+	tell_tray(changed == FAVOURITES_NO_ROOM ? TOLD_FULL : changed > 0 ? TOLD_ADDED : changed < 0 ? TOLD_REMOVED : TOLD_NO_FAVOURITE, changed);
 	return changed && changed != FAVOURITES_NO_ROOM ? EXIT_DONE : EXIT_FAILED;
 }
 
@@ -113,6 +118,10 @@ static int open_link(void) {
 	HWND tray = FindWindowW(TRAY_CLASS, NULL);
 	if (tray) PostMessageW(tray, TRAY_NEXT, 1, (LPARAM)seed);
 	else store_set_wanted(seed);
+	Settings settings = store_load();
+	uint64_t used;
+	int left_out = store_pick(&settings, seed, &used).left_out;
+	if (left_out) tell_tray(TOLD_LEFT_OUT, left_out);
 	return EXIT_DONE;
 }
 
@@ -141,11 +150,13 @@ static bool is_switch(const wchar_t *word, wchar_t letter) {
 
 static int run(HINSTANCE instance, int count, wchar_t **words) {
 	if (count == 0)
-		return install_is_screensaver_file() ? dialog_run(instance, NULL) : tray_run(instance);
+		return install_is_screensaver_file() ? dialog_run(instance, NULL) : tray_run(instance, true);
+	if (is(words[0], AT_SIGN_IN) && count == 1) return tray_run(instance, false);
 	if (is(words[0], L"--render-file") && count == 5) return render_file(&words[1]);
 	if (is(words[0], L"--render") && count == 2) {
 		if (is(words[1], L"next")) return render(RENDER_NEXT, NULL);
 		if (is(words[1], L"previous")) return render(RENDER_PREVIOUS, NULL);
+		if (is(words[1], L"forward")) return render(RENDER_FORWARD, NULL);
 		if (is(words[1], L"same")) return render(RENDER_SAME, NULL);
 	}
 	if (is(words[0], L"--render") && count == 3 && is(words[1], L"next")) {

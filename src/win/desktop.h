@@ -19,6 +19,7 @@ void desktop_forget(void);
 enum Render {
 	RENDER_NONE,
 	RENDER_NEXT,     /* new patterns */
+	RENDER_FORWARD,  /* those that were gone back from, or else new ones */
 	RENDER_PREVIOUS, /* the ones before these */
 	RENDER_SAME,     /* these again, for when the monitors or the settings have changed; pictures
 	                  * that the user has chosen since are left alone */

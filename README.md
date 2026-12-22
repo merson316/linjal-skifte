@@ -16,16 +16,17 @@ for a new version once a week, which you can turn off, and when you open a short
   accent colour. Pattern size, brightness and colour strength can be adjusted.
 - **Variety:** each new wallpaper differs in pattern and colours from the last few.
 - **In step with the clock:** a change every minute to once a day. Changes wait while the PC is
-  locked, while something is full screen and, if you choose, while on battery. Win+Alt+N changes it
+  locked or its display is off, while something is full screen and, if you choose, while on battery. Win+Alt+N changes it
   at any time.
 - **Several monitors:** a pattern for each, the same on all, or one picture across all of them.
-- **Favourites:** keep the ones you like and have them come back now and then, or only those. The
-  gallery shows them with what was shown lately.
+- **Favourites:** keep as many as you like, and have them come back now and then, or only those. The
+  gallery shows them with what your monitors showed lately.
 - **Dimmer at night,** if you choose, from 8 pm to 7 am.
-- **Screensaver and lock screen:** both optional, with patterns of their own.
+- **Screensaver and lock screen:** both optional, and drawn from the same choices.
 - **Save and share:** save a wallpaper in 8K, or copy a link that opens it on
   [Linjal](https://linjal.app/patterns), where it can be edited. Links copied from Linjal open in
-  Skifte too, short ones included: Skifte asks linjal.app for the pattern once, then keeps it.
+  Skifte too, short ones included: Skifte asks linjal.app for the pattern once, then keeps it. A
+  pattern that moves opens as a still, and margins and borders are left out.
 - **Easy to undo:** Remove restores your earlier wallpaper, lock screen picture and screensaver.
 
 ![The settings window](docs/images/settings.png)
@@ -46,7 +47,8 @@ the file's SHA-256 checksum.
 
 **New versions.** Once a week Skifte asks GitHub which version is the newest, and tells you if yours is
 older. It sends nothing about you or your PC, and downloads nothing: you get the new version yourself,
-and replace `Skifte.exe` with it. Turn this off under Advanced in the settings.
+quit Skifte, and
+replace `Skifte.exe` with it. Or start it from where it is: Skifte offers to use the new one instead. Turn this off under Advanced in the settings.
 
 **Permissions.** Windows asks for an administrator's approval when the screensaver is turned on or
 off, because its file is placed in `System32`. Nothing else needs it.

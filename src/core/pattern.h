@@ -104,6 +104,8 @@ typedef struct {
 } Finish;
 extern const Finish USUAL_FINISH;
 
+enum { LEFT_MOTION = 1, LEFT_MARGIN = 2 };
+
 typedef struct {
 	enum Kind kind;
 	int variant;
@@ -122,6 +124,7 @@ typedef struct {
 	uint8_t shares[MOST_COLORS]; /* how much of a mesh each colour takes, beside the others */
 	int share_count;             /* as many as there are colours, or 0 if they're all alike */
 	int set; /* which colour set the colours are from */
+	uint8_t left_out; /* of what a link had: some of these */
 	uint32_t seed;
 	Finish finish;
 	Dither dither;
@@ -188,6 +191,9 @@ bool pattern_takes_outlines(const Pattern *pattern);
 /* A style as Linjal names it now, and whether its lines are on: its Contours have other names than
  * Skifte's, whose bands with lines over them are V_CONTOUR_MAP. */
 const char *pattern_linjal_variant(const Pattern *pattern, bool *lines);
+
+/* What its colours are called. */
+const char *pattern_colors_name(const Pattern *pattern);
 
 /* Four colours made up from a seed that go together, dark first. */
 void pattern_made_up_colors(uint32_t seed, Rgba out[4]);

@@ -103,29 +103,34 @@ static int settings(void) {
 	EXPECT(used == seed && got_link.kind == nine.kind && got_link.set == SET_LINK);
 	EXPECT(!store_add_link("https://linjal.app/patterns#nothing", &used));
 	uint64_t kept[2] = {seed_exact(5, SET_OWN), seed};
-	EXPECT(store_set_favourites(kept, 2) && store_favourites(favourites) == 2);
+	EXPECT(store_change_favourites(kept, 2, true, &mine) == 2 && store_favourites(favourites) == 2);
+	/* Its colours stay, whatever the user's own become. */
+	Settings others = mine;
+	others.own_colors[3] = 0x123456;
+	EXPECT(store_pick(&others, kept[0], &used).colors[3].b == 0xba);
 	EXPECT(favourites[0] == kept[0] && favourites[1] == kept[1] && store_is_favourite(seed));
 	EXPECT(store_pick(&mine, kept[0], &used).colors[3].b == 0xba && used == kept[0]);
 	store_set_seed(monitor, kept[0]);
 	EXPECT(store_shown_are_favourites());
-	uint64_t history[HISTORY_MOST];
-	EXPECT(store_any_history(history) >= 2 && history[0] == kept[0] && history[1] == (SEED_V1 | 6));
+	uint64_t history[LATELY_MOST];
+	EXPECT(store_lately(history) >= 2 && history[0] == kept[0] && history[1] == (SEED_V1 | 6));
 	store_set_seed(monitor, 99);
 	EXPECT(!store_shown_are_favourites());
-	EXPECT(store_set_favourites(NULL, 0) && store_favourites(favourites) == 0);
+	EXPECT(store_change_favourites(kept, 2, false, &mine) == 2 && store_favourites(favourites) == 0);
 	/* As 1.4 kept them, and more than it could. */
 	wchar_t list[PATH_ROOM];
 	EXPECT(store_path(L"favourites.txt", list) && DeleteFileW(list) && store_set(L"state", L"favourites", L"281474976710657 7"));
 	EXPECT(store_favourites(favourites) == 2);
 	uint64_t many[FAVOURITES_MOST];
 	for (int i = 0; i < FAVOURITES_MOST; i++) many[i] = seed_exact((uint64_t)i + 100, i % 17);
-	EXPECT(store_change_favourites(many, FAVOURITES_MOST - 1, true) == FAVOURITES_NO_ROOM && store_favourites(favourites) == 2);
-	EXPECT(store_change_favourites(many, FAVOURITES_MOST - 2, true) == FAVOURITES_MOST - 2);
+	EXPECT(store_change_favourites(many, FAVOURITES_MOST - 1, true, &mine) == FAVOURITES_NO_ROOM && store_favourites(favourites) == 2);
+	EXPECT(store_change_favourites(many, FAVOURITES_MOST - 2, true, &mine) == FAVOURITES_MOST - 2);
 	EXPECT(store_favourites(favourites) == FAVOURITES_MOST && favourites[0] == many[0]);
 	store_get(L"state", L"favourites", text);
-	EXPECT(!*text && store_change_favourites(many, 1, true) == 0);
-	EXPECT(store_change_favourites(many, FAVOURITES_MOST - 2, false) == FAVOURITES_MOST - 2 && store_favourites(favourites) == 2);
-	EXPECT(store_set_favourites(NULL, 0));
+	EXPECT(!*text && store_change_favourites(many, 1, true, &mine) == 0);
+	EXPECT(store_change_favourites(many, FAVOURITES_MOST - 2, false, &mine) == FAVOURITES_MOST - 2 && store_favourites(favourites) == 2);
+	uint64_t old[2] = {favourites[0], favourites[1]};
+	EXPECT(store_change_favourites(old, 2, false, &mine) == 2);
 
 	/* The kinds that are new to the user. */
 	uint64_t all = store_kinds_seen();
@@ -192,9 +197,9 @@ static const wchar_t RUN[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run
 static const wchar_t SAVERS[] = L"Control Panel\\Desktop";
 
 static int startup(void) {
-	wchar_t mine[PATH_ROOM], wanted[PATH_ROOM + 2], got[PATH_ROOM];
+	wchar_t mine[PATH_ROOM], wanted[PATH_ROOM + 32], got[PATH_ROOM];
 	GetModuleFileNameW(NULL, mine, PATH_ROOM);
-	_snwprintf(wanted, ARRAYSIZE(wanted), L"\"%ls\"", mine);
+	_snwprintf(wanted, ARRAYSIZE(wanted), L"\"%ls\" " AT_SIGN_IN, mine);
 	EXPECT(install_startup_set(true) && install_startup_get());
 	read_registry(RUN, APP_NAME, got);
 	EXPECT(wcscmp(got, wanted) == 0);

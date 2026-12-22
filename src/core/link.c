@@ -493,7 +493,17 @@ enum LinkRead link_read_how(const char *link, Pattern *pattern) {
 	bool is_grid = false;
 	if (member(&top, "grid", &p) && read_object(&p, &grid) && !flag_of(&grid, "enabled", &is_grid)) return LINK_NOT;
 	if (is_grid) return LINK_OTHER;
-	return pattern_from(&inner, (int)version, pattern);
+	enum LinkRead read = pattern_from(&inner, (int)version, pattern);
+	/* What Skifte doesn't draw is said, not only left out. */
+	double margin = 0;
+	number_of(&inner, "margin", 0, 1e9, &margin);
+	if (margin > 0 || (member(&inner, "borders", &p) && next_is(&p, '[') && !next_is(&p, ']')))
+		pattern->left_out |= LEFT_MARGIN;
+	Members motion;
+	if (member(&top, "motion", &p) && read_object(&p, &motion) && member(&motion, "tracks", &p) && next_is(&p, '[') &&
+		!next_is(&p, ']'))
+		pattern->left_out |= LEFT_MOTION;
+	return read;
 }
 
 bool link_short_id(const char *text, char id[LINK_SHORT_ID + 1]) {

@@ -188,23 +188,48 @@ static void end_turn(HANDLE turn) {
 
 /* --- */
 
+static Look look_now(const Settings *settings) {
+	SYSTEMTIME now;
+	GetLocalTime(&now);
+	return look_at(settings->look, settings->night_dims, now.wHour * 60 + now.wMinute);
+}
+
+static void look_text(const Look *look, wchar_t text[PATH_ROOM]) {
+	_snwprintf(text, PATH_ROOM, L"%d %d %d", look->size, look->brightness, look->strength);
+}
+
+/* Whether it shows the last that was drawn for it, and not as it's to look now. */
+static bool looks_older(LockScreen *screen, const Settings *settings) {
+	wchar_t shown[PATH_ROOM], now[PATH_ROOM], drawn[PATH_ROOM];
+	store_get(SECTION, L"look", drawn);
+	Look look = look_now(settings);
+	look_text(&look, now);
+	if (!*drawn || wcscmp(drawn, now) == 0) return false;
+	store_get(SECTION, L"shown", shown);
+	if (!*shown || wcscmp(shown, OURS) == 0) return *shown != 0;
+	mark_now(screen, now);
+	return wcscmp(shown, now) == 0;
+}
+
 /* Draws a pattern as large as the main monitor, where Windows shows the picture. */
-static bool draw(const Settings *settings, const wchar_t *path) {
+static bool draw(const Settings *settings, const wchar_t *path, bool again) {
 	int w = GetSystemMetrics(SM_CXSCREEN), h = GetSystemMetrics(SM_CYSCREEN);
 	if (w < 1 || h < 1 || w > RASTER_MOST || h > RASTER_MOST) return false;
 	/* Unlike the desktop, and unlike the last one here. */
-	uint64_t others[2], seed;
+	uint64_t others[2], seed, last = 0;
 	int count = store_any_seed(&others[0]);
 	wchar_t text[PATH_ROOM];
 	store_get(SECTION, L"seed", text);
-	if (*text) others[count++] = seed_kept(_wcstoui64(text, NULL, 10));
-	Pattern pattern = settings_pick_unlike(settings, store_new_seed(), others, count, &seed);
-	SYSTEMTIME now;
-	GetLocalTime(&now);
-	Look look = look_at(settings->look, settings->night_dims, now.wHour * 60 + now.wMinute);
+	if (*text) others[count++] = last = seed_kept(_wcstoui64(text, NULL, 10));
+	Pattern pattern = again && *text ? store_pick(settings, last, &seed) :
+		settings_pick_unlike(settings, store_new_seed(), others, count, &seed);
+	Look look = look_now(settings);
+	/* Exact, so that it's the same if it's drawn again. */
+	_snwprintf(text, PATH_ROOM, L"%I64u", (unsigned long long)seed_kept(seed_exact(seed, pattern.set)));
 	pattern = look_colors(pattern, &look);
-	_snwprintf(text, PATH_ROOM, L"%I64u", (unsigned long long)seed_kept(seed));
 	store_set(SECTION, L"seed", text);
+	look_text(&look, text);
+	store_set(SECTION, L"look", text);
 	uint8_t *pixels = malloc((size_t)w * h * 4);
 	bool drawn = pixels && draw_pattern_sized(&pattern, settings->look.size, w, h, pixels) &&
 		png_write(path, pixels, w, h);
@@ -212,14 +237,14 @@ static bool draw(const Settings *settings, const wchar_t *path) {
 	return drawn;
 }
 
-bool lock_next(void) {
+static bool set_next(bool again) {
 	HANDLE turn = take_turn();
 	if (!turn) return false;
 	LockScreen *screen = open_lock_screen();
 	Settings settings = store_load();
 	wchar_t path[PATH_ROOM] = L"", mark[PATH_ROOM];
-	bool done = screen && settings.lock_screen && store_path(DRAWN, path) && backup(screen) &&
-		draw(&settings, path) && store_set(SECTION, L"shown", OURS) && set_picture(screen, path);
+	bool done = screen && settings.lock_screen && (!again || looks_older(screen, &settings)) &&
+		store_path(DRAWN, path) && backup(screen) && draw(&settings, path, again) && store_set(SECTION, L"shown", OURS) && set_picture(screen, path);
 	if (done) {
 		mark_now(screen, mark);
 		if (*mark) store_set(SECTION, L"shown", mark);
@@ -231,6 +256,9 @@ bool lock_next(void) {
 	end_turn(turn);
 	return done;
 }
+
+bool lock_next(void) { return set_next(false); }
+bool lock_again(void) { return set_next(true); }
 
 enum Restore lock_restore(void) {
 	HANDLE turn = take_turn();

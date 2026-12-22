@@ -211,6 +211,17 @@ Pattern settings_try(const Settings *settings, int kind, int set, uint64_t seed,
 
 #define SEED_BITS (((uint64_t)1 << 48) - 1) /* below the set, if one is kept */
 
+const char *pattern_colors_name(const Pattern *p) {
+	switch (p->set) {
+	case SET_MADE_UP: return "Made-up colours";
+	case SET_OWN: return "Your colours";
+	case SET_ACCENT: return "Accent colour";
+	case SET_LINK: return "From a link";
+	case SET_RETIRED: return WOODLAND.name;
+	default: return SETS[p->set].name;
+	}
+}
+
 uint64_t seed_exact(uint64_t seed, int set) {
 	seed &= SEED_BITS;
 	if (set < 0 || set > SET_RETIRED) return seed;
@@ -232,8 +243,8 @@ bool night_at(int minute) { return minute >= NIGHT_STARTS || minute < NIGHT_ENDS
 
 Look look_at(Look look, bool night_dims, int minute) {
 	if (night_dims && night_at(minute)) {
+		/* Also when it's as low as it goes by day, or it would make no difference. */
 		look.brightness = look.brightness * 60 / 100;
-		if (look.brightness < BRIGHTNESS_LEAST) look.brightness = BRIGHTNESS_LEAST;
 	}
 	return look;
 }

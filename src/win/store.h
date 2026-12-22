@@ -35,6 +35,9 @@ void store_replace_seed(const wchar_t *monitor, uint64_t seed); /* without keepi
 void store_recent(const wchar_t *monitor, Recent *recent); /* the newest of them */
 bool store_seed_before(const wchar_t *monitor, uint64_t *seed);
 void store_go_back(const wchar_t *monitor);
+/* What was gone back from, to go forward to again: the next there is, and whether it's taken. */
+bool store_ahead(const wchar_t *monitor, uint64_t *seed, bool take);
+void store_forget_ahead(void); /* once there's been something new */
 
 /* Windows' accent colours when a monitor's picture was drawn: they can change after, even because of
  * it. Those given stay if none were kept. */
@@ -53,18 +56,20 @@ uint64_t store_new_seed(void);
 /* What a monitor has shown, the newest first. */
 #define HISTORY_MOST 10
 int store_history(const wchar_t *monitor, uint64_t seeds[HISTORY_MOST]);
-int store_any_history(uint64_t seeds[HISTORY_MOST]); /* of the monitor with the most */
+/* What all the monitors there are show now, and then what they've shown, the newest first. */
+#define LATELY_MOST 12
+int store_lately(uint64_t seeds[LATELY_MOST]);
 
 /* The favourites: seeds that give their patterns whatever is chosen, the newest first. The most there
  * can be is only so that there's an end to them. */
 #define FAVOURITES_MOST 300
 #define FAVOURITES_FULL L"There's room for 300 favourites. Take some out first: right-click them in the settings' gallery."
 int store_favourites(uint64_t seeds[FAVOURITES_MOST]);
-bool store_set_favourites(const uint64_t *seeds, int count);
 /* Adds those that aren't there yet, or takes them away: how many. None are added if there isn't room
- * for all, which is FAVOURITES_NO_ROOM. */
+ * for all, which is FAVOURITES_NO_ROOM. The settings are for the user's own colours and the accent's,
+ * which are kept as they are now. */
 #define FAVOURITES_NO_ROOM 1000
-int store_change_favourites(const uint64_t *seeds, int count, bool on);
+int store_change_favourites(const uint64_t *seeds, int count, bool on, const Settings *settings);
 bool store_is_favourite(uint64_t seed);
 void store_set_attached(wchar_t *const *monitors, int count); /* those that are there now */
 bool store_shown_are_favourites(void); /* what the monitors show, by what's kept */

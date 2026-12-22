@@ -70,15 +70,15 @@ bool install_startup_set(bool on) {
 		LSTATUS status = RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN, APP_NAME);
 		return status == ERROR_SUCCESS || status == ERROR_FILE_NOT_FOUND;
 	}
-	wchar_t path[PATH_ROOM], line[PATH_ROOM + 2];
+	wchar_t path[PATH_ROOM], line[PATH_ROOM + 32];
 	if (install_is_screensaver_file() || install_is_temporary() || !this_file(path)) return false;
-	_snwprintf(line, ARRAYSIZE(line), L"\"%ls\"", path);
+	_snwprintf(line, ARRAYSIZE(line), L"\"%ls\" " AT_SIGN_IN, path);
 	if (is_turned_off()) RegDeleteKeyValueW(HKEY_CURRENT_USER, APPROVED, APP_NAME);
 	return write_value(RUN, APP_NAME, line);
 }
 
 /* Whether two paths are one. Windows may write them in the short form, as in LONGNA~1. */
-static bool is_same_path(const wchar_t *a, const wchar_t *b) {
+bool install_is_same_path(const wchar_t *a, const wchar_t *b) {
 	wchar_t x[PATH_ROOM], y[PATH_ROOM];
 	DWORD m = GetLongPathNameW(a, x, PATH_ROOM), n = GetLongPathNameW(b, y, PATH_ROOM);
 	bool both = m > 0 && m < PATH_ROOM && n > 0 && n < PATH_ROOM;
@@ -142,7 +142,7 @@ bool install_saver_is_old(void) {
 bool install_saver_get(void) {
 	wchar_t chosen[PATH_ROOM], copy[PATH_ROOM];
 	return read_value(SCREENSAVERS, L"SCRNSAVE.EXE", chosen) && install_saver_path(copy, PATH_ROOM) &&
-		is_same_path(chosen, copy);
+		install_is_same_path(chosen, copy);
 }
 
 /* Keeps which screensaver is chosen, how long it waits and whether it's on. */
@@ -199,7 +199,7 @@ void install_refresh(void) {
 	wchar_t chosen[PATH_ROOM], copy[PATH_ROOM];
 	if (install_startup_get()) install_startup_set(true);
 	if (!store_path(COPY, copy)) return;
-	if (read_value(SCREENSAVERS, L"SCRNSAVE.EXE", chosen) && is_same_path(chosen, copy))
+	if (read_value(SCREENSAVERS, L"SCRNSAVE.EXE", chosen) && install_is_same_path(chosen, copy))
 		put_back_screensaver();
 	DeleteFileW(copy);
 }

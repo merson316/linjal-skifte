@@ -233,11 +233,37 @@ bool store_seed_before(const wchar_t *monitor, uint64_t *seed) {
 	return count > 1;
 }
 
+static const wchar_t AHEAD[] = L"ahead"; /* what was gone back from, the last first */
+
 void store_go_back(const wchar_t *monitor) {
-	uint64_t seeds[SEEDS_MOST];
+	uint64_t seeds[SEEDS_MOST], ahead[SEEDS_MOST + 1];
+	wchar_t key[32], text[PATH_ROOM];
 	int count = get_seeds(monitor, seeds);
-	if (count > 1) put_seeds(monitor, &seeds[1], count - 1);
+	if (count < 2) return;
+	as_key(monitor, key);
+	get(STATE, AHEAD, key, text);
+	ahead[0] = seeds[0];
+	int kept = seeds_of(text, &ahead[1]) + 1;
+	text_of_seeds(ahead, kept < SEEDS_MOST ? kept : SEEDS_MOST, text, ARRAYSIZE(text));
+	put(STATE, AHEAD, key, text);
+	put_seeds(monitor, &seeds[1], count - 1);
 }
+
+bool store_ahead(const wchar_t *monitor, uint64_t *seed, bool take) {
+	uint64_t ahead[SEEDS_MOST];
+	wchar_t key[32], text[PATH_ROOM];
+	as_key(monitor, key);
+	get(STATE, AHEAD, key, text);
+	int count = seeds_of(text, ahead);
+	if (!count) return false;
+	*seed = ahead[0];
+	if (!take) return true;
+	text_of_seeds(&ahead[1], count - 1, text, ARRAYSIZE(text));
+	put(STATE, AHEAD, key, count > 1 ? text : NULL);
+	return true;
+}
+
+void store_forget_ahead(void) { put(STATE, AHEAD, NULL, NULL); }
 
 void store_set_accent(const wchar_t *monitor, const uint32_t colors[4]) {
 	wchar_t key[32], text[48];
@@ -269,8 +295,8 @@ static bool is_line_attached(const wchar_t *line, const wchar_t *value, const wc
 
 #define MONITORS_ROOM 16384 /* for all of [monitors] */
 
-/* The most seeds that any monitor has, and the newest of its; and all of them, if asked. */
-static int most_seeds_of(uint64_t *newest, uint64_t *all_of) {
+/* The most seeds that any monitor has, and the newest of its. */
+static int most_seeds(uint64_t *newest) {
 	wchar_t path[PATH_ROOM], all[MONITORS_ROOM], attached[PATH_ROOM];
 	int most = 0;
 	get(STATE, L"state", L"attached", attached);
@@ -284,16 +310,29 @@ static int most_seeds_of(uint64_t *newest, uint64_t *all_of) {
 		if (count <= most) continue;
 		most = count;
 		*newest = seeds[0];
-		if (all_of) memcpy(all_of, seeds, (size_t)count * sizeof *seeds);
 	}
 	return most;
 }
 
-static int most_seeds(uint64_t *newest) { return most_seeds_of(newest, NULL); }
-
-int store_any_history(uint64_t seeds[HISTORY_MOST]) {
-	uint64_t newest;
-	return most_seeds_of(&newest, seeds);
+int store_lately(uint64_t lately[LATELY_MOST]) {
+	enum { MONITORS_MOST = 32 };
+	wchar_t path[PATH_ROOM], all[MONITORS_ROOM], attached[PATH_ROOM];
+	uint64_t seeds[MONITORS_MOST][SEEDS_MOST];
+	int counts[MONITORS_MOST], monitors = 0, count = 0;
+	if (!store_path(STATE, path)) return 0;
+	get(STATE, L"state", L"attached", attached);
+	GetPrivateProfileSectionW(MONITORS, all, ARRAYSIZE(all), path);
+	for (const wchar_t *line = all; *line && monitors < MONITORS_MOST; line += wcslen(line) + 1) {
+		const wchar_t *value = wcschr(line, L'=');
+		if (is_line_attached(line, value, attached)) counts[monitors] = seeds_of(value + 1, seeds[monitors]), monitors++;
+	}
+	for (int age = 0; age < SEEDS_MOST; age++)
+		for (int i = 0; i < monitors && count < LATELY_MOST; i++) {
+			bool again = age >= counts[i];
+			for (int k = 0; k < count && !again; k++) again = seeds_alike(lately[k], seeds[i][age]);
+			if (!again) lately[count++] = seeds[i][age];
+		}
+	return count;
 }
 
 bool store_any_seed(uint64_t *seed) { return most_seeds(seed) > 0; }
@@ -342,45 +381,74 @@ bool store_take_wanted(uint64_t *seed) {
 /* --- Favourites, and the patterns of links --- */
 
 static const wchar_t FAVOURITES[] = L"favourites.txt"; /* a seed on each line */
-#define FAVOURITES_ROOM (FAVOURITES_MOST * 22 + 1)
+#define FAVOURITES_ROOM (FAVOURITES_MOST * (22 + 4 * 9) + 1)
 
-int store_favourites(uint64_t seeds[FAVOURITES_MOST]) {
+typedef struct {
+	uint64_t seed;
+	/* Your own colours or the accent's as they were: those that a seed doesn't give itself. */
+	bool has_colors;
+	uint32_t colors[4];
+} Favourite;
+
+static bool has_changing_colors(uint64_t seed) {
+	int set = seed_is_link(seed) ? -1 : seed_set_of(seed);
+	return set == SET_OWN || set == SET_ACCENT;
+}
+
+static int read_favourites(Favourite list[FAVOURITES_MOST]) {
 	wchar_t path[PATH_ROOM], old[PATH_ROOM];
-	char text[FAVOURITES_ROOM];
 	DWORD length = 0;
 	HANDLE file = store_path(FAVOURITES, path) ? CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE,
 		NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL) : INVALID_HANDLE_VALUE;
 	if (file == INVALID_HANDLE_VALUE) {
 		/* Up to 1.4 they were a line in state.ini, with room for 12. */
+		uint64_t seeds[SEEDS_MOST + 2];
 		get(STATE, L"state", L"favourites", old);
-		return seeds_up_to(old, seeds, FAVOURITES_MOST);
+		int count = seeds_up_to(old, seeds, ARRAYSIZE(seeds));
+		for (int i = 0; i < count; i++) list[i] = (Favourite){.seed = seeds[i]};
+		return count;
 	}
-	if (!ReadFile(file, text, sizeof text - 1, &length, NULL)) length = 0;
+	char *text = malloc(FAVOURITES_ROOM);
+	if (!text || !ReadFile(file, text, FAVOURITES_ROOM - 1, &length, NULL)) length = 0;
 	CloseHandle(file);
-	text[length] = 0;
+	if (text) text[length] = 0;
 	int count = 0;
-	char *end;
-	for (const char *at = text; count < FAVOURITES_MOST; at = end) {
+	for (char *at = text, *end; at && *at && count < FAVOURITES_MOST;) {
 		uint64_t seed = _strtoui64(at, &end, 10);
 		if (end == at) break;
-		seeds[count++] = seed_kept(seed);
+		Favourite one = {.seed = seed_kept(seed), .has_colors = true};
+		for (int i = 0; i < 4; i++) {
+			while (*end == ' ') end++;
+			one.has_colors &= *end >= '0' && *end <= '9';
+			if (one.has_colors) one.colors[i] = (uint32_t)strtoul(end, &end, 10) & 0xffffff;
+		}
+		list[count++] = one;
+		at = strchr(end, '\n');
 	}
+	free(text);
 	return count;
 }
 
 /* Written beside it and then put in its place, so that none are lost if this is cut short. */
-bool store_set_favourites(const uint64_t *seeds, int count) {
+static bool write_favourites(const Favourite *list, int count) {
 	wchar_t path[PATH_ROOM], made[PATH_ROOM];
-	char text[FAVOURITES_ROOM];
 	int length = 0;
 	DWORD written;
-	if (count > FAVOURITES_MOST || !store_path(FAVOURITES, path) || !store_path(L"favourites.new", made)) return false;
-	for (int i = 0; i < count; i++)
-		length += snprintf(&text[length], sizeof text - (size_t)length, "%llu\r\n", (unsigned long long)seed_kept(seeds[i]));
+	char *text = malloc(FAVOURITES_ROOM);
+	if (!text || !store_path(FAVOURITES, path) || !store_path(L"favourites.new", made)) {
+		free(text);
+		return false;
+	}
+	for (int i = 0; i < count; i++) {
+		length += snprintf(&text[length], FAVOURITES_ROOM - (size_t)length, "%llu", (unsigned long long)seed_kept(list[i].seed));
+		for (int k = 0; k < 4 && list[i].has_colors; k++)
+			length += snprintf(&text[length], FAVOURITES_ROOM - (size_t)length, " %lu", (unsigned long)list[i].colors[k]);
+		length += snprintf(&text[length], FAVOURITES_ROOM - (size_t)length, "\r\n");
+	}
 	HANDLE file = CreateFileW(made, GENERIC_WRITE, 0, NULL, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
-	if (file == INVALID_HANDLE_VALUE) return false;
-	bool done = WriteFile(file, text, (DWORD)length, &written, NULL) && written == (DWORD)length;
-	CloseHandle(file);
+	bool done = file != INVALID_HANDLE_VALUE && WriteFile(file, text, (DWORD)length, &written, NULL) && written == (DWORD)length;
+	if (file != INVALID_HANDLE_VALUE) CloseHandle(file);
+	free(text);
 	/* Another process may be reading it just now. */
 	for (int tries = 0; done && !MoveFileExW(made, path, MOVEFILE_REPLACE_EXISTING); tries++) {
 		if (tries == 20) done = false;
@@ -391,34 +459,56 @@ bool store_set_favourites(const uint64_t *seeds, int count) {
 	return done;
 }
 
-int store_change_favourites(const uint64_t *seeds, int count, bool on) {
+int store_favourites(uint64_t seeds[FAVOURITES_MOST]) {
+	Favourite list[FAVOURITES_MOST];
+	int count = read_favourites(list);
+	for (int i = 0; i < count; i++) seeds[i] = list[i].seed;
+	return count;
+}
+
+int store_change_favourites(const uint64_t *seeds, int count, bool on, const Settings *settings) {
 	/* The tray's menu and the settings may both be at it. */
 	HANDLE turn = CreateMutexW(NULL, FALSE, L"Local\\SkifteFavourites");
 	if (turn) WaitForSingleObject(turn, 5000);
-	uint64_t was[FAVOURITES_MOST], now[FAVOURITES_MOST];
-	int had = store_favourites(was), kept = 0, changed = 0;
+	Favourite was[FAVOURITES_MOST], now[FAVOURITES_MOST];
+	int had = read_favourites(was), kept = 0, changed = 0;
 	bool room = true;
 	for (int i = 0; on && i < count; i++) {
 		bool known = false;
-		for (int k = 0; k < had; k++) known |= seeds_alike(was[k], seeds[i]);
-		for (int k = 0; k < kept; k++) known |= seeds_alike(now[k], seeds[i]);
+		for (int k = 0; k < had; k++) known |= seeds_alike(was[k].seed, seeds[i]);
+		for (int k = 0; k < kept; k++) known |= seeds_alike(now[k].seed, seeds[i]);
 		if (known) continue;
-		if (had + kept >= FAVOURITES_MOST) room = false;
-		else now[kept++] = seeds[i]; /* the newest first */
+		if (had + kept >= FAVOURITES_MOST) {
+			room = false;
+			continue;
+		}
+		Favourite one = {.seed = seeds[i], .has_colors = has_changing_colors(seeds[i])};
+		memcpy(one.colors, seed_set_of(one.seed) == SET_OWN ? settings->own_colors : settings->accent_colors, sizeof one.colors);
+		now[kept++] = one; /* the newest first */
 	}
 	changed = kept;
 	for (int i = 0; i < had; i++) {
 		bool gone = false;
-		for (int k = 0; !on && k < count; k++) gone |= seeds_alike(was[i], seeds[k]);
+		for (int k = 0; !on && k < count; k++) gone |= seeds_alike(was[i].seed, seeds[k]);
 		if (gone) changed++;
 		else if (room) now[kept++] = was[i];
 	}
-	int result = !room ? FAVOURITES_NO_ROOM : changed && !store_set_favourites(now, kept) ? 0 : changed;
+	int result = !room ? FAVOURITES_NO_ROOM : changed && !write_favourites(now, kept) ? 0 : changed;
 	if (turn) {
 		ReleaseMutex(turn);
 		CloseHandle(turn);
 	}
 	return result;
+}
+
+/* Gives a favourite the colours it was kept with, if they're ones that change. */
+static void favourite_colors(uint64_t seed, Settings *settings) {
+	if (!has_changing_colors(seed)) return;
+	Favourite list[FAVOURITES_MOST];
+	int count = read_favourites(list);
+	for (int i = 0; i < count; i++)
+		if (list[i].seed == seed && list[i].has_colors)
+			memcpy(seed_set_of(seed) == SET_OWN ? settings->own_colors : settings->accent_colors, list[i].colors, sizeof list[i].colors);
 }
 
 #define ALL_KINDS ((((uint64_t)1 << (KIND_COUNT - 1)) << 1) - 1)
@@ -522,7 +612,11 @@ static bool link_pattern(uint64_t seed, Pattern *pattern) {
 
 Pattern store_pick(const Settings *settings, uint64_t seed, uint64_t *used) {
 	Pattern pattern;
-	if (!seed_is_link(seed)) return settings_pick(settings, seed, used);
+	if (!seed_is_link(seed)) {
+		Settings own = *settings;
+		favourite_colors(seed, &own);
+		return settings_pick(&own, seed, used);
+	}
 	if (link_pattern(seed, &pattern)) {
 		*used = seed;
 		return pattern;

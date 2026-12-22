@@ -10,13 +10,14 @@
 #define TRAY_NEXT (WM_APP + 3) /* take over the settings and change the wallpaper now: to the seed in
                                 * the second value if the first isn't 0 */
 #define TRAY_COPIED (WM_APP + 5) /* so many links were copied */
-#define TRAY_TOLD (WM_APP + 6)   /* something to say, one of these */
+#define TRAY_TOLD (WM_APP + 6)   /* something to say, one of these; and how many, or what a link had that's left out */
 enum { TOLD_ADDED = 1, TOLD_REMOVED, TOLD_NO_FAVOURITE, TOLD_NO_LINK, TOLD_LINK_GONE, TOLD_OFFLINE, TOLD_NEWER_LINK,
-	TOLD_UPDATE, TOLD_FULL, TOLD_OTHER_LINK };
+	TOLD_UPDATE, TOLD_FULL, TOLD_OTHER_LINK, TOLD_LEFT_OUT };
 
 extern const wchar_t *const MINUTES_TEXT[MINUTES_COUNT]; /* MINUTES in words */
 
-int tray_run(HINSTANCE instance);
+/* `by_hand` says where it is once it runs. */
+int tray_run(HINSTANCE instance, bool by_hand);
 
 /* Starts this program again with other words; NULL if it couldn't be. Close the handle. */
 HANDLE start_self(const wchar_t *words);
