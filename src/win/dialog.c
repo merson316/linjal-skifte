@@ -1237,8 +1237,8 @@ static void add_all(void) {
 	static const wchar_t *const own[4] = {L"Background", L"Second colour", L"Third colour", L"Fourth colour"};
 	for (int i = 0; i < 4; i++)
 		add(IDC_OWN + i, T_OWN, P_COLORS, right - 196 + i * 46, dialog.own_y + 11, 38, 38, own[i], NULL);
-	add(IDC_OWN_PICTURE, T_ACTION, P_COLORS, LEFT, dialog.own_y + CARD_H + 8, ACROSS, CARD_H, L"Take them from a picture...",
-		L"A photo, say. Only its colours are used");
+	add(IDC_OWN_PICTURE, T_ACTION, P_COLORS, LEFT, dialog.own_y + CARD_H + 8, ACROSS, CARD_H, L"Take colours from a picture...",
+		L"Picks four from any photo or image");
 	dialog.tall[P_COLORS] = dialog.own_y + 2 * (CARD_H + 8) + 6 - VIEW_TOP;
 
 	/* Seven, so a little closer together. */

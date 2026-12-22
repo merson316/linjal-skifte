@@ -50,7 +50,7 @@ signed: choose "More info", then "Run anyway".
       only the tick changes. "Use this as my wallpaper" puts the previewed pattern on the desktop.
 - [ ] After an update from 1.3 with every pattern ticked, Heat map and Dither are ticked, and marked New until
       they're tried.
-- [ ] Under Colours, click "Your colours 2", then "Take them from a picture..." and choose a photo. The four swatches
+- [ ] Under Colours, click "Your colours 2", then "Take colours from a picture..." and choose a photo. The four swatches
       and the tile get its colours, and the first palette stays.
 - [ ] Right-click a picture in the gallery. Save, Copy this picture and Copy a link are for that one, not the wallpaper.
 - [ ] Set Windows' text size (Accessibility) to 150%. The whole window grows, up to what the screen has room for.
