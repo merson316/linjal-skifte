@@ -135,7 +135,7 @@ foreach ($scale in 100, 125, 150, 175) {
     foreach ($turn in 0..6) {
         if ($turn) { 1..3 | ForEach-Object { [Screen]::mouse_event(0x800, 0, 0, -120, 0) } }
         Start-Sleep -Milliseconds 700
-        foreach ($kind in 0..30) {
+        foreach ($kind in 0..31) {
             $tile = [Screen]::Of([Screen]::GetDlgItem($scroller, 600 + $kind))
             if ($tile.Bottom -gt $view.Bottom -or $tile.Top -lt $view.Top -or $seen[$kind]) { continue }
             $seen[$kind] = $true
@@ -148,7 +148,7 @@ foreach ($scale in 100, 125, 150, 175) {
             $photo.Dispose()
         }
     }
-    Check ($seen.Count -eq 31 -and $blank.Count -eq 0) "its $($seen.Count) tiles have pictures at $scale% (blank: $blank)"
+    Check ($seen.Count -eq 32 -and $blank.Count -eq 0) "its $($seen.Count) tiles have pictures at $scale% (blank: $blank)"
     1..20 | ForEach-Object { [Screen]::mouse_event(0x800, 0, 0, 120, 0) }
     Start-Sleep 1
     $null = [Screen]::SetCursorPos(1, 1)

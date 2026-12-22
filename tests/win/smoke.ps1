@@ -39,8 +39,8 @@ Check ((Run '--render-file', '7') -eq 2) 'refuses missing words'
 Write-Host '--- time to draw and save 3840 x 2160'
 $kinds = 'Triangles', 'Shards', 'Splinters', 'Cells', 'Squares', 'Hexagons', 'Cubes', 'Bricks',
     'Herringbone', 'Chevrons', 'Quilt', 'Penrose', 'Stripes', 'Rays', 'Waves', 'Peaks', 'Steps', 'Rings', 'Plaid', 'Scales',
-    'Arches', 'Colour wash', 'Bubbles', 'Dots', 'Blobs', 'Confetti', 'Contours', 'Truchet', 'Flow', 'Heat map', 'Dither'
-$seeds = 6, 13, 46, 4, 41, 16, 7, 19, 65, 89, 55, 47, 261, 63, 1, 15, 10, 12, 58, 108, 36, 57, 0, 2, 11, 32, 3, 23, 21, 24, 5 # the first of each kind
+    'Arches', 'Colour wash', 'Bubbles', 'Dots', 'Blobs', 'Confetti', 'Contours', 'Truchet', 'Flow', 'Heat map', 'Dither', 'Nu Industrial'
+$seeds = 6, 13, 46, 4, 41, 16, 7, 19, 65, 89, 55, 47, 261, 63, 1, 15, 10, 12, 58, 108, 36, 57, 8, 0, 9, 27, 3, 23, 21, 24, 28, 5 # the first of each kind
 for ($i = 0; $i -lt $kinds.Count; $i++) {
     # The machine is shared and stalls now and then: the best of three counts.
     $all = @()
@@ -548,9 +548,9 @@ Check (-not [Native]::IsWindowVisible([Native]::GetDlgItem((Dialog), 135))) 'and
 $null = [Native]::PostMessage((Dialog), 0x111, 2, 0)
 Check (Until { (Dialog) -eq 0 } 10) 'which Close closes, as there is nothing to save'
 function Seen { "$((Get-Content (Join-Path $data 'state.ini')) -match '^kinds-seen=')" }
-Check ((Seen) -eq 'kinds-seen=2147483647') 'all the patterns there are are seen at the first start'
+Check ((Seen) -eq 'kinds-seen=4294967295') 'all the patterns there are are seen at the first start'
 # As if Penrose had come with an update.
-$null = [Native]::WritePrivateProfileString('state', 'kinds-seen', '2145386495', (Join-Path $data 'state.ini'))
+$null = [Native]::WritePrivateProfileString('state', 'kinds-seen', '4292870143', (Join-Path $data 'state.ini'))
 $null = Start-Process $exe
 Check (Until { (Dialog) -ne 0 } 10) 'a second start opens the settings'
 Start-Sleep 1
@@ -581,7 +581,7 @@ $null = [Native]::PostMessage((Dialog), 0x100, 0x26, 0)
 $null = [Native]::PostMessage((Dialog), 0x100, 0x0d, 0)
 $copied = Until { "$(Get-Clipboard)" -like 'https://linjal.app/*' } 10
 Check ($menu -and $copied -and (Link-Json) -like '*"kind":"penrose"*') "a right click on the preview copies a link to it ($menu, $copied)"
-Check ((Seen) -eq 'kinds-seen=2147483647') 'a new pattern is marked until it is tried'
+Check ((Seen) -eq 'kinds-seen=4294967295') 'a new pattern is marked until it is tried'
 $null = [Native]::PostMessage((Dialog), 0x111, 401, 0)
 Start-Sleep 1
 1..20 | ForEach-Object { $null = [Native]::PostMessage((Dialog), 0x20a, -7864320, 0) }
