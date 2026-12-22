@@ -18,6 +18,7 @@
 #include "ui.h"
 #include "update.h"
 
+#define GALLERY_STALE (WM_APP + 2) /* from another process of Skifte's */
 #define PICTURE (WM_APP + 1) /* one is drawn: its number, and the pixels to keep or free */
 #define PREVIEW KIND_COUNT   /* its number; the kinds' own come first */
 #define RECENT_SHOWN 6
@@ -1463,9 +1464,12 @@ static void choose_group(int group, bool on) {
 static void fill_gallery(void) {
 	uint64_t seeds[HISTORY_MOST], favourites[FAVOURITES_MOST];
 	int count = store_any_history(seeds), favourite_count = store_favourites(favourites);
+	uint64_t before[GALLERY_COUNT];
+	memcpy(before, dialog.gallery, sizeof before);
 	memset(dialog.gallery, 0, sizeof dialog.gallery);
 	for (int i = 0; i < RECENT_SHOWN && i < count; i++) dialog.gallery[i] = seeds[i];
 	for (int i = 0; i < favourite_count; i++) dialog.gallery[RECENT_SHOWN + i] = favourites[i];
+	if (memcmp(before, dialog.gallery, sizeof before) == 0) return;
 	dialog.gallery_changed = true;
 	want_pictures(false);
 	show_page(dialog.page);
@@ -1665,6 +1669,10 @@ static INT_PTR CALLBACK on_message(HWND window, UINT message, WPARAM w, LPARAM l
 	case WM_HSCROLL: slid((HWND)l); return TRUE;
 	case WM_CONTEXTMENU: gallery_menu((HWND)w); return TRUE;
 	case PICTURE: keep_picture(w & 0xff, (int)(w >> 8), (uint32_t *)l); return TRUE;
+	case GALLERY_STALE:
+		fill_gallery();
+		repaint(IDC_HEART);
+		return TRUE;
 	case WM_DPICHANGED:
 		place_window(LOWORD(w), (const RECT *)l);
 		want_pictures(true);
@@ -1680,6 +1688,11 @@ static INT_PTR CALLBACK on_message(HWND window, UINT message, WPARAM w, LPARAM l
 	case WM_DESTROY: stop_artist(); return TRUE;
 	}
 	return FALSE;
+}
+
+void dialog_gallery_changed(void) {
+	HWND open = FindWindowW(DIALOG_CLASS, NULL);
+	if (open) PostMessageW(open, GALLERY_STALE, 0, 0);
 }
 
 int dialog_run(HINSTANCE instance, HWND owner) {

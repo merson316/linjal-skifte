@@ -92,10 +92,16 @@ Pattern settings_pick_like(const Settings *settings, int kind, int set, uint64_t
  * exact. Colours that seeds can't give, or -1, are any of those chosen. */
 Pattern settings_try(const Settings *settings, int kind, int set, uint64_t seed, uint64_t *used);
 
+/* A seed that stands for a link's pattern, kept by its number elsewhere. */
+#define SEED_LINK ((uint64_t)0xff << 48)
+static inline uint64_t seed_link(uint32_t number) { return SEED_LINK | number; }
+static inline bool seed_is_link(uint64_t seed) { return (seed & SEED_LINK) == SEED_LINK; }
+
 /* A seed as it's written in files, and back. There it says how many changes there had been when it
  * was thrown, so that the first ones, which say nothing, are read as such and no later change
  * makes another of it. */
 static inline uint64_t seed_kept(uint64_t seed) {
+	if (seed_is_link(seed)) return seed_link((uint32_t)seed); /* no throw gave it */
 	uint64_t changes = seed >> 32 & 0xffff;
 	return seed >> 48 << 48 | (uint32_t)seed | (changes < SEED_CHANGES ? SEED_CHANGES - changes : 0) << 32;
 }
@@ -104,11 +110,6 @@ static inline uint64_t seed_kept(uint64_t seed) {
  * seed's version (bits 48 and on), and it's -1 if there's none. */
 uint64_t seed_exact(uint64_t seed, int set);
 int seed_set_of(uint64_t seed);
-
-/* A seed that stands for a link's pattern, kept by its number elsewhere. */
-#define SEED_LINK ((uint64_t)0xff << 48)
-static inline uint64_t seed_link(uint32_t number) { return SEED_LINK | number; }
-static inline bool seed_is_link(uint64_t seed) { return (seed & SEED_LINK) == SEED_LINK; }
 
 /* Dimmer at night, if wanted, by the minute of the day. */
 #define NIGHT_STARTS (20 * 60)

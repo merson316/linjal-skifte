@@ -51,6 +51,7 @@ static int render(enum Render what, const uint64_t *wanted) {
 	SetPriorityClass(GetCurrentProcess(), BELOW_NORMAL_PRIORITY_CLASS);
 	if (!com_start()) return EXIT_FAILED;
 	bool done = desktop_render(what, wanted);
+	dialog_gallery_changed();
 	if (what == RENDER_NEXT && store_load().lock_screen) lock_next();
 	return done ? EXIT_DONE : EXIT_FAILED;
 }
@@ -93,6 +94,7 @@ static void tell_tray(WPARAM what, LPARAM value) {
 
 static int favourite(void) {
 	int changed = com_start() ? desktop_favourite() : 0;
+	if (changed) dialog_gallery_changed();
 	tell_tray(changed > 0 ? TOLD_ADDED : changed < 0 ? TOLD_REMOVED : TOLD_NO_FAVOURITE, 0);
 	return changed ? EXIT_DONE : EXIT_FAILED;
 }
