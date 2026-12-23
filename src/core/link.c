@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "kinds.h"
 #include "num.h"
 #include "own.h"
 #include "raster.h"
@@ -42,21 +43,15 @@ static bool put_base64(const char *text, char *out, size_t room) {
 
 /* --- Reading one --- */
 
-#define JSON_MOST 12000 /* letters of a link's pattern, a grid of them included */
+#define JSON_MOST 24000 /* letters of a link's pattern, a grid of them included */
 #define COUNT_MOST 800 /* as far as Linjal's own slider goes */
 #define DEPTH_MOST 16
-#define KEYS_MOST 48
-
-typedef struct {
-	const char *at;
-	int depth;
-} Reader;
 
 static void spaces(Reader *r) {
 	while (*r->at == ' ' || *r->at == '\t' || *r->at == '\n' || *r->at == '\r') r->at++;
 }
 
-static bool next_is(Reader *r, char c) {
+bool next_is(Reader *r, char c) {
 	spaces(r);
 	if (*r->at != c) return false;
 	r->at++;
@@ -64,7 +59,7 @@ static bool next_is(Reader *r, char c) {
 }
 
 /* A string, kept if there's room: what doesn't fit is cut short. */
-static bool read_string(Reader *r, char *out, size_t room) {
+bool read_string(Reader *r, char *out, size_t room) {
 	if (!next_is(r, '"')) return false;
 	size_t length = 0;
 	while (*r->at && *r->at != '"') {
@@ -83,7 +78,7 @@ static bool read_string(Reader *r, char *out, size_t room) {
 	return *r->at++ == '"';
 }
 
-static bool read_number(Reader *r, double *value) {
+bool read_number(Reader *r, double *value) {
 	spaces(r);
 	char *end;
 	*value = strtod(r->at, &end);
@@ -92,7 +87,7 @@ static bool read_number(Reader *r, double *value) {
 	return true;
 }
 
-static bool read_word(Reader *r, const char *word) {
+bool read_word(Reader *r, const char *word) {
 	spaces(r);
 	size_t length = strlen(word);
 	if (strncmp(r->at, word, length) != 0) return false;
@@ -125,19 +120,12 @@ static bool skip_value(Reader *r) {
 	return true;
 }
 
-/* An object's members: their names, and where their values start. */
-typedef struct {
-	char names[KEYS_MOST][24];
-	const char *values[KEYS_MOST];
-	int count;
-} Members;
-
-static bool read_object(Reader *r, Members *m) {
+bool read_object(Reader *r, Members *m) {
 	m->count = 0;
 	if (!next_is(r, '{')) return false;
 	if (next_is(r, '}')) return true;
 	do {
-		char name[24];
+		char name[NAME_ROOM];
 		if (!read_string(r, name, sizeof name) || !next_is(r, ':')) return false;
 		spaces(r);
 		if (m->count < KEYS_MOST) {
@@ -150,7 +138,7 @@ static bool read_object(Reader *r, Members *m) {
 }
 
 /* Where a member's value starts, if it's there. */
-static bool member(const Members *m, const char *name, Reader *r) {
+bool member(const Members *m, const char *name, Reader *r) {
 	for (int i = 0; i < m->count; i++)
 		if (strcmp(m->names[i], name) == 0) {
 			*r = (Reader){m->values[i], 0};
@@ -160,14 +148,14 @@ static bool member(const Members *m, const char *name, Reader *r) {
 }
 
 /* A number from least to most, if it's there; false if it's something else. */
-static bool number_of(const Members *m, const char *name, double least, double most, double *value) {
+bool number_of(const Members *m, const char *name, double least, double most, double *value) {
 	Reader r;
 	if (!member(m, name, &r)) return true;
 	return read_number(&r, value) && *value >= least && *value <= most;
 }
 
 /* One of the names given: read, not a name, or one Skifte doesn't know (newer). */
-static enum LinkRead name_of(const Members *m, const char *name, const char *const *names, int count, int *value) {
+enum LinkRead name_of(const Members *m, const char *name, const char *const *names, int count, int *value) {
 	Reader r;
 	char text[24];
 	if (!member(m, name, &r)) return LINK_READ;
@@ -180,7 +168,7 @@ static enum LinkRead name_of(const Members *m, const char *name, const char *con
 	return LINK_NEWER;
 }
 
-static bool color_of(const char *text, Rgba *color) {
+bool color_of(const char *text, Rgba *color) {
 	size_t length = strlen(text);
 	if (text[0] != '#' || (length != 4 && length != 7 && length != 9)) return false;
 	for (size_t i = 1; i < length; i++)
@@ -236,7 +224,7 @@ static bool shares_of(const Members *m, Pattern *p, bool *any) {
 }
 
 /* The numbers that only one kind has, each kept as it is if it isn't said. */
-static bool own_of(const Members *m, const OwnGroup *group, void *held) {
+bool own_of(const Members *m, const OwnGroup *group, void *held) {
 	for (int i = 0; i < group->count; i++) {
 		const Own *own = &group->own[i];
 		double *value = own_at(held, own);
@@ -245,7 +233,7 @@ static bool own_of(const Members *m, const OwnGroup *group, void *held) {
 	return true;
 }
 
-static bool flag_of(const Members *m, const char *name, bool *value) {
+bool flag_of(const Members *m, const char *name, bool *value) {
 	Reader r;
 	if (!member(m, name, &r)) return true;
 	*value = read_word(&r, "true");
@@ -253,7 +241,7 @@ static bool flag_of(const Members *m, const char *name, bool *value) {
 }
 
 /* The next object of a list, with its name: LINK_READ if there's one, `*more` false at the end. */
-static bool next_item(Reader *r, bool first, Members *m, char id[ID_ROOM], bool *more) {
+bool next_item(Reader *r, bool first, Members *m, char id[ID_ROOM], bool *more) {
 	*more = false;
 	if (first ? next_is(r, ']') : !next_is(r, ',')) return first || next_is(r, ']');
 	Reader name;
@@ -432,7 +420,8 @@ static enum LinkRead pattern_from(const Members *m, int version, Pattern *p) {
 		.line_width = 1, .center_x = 0.5, .center_y = 0.5, .seed = 1, .set = SET_LINK, .color_count = 4,
 		.colors = {{0x1d, 0x1b, 0x4b, 255}, {0x7a, 0x3c, 0xff, 255}, {0xff, 0x3d, 0x81, 255}, {0xff, 0xc5, 0x3d, 255}},
 		.finish = USUAL_FINISH, .dither = dither_default(), .heat = heat_default(),
-		.industrial = industrial_default()};
+		.industrial = industrial_default(), .sashiko = sashiko_default(), .ridgelines = ridgelines_default(),
+		.weave = weave_default(), .one_line = one_line_default()};
 	int kind = 0, coloring = 0, shape = 0, line = 0, mark = 0;
 	const char *kinds[KIND_COUNT];
 	for (int i = 0; i < KIND_COUNT; i++) kinds[i] = KINDS[i].id;
@@ -506,7 +495,14 @@ static enum LinkRead pattern_from(const Members *m, int version, Pattern *p) {
 	p->center_x = center[0];
 	p->center_y = center[1];
 	p->seed = (uint32_t)(int64_t)seed;
-	return LINK_READ;
+	/* These go by the rest as well. */
+	switch (p->kind) {
+	case K_SASHIKO: return sashiko_from(m, p);
+	case K_RIDGELINES: return ridgelines_from(m, p);
+	case K_WEAVE: return weave_from(m, p);
+	case K_ONE_LINE: return one_line_from(m, p);
+	default: return LINK_READ;
+	}
 }
 
 static int letter_value(char c) {
@@ -549,6 +545,10 @@ enum LinkRead link_read_how(const char *link, Pattern *pattern) {
 	if (member(&top, "grid", &p) && read_object(&p, &grid) && !flag_of(&grid, "enabled", &is_grid)) return LINK_NOT;
 	if (is_grid) return LINK_OTHER;
 	enum LinkRead read = pattern_from(&inner, (int)version, pattern);
+	/* A tile that repeats without a seam is made in another way, which Skifte doesn't have. */
+	bool repeats = false;
+	if (!flag_of(&inner, "repeats", &repeats)) return LINK_NOT;
+	if (read == LINK_READ && repeats) return LINK_OTHER;
 	/* What Skifte doesn't draw is said, not only left out. */
 	double margin = 0;
 	number_of(&inner, "margin", 0, 1e9, &margin);
@@ -590,13 +590,7 @@ bool link_from_short(const char *answer, char *link, size_t room) {
 
 /* --- Making one --- */
 
-typedef struct {
-	char *text;
-	size_t at, room;
-	bool full;
-} Writer;
-
-__attribute__((format(printf, 2, 3))) static void put(Writer *w, const char *format, ...) {
+void put(Writer *w, const char *format, ...) {
 	va_list values;
 	va_start(values, format);
 	int length = vsnprintf(w->text + w->at, w->room - w->at, format, values);
@@ -605,7 +599,7 @@ __attribute__((format(printf, 2, 3))) static void put(Writer *w, const char *for
 	else w->at += (size_t)length;
 }
 
-static void put_own(Writer *w, const OwnGroup *group, const void *held, const char *before) {
+void put_own(Writer *w, const OwnGroup *group, const void *held, const char *before) {
 	for (int i = 0; i < group->count; i++)
 		put(w, "%s\"%s\":%.10g", i ? "," : before, group->own[i].name, *own_at((void *)held, &group->own[i]) + 0.0);
 }
@@ -718,6 +712,10 @@ bool link_make(const Pattern *pattern, int percent, int screen_w, int screen_h, 
 	if (p.kind == K_HEATMAP) put_heat(&w, &p.heat);
 	if (p.kind == K_DITHER) put_dither(&w, &p.dither);
 	if (p.kind == K_INDUSTRIAL) put_industrial(&w, &p.industrial);
+	if (p.kind == K_SASHIKO) sashiko_put(&w, &p);
+	if (p.kind == K_RIDGELINES) ridgelines_put(&w, &p);
+	if (p.kind == K_WEAVE) weave_put(&w, &p);
+	if (p.kind == K_ONE_LINE) one_line_put(&w, &p);
 	put(&w, "},\"width\":%.0f,\"height\":%.0f}", js_round(width * fit), js_round(height * fit));
 	if (w.full) return false;
 	strcpy(link, PAGE);

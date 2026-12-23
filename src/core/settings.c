@@ -10,8 +10,8 @@ const int SECONDS[SECONDS_COUNT] = {10, 30, 60, 300};
 const int FADES[FADES_COUNT] = {0, 1000, 3000};
 const int FAVOURITES_PERCENT[FAVOURITES_CHOICES] = {0, 20, 50, 100};
 
-/* A bit for each of so many: at least one, and at most 32. */
-#define ALL(count) (((uint32_t)2 << ((count) - 1)) - 1)
+/* A bit for each of so many: at least one, and at most 64. */
+#define ALL(count) (((uint64_t)2 << ((count) - 1)) - 1)
 
 Settings settings_default(void) {
 	return (Settings){.wallpaper_minutes = 60, .saver_seconds = 30, .kinds = ALL(KIND_COUNT),
@@ -63,14 +63,14 @@ void settings_fix(Settings *s) {
 	if (s->night_to < 0 || s->night_to >= 24 * 60) s->night_to = usual.night_to;
 }
 
-void settings_from_old(uint32_t *kinds, uint32_t *sets) {
+void settings_from_old(uint64_t *kinds, uint32_t *sets) {
 	*kinds = *kinds == ALL(OLD_KIND_COUNT) ? ALL(KIND_COUNT) : *kinds & ALL(OLD_KIND_COUNT);
 	/* Woodland, the second, has gone. */
 	if (*sets == ALL(OLD_SET_COUNT)) *sets = ALL(SET_COUNT);
 	else *sets = (*sets & 1) | (*sets & ALL(OLD_SET_COUNT)) >> 2 << 1;
 }
 
-uint32_t settings_more_kinds(uint32_t kinds, int known) {
+uint64_t settings_more_kinds(uint64_t kinds, int known) {
 	if (known < 1 || known >= KIND_COUNT) return kinds;
 	return (kinds & ALL(known)) == ALL(known) ? ALL(KIND_COUNT) : kinds & ALL(known);
 }
@@ -216,7 +216,7 @@ Pattern settings_pick_like(const Settings *settings, int kind, int set, uint64_t
 
 Pattern settings_try(const Settings *settings, int kind, int set, uint64_t seed, uint64_t *used) {
 	Settings s = *settings;
-	s.kinds = 1u << kind;
+	s.kinds = (uint64_t)1 << kind;
 	if (set_is_offered(set)) {
 		s.sets = s.own = 0;
 		s.made_up = s.accent = false;

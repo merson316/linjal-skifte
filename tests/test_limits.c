@@ -68,7 +68,7 @@ int main(void) {
 	CHECK(of("waves", deep, &p) == LINK_NOT);
 	memset(deep + at, '[', 14), memset(deep + at + 14, ']', 14), deep[at + 28] = 0;
 	CHECK(of("waves", deep, &p) == LINK_READ);
-	CHECK(with("waves", "\"later\":[", "1111111111", 1500, "]", &p) == LINK_OTHER);
+	CHECK(with("waves", "\"later\":[", "1111111111", 3000, "]", &p) == LINK_OTHER);
 	link_of("{\"pattern\":{\"kind\":\"waves\"}}\0", 29, link);
 	CHECK(link_read_how(link, &p) == LINK_NOT);
 	/* So fine, or so many, that it could take minutes to draw. */

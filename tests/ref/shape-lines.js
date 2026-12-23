@@ -1,4 +1,5 @@
 // A drawing as lines of numbers, the same as tools/dump.c prints for a scene of Skifte's.
+import { resolvePaint } from "../src/doc/paint.ts";
 import { APART } from "../src/doc/patternParts.ts";
 const full = (c) => (c.length === 7 ? `${c}ff` : c);
 // The same cutting of curves as scene.c: to within 0.05 of where they lie.
@@ -21,6 +22,17 @@ const partsOf = ({ points, edges }) => {
 			: [a] };
 	});
 };
+// A paint of its own: where it starts and ends, or its middle and reach, and its stops.
+const paintOf = (shape, paint) => {
+	const spots = partsOf(shape).flatMap(({ spots: some, to }) => [...some, to]);
+	const range = (k, pick) => spots.reduce((most, at) => pick(most, at[k]), spots[0][k]);
+	const box = { minX: range(0, Math.min), minY: range(1, Math.min), maxX: range(0, Math.max), maxY: range(1, Math.max) };
+	const { kind, x1, y1, x2, y2, cx, cy, r, stops } = resolvePaint(paint, box, 0);
+	return [kind, ...(kind === "linear" ? [x1, y1, x2, y2] : [cx, cy, r]), ...stops.flatMap((stop) => [stop.offset, full(stop.color)])];
+};
+// Truchet's lines and the like go by an angle alone, over the whole box, with their colors evenly along it.
+const isRamp = ({ kind, gradientLine, stops }) => kind === "linear" && !gradientLine &&
+	stops.every((stop, i) => Math.abs(stop.offset - i / (stops.length - 1)) < 1e-9);
 const outlinesOf = (shape) => {
 	const outlines = [];
 	let end = null;
@@ -60,24 +72,24 @@ export const linesOf = (shapes, w, h) => {
 			lines.push(...specksOf(shape));
 			continue;
 		}
-		if (shape.edges[0]?.color) {
+		if (shape.edges[0]?.color || shape.edges[0]?.width) {
 			// A colour and width of their own: as many lines, the coolest first.
 			const styles = Map.groupBy(shape.edges, (edge) => `${edge.color}|${edge.width}`);
 			for (const edges of styles.values()) {
-				const sides = partsOf({ points: shape.points, edges }).map(({ spots: [a], to }) => [a, to]);
-				lines.push(["line", opacity, edges[0].width, stroke.cap, stroke.dashLength, stroke.dashGap, 0,
-					full(edges[0].color), ...sums(sides)]);
+				const sides = partsOf({ points: shape.points, edges }).flatMap(({ spots, to }) => spots.map((a, i) => [a, spots[i + 1] ?? to]));
+				lines.push(["line", opacity, edges[0].width ?? stroke.width, stroke.cap, stroke.dashLength, stroke.dashGap, 0,
+					...(edges[0].color ? [full(edges[0].color)] : stroke.paint.kind === "solid" ? [full(stroke.paint.color)] : paintOf(shape, stroke.paint)), ...sums(sides)]);
 			}
 			continue;
 		}
-		if (fill?.kind === "radial") {
+		if (fill?.kind === "radial" && shape.name.startsWith("Patch ")) {
 			lines.push(["radial", fill.stops[0].color.slice(0, 7) + "ff", fill.gradientCenter[0] * w,
 				fill.gradientCenter[1] * h, fill.gradientRadius * Math.max(w, h)]);
 			continue;
 		}
 		if (fill) {
 			const outlines = outlinesOf(APART.get(shape.edges[0]?.id) ?? shape), all = outlines.flat();
-			lines.push(["fill", full(fill.color), opacity, outlines.length, all.length,
+			lines.push(["fill", ...(fill.kind === "solid" ? [full(fill.color)] : paintOf(shape, fill)), opacity, outlines.length, all.length,
 				Object.values(shape.surfaces).filter((one) => one === null).length,
 				outlines.reduce((s, o) => s + Math.abs(areaOf(o)), 0),
 				...sums(outlines.flatMap((o) => o.map((a, i) => [a, o[(i + 1) % o.length]])))]);
@@ -85,7 +97,7 @@ export const linesOf = (shapes, w, h) => {
 		if (stroke.enabled) {
 			const sides = partsOf(shape).flatMap(({ spots, to }) => spots.map((a, i) => [a, spots[i + 1] ?? to]));
 			lines.push(["line", opacity, stroke.width, stroke.cap, stroke.dashLength, stroke.dashGap,
-				stroke.widthProfile.length, ...(stroke.paint.kind === "linear"
+				stroke.widthProfile.length, ...(stroke.paint.kind !== "solid" && !isRamp(stroke.paint) ? paintOf(shape, stroke.paint) : stroke.paint.kind === "linear"
 					? [stroke.paint.gradientAngle, ...stroke.paint.stops.map((stop) => full(stop.color))] : [full(stroke.paint.color)]),
 				...sums(sides)]);
 		}

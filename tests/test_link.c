@@ -194,7 +194,7 @@ static void reads_each_version(void) {
 		p.left_out == LEFT_MARGIN);
 	CHECK(read_json("{\"v\":3,\"pattern\":{\"kind\":\"waves\",\"margin\":0,\"borders\":[]}}", &p) == LINK_READ && p.left_out == 0);
 	/* Newer than Skifte knows: a version, a kind, a style or another name it hasn't met. */
-	CHECK(read_json("{\"v\":5,\"pattern\":{\"kind\":\"waves\",\"colors\":[\"#000000\"]}}", &p) == LINK_NEWER);
+	CHECK(read_json("{\"v\":9,\"pattern\":{\"kind\":\"waves\",\"colors\":[\"#000000\"]}}", &p) == LINK_NEWER);
 	/* Version 4 only added Nu Industrial: the others are as they were. */
 	CHECK(read_json("{\"v\":4,\"pattern\":{\"kind\":\"nuIndustrial\",\"variant\":\"sheet\",\"colors\":[\"#000000\"]}}", &p) == LINK_READ &&
 		p.kind == K_INDUSTRIAL && p.industrial.hero_count == 1 && p.industrial.composition == COMPOSED_AUTO);
@@ -205,6 +205,9 @@ static void reads_each_version(void) {
 		"\"grid\":{\"enabled\":false,\"kindsAsOf\":4,\"ownTiles\":{}}}", &p) == LINK_READ && p.kind == K_WAVES);
 	CHECK(read_json("{\"v\":4,\"pattern\":{\"kind\":\"contours\",\"variant\":\"outlined\","
 		"\"colors\":[\"#000000\",\"#ffffff\"]}}", &p) == LINK_READ && p.variant == V_CONTOUR_BANDS && !p.has_lines);
+	/* Versions 5 to 8 only added kinds. One that repeats without a seam isn't drawn as if it didn't. */
+	CHECK(read_json("{\"v\":8,\"pattern\":{\"kind\":\"waves\",\"repeats\":false}}", &p) == LINK_READ);
+	CHECK(read_json("{\"v\":8,\"pattern\":{\"kind\":\"waves\",\"repeats\":true}}", &p) == LINK_OTHER);
 	CHECK(read_json("{\"v\":2,\"pattern\":{\"kind\":\"spirals\",\"colors\":[\"#000000\"]}}", &p) == LINK_NEWER);
 	CHECK(read_json("{\"v\":2,\"pattern\":{\"kind\":\"waves\",\"variant\":\"zigzag\",\"colors\":[\"#000000\"]}}", &p) == LINK_NEWER);
 	CHECK(read_json("{\"v\":2,\"pattern\":{\"kind\":\"waves\",\"lineStyle\":\"wavy\",\"colors\":[\"#000000\"]}}", &p) == LINK_NEWER);
@@ -241,6 +244,7 @@ static void copies_a_full_heat_map(void) {
 		p.heat.connections[i].stop_count = MOST_HOTSPOTS;
 		memset(p.heat.connections[i].id, 'a', ID_ROOM - 1);
 	}
+	for (int i = 0; i < p.heat.point_count; i++) memset(p.heat.points[i].id, 'b', ID_ROOM - 1);
 	p.heat.connection_count = MOST_CONNECTIONS;
 	CHECK(!link_make(&p, 100, 1920, 1080, link));
 }
@@ -250,7 +254,7 @@ static void reads_every_fixture(void) {
 	FILE *file = fopen("tests/fixtures/link.txt", "r");
 	CHECK(file != NULL);
 	if (!file) return;
-	char line[2048], link[2100];
+	static char line[LINK_ROOM], link[LINK_ROOM + 32];
 	int lines = 0;
 	while (fgets(line, sizeof line, file)) {
 		char *hash = strrchr(line, ' ');

@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "core/link.h"
+#include "core/kinds.h"
 #include "core/color.h"
 #include "core/mesh.h"
 #include "core/num.h"
@@ -37,7 +38,7 @@ static void dump_num(void) {
 	for (int i = 0; i < 3; i++) printf("hash %.17f\n", hash_unit(texts[i]));
 }
 
-enum Age { FIRST, V1, V13, V14, V15, NOW };
+enum Age { FIRST, V1, V13, V14, V15, V16, NOW };
 
 static void print_own(const OwnGroup *group, const void *held, int from) {
 	for (int i = from; i < group->count; i++) printf(" %.17g", *own_at((void *)held, &group->own[i]));
@@ -87,12 +88,29 @@ static void print_options(uint32_t seed, const Pattern *p, enum Age age) {
 		printf(" %d %s", hero->has_callouts, GUIDES_NAMES[n->guides[0].style]);
 		print_own(&OWN_GUIDE, &n->guides[0], 0);
 	}
+	if (p->kind > K_INDUSTRIAL) {
+		/* What a link says of them, in words. */
+		char text[24000] = "";
+		Writer w = {text, 0, sizeof text, false};
+		if (p->kind == K_SASHIKO) sashiko_put(&w, p);
+		if (p->kind == K_RIDGELINES) ridgelines_put(&w, p);
+		if (p->kind == K_WEAVE) weave_put(&w, p);
+		if (p->kind == K_ONE_LINE) one_line_put(&w, p);
+		for (char *at = text; *at; at++)
+			if (strchr("{}[],:\"", *at)) *at = ' ';
+		printf(" %s", text);
+	}
 	printf("\n");
 }
 
-/* Linjal lists its newest kinds last, whatever family they're of. */
-static enum Kind listed_kind(int i) {
-	if (i >= V13_KIND_COUNT) return (enum Kind)i;
+/* Linjal lists its newer kinds after the first ones, whatever family they're of. */
+static enum Kind listed_kind(int i, enum Age age) {
+	static const enum Kind LATER[] = {K_HEATMAP, K_RIDGELINES, K_DITHER, K_INDUSTRIAL, K_SASHIKO, K_WEAVE, K_ONE_LINE};
+	_Static_assert(sizeof LATER / sizeof *LATER == KIND_COUNT - V13_KIND_COUNT, "all of them are listed");
+	for (int k = 0, at = V13_KIND_COUNT; k < KIND_COUNT - V13_KIND_COUNT; k++) {
+		if (KINDS[LATER[k]].since > (age == V15 ? 15 : age == V16 ? 16 : 99)) continue;
+		if (at++ == i) return LATER[k];
+	}
 	for (int k = 0, at = 0; k < KIND_COUNT; k++)
 		if (!KINDS[KIND_ORDER[k]].since && at++ == i) return KIND_ORDER[k];
 	return K_TRIANGLES;
@@ -104,6 +122,7 @@ static Pattern thrown(uint32_t seed, const enum Kind *kind, enum Age age) {
 	if (age == V13) return pattern_random_v13(seed, kind);
 	if (age == V14) return pattern_random_v14(seed, kind);
 	if (age == V15) return pattern_random_v15(seed, kind);
+	if (age == V16) return pattern_random_v16(seed, kind);
 	return kind ? pattern_random_of(seed, *kind) : pattern_random(seed);
 }
 
@@ -112,13 +131,14 @@ static void print_all_options(enum Age age) {
 	for (uint32_t s = 0; s < 2000; s++) p = thrown(s, NULL, age), print_options(s, &p, age);
 	for (uint64_t s = 4294000000u; s <= 4294967295u; s += 9973)
 		p = thrown((uint32_t)s, NULL, age), print_options((uint32_t)s, &p, age);
-	for (int i = 0; i < (age == NOW ? KIND_COUNT : age == V15 ? V15_KIND_COUNT : V13_KIND_COUNT); i++) {
-		enum Kind kind = listed_kind(i);
+	for (int i = 0; i < (age == NOW ? KIND_COUNT : age == V16 ? V16_KIND_COUNT : age == V15 ? V15_KIND_COUNT : V13_KIND_COUNT); i++) {
+		enum Kind kind = listed_kind(i, age);
 		for (uint32_t s = 0; s < 40; s++) p = thrown(s, &kind, age), print_options(s, &p, age);
 	}
 }
 
 static void dump_options(void) { print_all_options(NOW); }
+static void dump_v16_options(void) { print_all_options(V16); }
 static void dump_v15_options(void) { print_all_options(V15); }
 static void dump_v13_options(void) { print_all_options(V13); }
 static void dump_v1_options(void) { print_all_options(V1); }
@@ -354,6 +374,17 @@ static void print_item(const Item *item) {
 		printf(" %s %d %.17g %.17g %.17g %.17g\n", CAPS[item->cap], item->spot_count, sums.x, sums.y, width, sums.length);
 		return;
 	}
+	/* One's own: where it starts and ends, or its middle and reach, and its stops. */
+	const Paint *paint = item->paint;
+	char painted[2000] = "";
+	if (paint) {
+		int at = paint->radial ? sprintf(painted, " radial %.17g %.17g %.17g", paint->from.x, paint->from.y, paint->radius) :
+			sprintf(painted, " linear %.17g %.17g %.17g %.17g", paint->from.x, paint->from.y, paint->to.x, paint->to.y);
+		for (int i = 0; i < paint->count && at < 1900; i++) {
+			Rgba c = paint->stops[i].color;
+			at += sprintf(painted + at, " %.17g #%02x%02x%02x%02x", paint->stops[i].offset, c.r, c.g, c.b, c.a);
+		}
+	}
 	if (item->type == I_FILL) {
 		int points = 0, hollows = 0;
 		double area = 0;
@@ -365,14 +396,16 @@ static void print_item(const Item *item) {
 			for (int at = 0; at < one.n; at++) add_to(&sums, one.p[at], one.p[(at + 1) % one.n]);
 		}
 		printf("fill");
-		print_color(item->color);
+		if (paint) printf("%s", painted);
+		else print_color(item->color);
 		printf(" %g %d %d %d %.17g", item->opacity, item->shape.n, points, hollows, area);
 	} else {
 		printf("line %g %.17g %s %.17g %.17g %d", item->opacity, item->width, CAPS[item->cap],
 			item->dash, item->gap, item->tapers ? 3 : 0);
-		if (item->ramp_count) printf(" %g", item->ramp_angle);
+		if (paint) printf("%s", painted);
+		else if (item->ramp_count) printf(" %g", item->ramp_angle);
 		else print_color(item->color);
-		for (int i = 0; i < item->ramp_count; i++) print_color(item->ramp[i]);
+		for (int i = 0; i < item->ramp_count && !paint; i++) print_color(item->ramp[i]);
 		for (int i = 0; i < item->chain_count; i++) {
 			const Chain *c = &item->chains[i];
 			for (int k = 0; k < c->n - !c->closed; k++) add_to(&sums, c->p[k], c->p[(k + 1) % c->n]);
@@ -404,7 +437,7 @@ static void print_scene(const Scene *scene) {
 
 static void dump_shapes(void) {
 	for (int i = 0; i < KIND_COUNT * 24; i++) {
-		enum Kind kind = listed_kind(i / 24);
+		enum Kind kind = listed_kind(i / 24, NOW);
 		bool tall = i % 24 >= 12;
 		uint32_t seed = (uint32_t)(i % 12) + 1;
 		if (KINDS[kind].family == F_MESH) continue;
@@ -468,7 +501,7 @@ static void dump_link_read(void) {
 	printf("version %d\n", LINK_VERSION_FOLLOWED);
 	FILE *file = fopen("tests/ref/link-cases.txt", "r");
 	if (!file) return;
-	char json[4096], link[6000];
+	char json[12000], link[LINK_ROOM];
 	for (int i = 0; fgets(json, sizeof json, file);) {
 		json[strcspn(json, "\r\n")] = 0;
 		if (!json[0] || json[0] == '#') continue;
@@ -543,7 +576,7 @@ int main(int argc, char **argv) {
 		const char *name;
 		void (*dump)(void);
 	} all[] = {{"num", dump_num}, {"options", dump_options}, {"old-options", dump_old_options}, {"colors", dump_colors}, {"cells", dump_cells}, {"sort", dump_sort},
-		{"mesh-scene", dump_mesh_scene}, {"old-mesh", dump_old_mesh}, {"shapes", dump_shapes}, {"v1-options", dump_v1_options}, {"v13-options", dump_v13_options}, {"v15-options", dump_v15_options},
+		{"mesh-scene", dump_mesh_scene}, {"old-mesh", dump_old_mesh}, {"shapes", dump_shapes}, {"v1-options", dump_v1_options}, {"v13-options", dump_v13_options}, {"v15-options", dump_v15_options}, {"v16-options", dump_v16_options},
 		{"v1-cells", dump_v1_cells}, {"v1-mesh-scene", dump_v1_mesh_scene}, {"v14-mesh-scene", dump_v14_mesh_scene}, {"pictures", dump_pictures}, {"link", dump_link}, {"link-read", dump_link_read}};
 	for (size_t i = 0; argc == 2 && i < sizeof all / sizeof *all; i++) {
 		if (strcmp(argv[1], all[i].name) == 0) {

@@ -43,6 +43,15 @@ Guide guide_default(void);
  * it the colours it has, where the kind may have some of its own. */
 void own_throw(Pattern *pattern, Rng *rng, bool in_set);
 
+/* The parts of a throw, for the kinds that are in files of their own. `thrown` goes with the path and
+ * the name of a setting: what's thrown for it, from 0 to 1. */
+double own_share(uint32_t thrown, const char *path, const char *name);
+void throw_group(uint32_t thrown, const OwnGroup *group, void *held);
+int pick_by(double share, int count);
+/* One of a list of names, some of them there more than once to come oftener. */
+#define CHOICE(thrown, path, name, ...) ((const uint8_t[]){__VA_ARGS__})[ \
+	pick_by(own_share(thrown, path, name), (int)sizeof((const uint8_t[]){__VA_ARGS__}))]
+
 /* Which throw one of a list has, by its id, so that taking another away leaves it as it was. */
 int own_place(const char *id);
 

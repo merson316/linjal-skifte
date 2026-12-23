@@ -23,6 +23,20 @@ typedef struct {
 	double width;
 } Speck;
 
+/* Colours along a line or out from a place, as a canvas lays them: each part of the way between two
+ * stops, with how much each covers. */
+typedef struct {
+	double offset; /* 0 to 1, in their order */
+	Rgba color;    /* `a` counts */
+} Stop;
+typedef struct {
+	bool radial;
+	Vec from, to;  /* where a straight one starts and ends; the middle of a radial one is `from` */
+	double radius; /* of a radial one */
+	const Stop *stops;
+	int count;
+} Paint;
+
 typedef struct {
 	enum ItemType type;
 	Rgba color;
@@ -36,6 +50,7 @@ typedef struct {
 	Rgba ramp[MOST_COLORS];  /* colours along an angle in place of the one, if there are any */
 	int ramp_count;
 	double ramp_angle;
+	const Paint *paint;      /* of an I_FILL or an I_LINE, in place of its colour, if there's one */
 	enum Cap cap;
 	bool miters;             /* sharp where it turns, not round */
 	const Polys *within;     /* a line only shows inside these outlines, if there are any */

@@ -94,10 +94,10 @@ Settings store_load(void) {
 	s.saver_seconds = (int)get_number(SETTINGS, MAIN, L"seconds", s.saver_seconds);
 	/* The first version, with fewer of both, kept them by other names. Its own stay as they are: its
 	 * screensaver may still be in System32. */
-	uint32_t kinds = (uint32_t)get_number(SETTINGS, MAIN, L"patterns", (1 << OLD_KIND_COUNT) - 1);
+	uint64_t kinds = (uint64_t)get_number(SETTINGS, MAIN, L"patterns", (1 << OLD_KIND_COUNT) - 1);
 	uint32_t sets = (uint32_t)get_number(SETTINGS, MAIN, L"colours", (1 << OLD_SET_COUNT) - 1);
 	settings_from_old(&kinds, &sets);
-	s.kinds = (uint32_t)get_number(SETTINGS, MAIN, L"kinds", kinds);
+	s.kinds = (uint64_t)get_number(SETTINGS, MAIN, L"kinds", (int64_t)kinds);
 	s.kinds = settings_more_kinds(s.kinds, (int)get_number(SETTINGS, MAIN, L"kinds-known", V13_KIND_COUNT));
 	s.sets = (uint32_t)get_number(SETTINGS, MAIN, L"sets", sets);
 	s.made_up = get_number(SETTINGS, MAIN, L"made-up", s.made_up) != 0;
@@ -143,7 +143,7 @@ bool store_save(const Settings *s) {
 	}
 	return put_number(SETTINGS, MAIN, L"minutes", s->wallpaper_minutes) &&
 		put_number(SETTINGS, MAIN, L"seconds", s->saver_seconds) &&
-		put_number(SETTINGS, MAIN, L"kinds", s->kinds) &&
+		put_number(SETTINGS, MAIN, L"kinds", (int64_t)s->kinds) &&
 		put_number(SETTINGS, MAIN, L"kinds-known", KIND_COUNT) &&
 		put_number(SETTINGS, MAIN, L"sets", s->sets) &&
 		put_number(SETTINGS, MAIN, L"made-up", s->made_up) &&

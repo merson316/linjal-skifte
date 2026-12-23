@@ -1,0 +1,34 @@
+#ifndef KINDS_H
+#define KINDS_H
+#include "link_parts.h"
+#include "num.h"
+#include "pattern.h"
+
+/* The kinds whose settings are in files of their own, <kind>_own.c. For each:
+ * - _default: as they are when nothing is said.
+ * - _throw: thrown at random with all that goes with them; `thrown` is what each setting's own throw
+ *   is made from, and `in_set` leaves the pattern the colours it has.
+ * - _from: out of a link's pattern, whose kind, style, colours and so on have been read before.
+ * - _put: into a link, from the comma before their name. */
+
+Sashiko sashiko_default(void);
+void sashiko_throw(Pattern *pattern, uint32_t thrown, Rng *rng, bool in_set);
+enum LinkRead sashiko_from(const Members *top, Pattern *pattern);
+void sashiko_put(Writer *w, const Pattern *pattern);
+
+Ridgelines ridgelines_default(void);
+void ridgelines_throw(Pattern *pattern, uint32_t thrown, Rng *rng, bool in_set);
+enum LinkRead ridgelines_from(const Members *top, Pattern *pattern);
+void ridgelines_put(Writer *w, const Pattern *pattern);
+
+Weave weave_default(void);
+void weave_throw(Pattern *pattern, uint32_t thrown, Rng *rng, bool in_set);
+enum LinkRead weave_from(const Members *top, Pattern *pattern);
+void weave_put(Writer *w, const Pattern *pattern);
+
+OneLine one_line_default(void);
+void one_line_throw(Pattern *pattern, uint32_t thrown, Rng *rng, bool in_set);
+enum LinkRead one_line_from(const Members *top, Pattern *pattern);
+void one_line_put(Writer *w, const Pattern *pattern);
+
+#endif

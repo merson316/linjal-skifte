@@ -104,7 +104,7 @@ typedef struct {
 } Control;
 
 #define MOST_CONTROLS 520
-_Static_assert(KIND_COUNT <= 32 && SET_COUNT < 32, "the chosen ones are bits of a uint32_t");
+_Static_assert(KIND_COUNT <= 63 && SET_COUNT < 32, "the chosen ones are bits of a number that settings.ini can hold");
 _Static_assert(IDC_SETS + SET_NUMBERS <= IDC_OWN && IDC_TRY_SETS + SET_NUMBERS <= IDC_GROUP_ALL && KIND_COUNT + SET_NUMBERS <= 100 && IDC_SETS - IDC_KINDS >= KIND_COUNT && IDC_TRY_SETS - IDC_TRY_KINDS >= KIND_COUNT,
 	"each has a number of its own");
 _Static_assert(2 * (KIND_COUNT + SET_NUMBERS) + GALLERY_COUNT + 60 <= MOST_CONTROLS, "there's room for all controls");
@@ -186,7 +186,7 @@ static struct {
 
 /* A seed for each kind that makes a picture which shows well in a tile. */
 static const uint32_t SEEDS[KIND_COUNT] = {52, 4, 7, 10, 3, 14, 11, 14, 7, 12, 10, 10, 2, 10, 10,
-	14, 43, 14, 4, 7, 7, 7, 4, 10, 7, 16, 4, 12, 12, 7, 25, 27};
+	14, 43, 14, 4, 7, 7, 7, 4, 10, 7, 16, 4, 12, 12, 7, 25, 27, 4, 4, 4, 4};
 
 /* Takes the next picture to draw; the preview goes first. False if there's none. */
 static bool next_picture(int *number, int *turn, Pattern *pattern, int *percent, SIZE *screen, SIZE *size) {
@@ -1814,8 +1814,8 @@ static void choose_colors_from_picture(void) {
 	own_changed();
 }
 
-static void set_bit(uint32_t *bits, int number, bool on) {
-	*bits = on ? *bits | 1u << number : *bits & ~(1u << number);
+static void set_bit(uint64_t *bits, int number, bool on) {
+	*bits = on ? *bits | (uint64_t)1 << number : *bits & ~((uint64_t)1 << number);
 }
 
 /* True if it was a choice among the patterns and colours, or one of the switches. */

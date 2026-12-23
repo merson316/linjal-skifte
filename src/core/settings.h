@@ -48,7 +48,8 @@ typedef struct {
 
 typedef struct {
 	int wallpaper_minutes, saver_seconds;
-	uint32_t kinds, sets; /* which are used: a bit for each, by its number */
+	uint64_t kinds; /* which are used: a bit for each, by its number */
+	uint32_t sets;  /* the same */
 	bool made_up;         /* colours made up as well as from the sets */
 	uint32_t own;         /* the user's own colours too: a bit for each four of them */
 	uint32_t own_colors[OWN_COUNT][4]; /* 0xrrggbb, the background first */
@@ -90,10 +91,10 @@ Settings settings_default(void);
 void settings_fix(Settings *settings);
 
 /* The kinds and sets that were chosen before there were more of them: all of them stay all. */
-void settings_from_old(uint32_t *kinds, uint32_t *sets);
+void settings_from_old(uint64_t *kinds, uint32_t *sets);
 
 /* The kinds that were chosen when there were `known` of them: if that was all, the new ones too. */
-uint32_t settings_more_kinds(uint32_t kinds, int known);
+uint64_t settings_more_kinds(uint64_t kinds, int known);
 
 /* A random pattern of the kinds and colours wanted. `used` is the seed it came from, which
  * gives the same one again (with the same settings). */

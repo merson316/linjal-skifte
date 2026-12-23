@@ -1,0 +1,51 @@
+#ifndef LINK_PARTS_H
+#define LINK_PARTS_H
+#include "link.h"
+#include "own.h"
+
+/* Reading and writing the text of a link. Only for link.c and the kinds' own files. */
+
+#define KEYS_MOST 64
+#define NAME_ROOM 24 /* longer names are cut short, so none that's asked for may be */
+
+typedef struct {
+	const char *at;
+	int depth;
+} Reader;
+
+/* An object's members: their names, and where their values start. */
+typedef struct {
+	char names[KEYS_MOST][NAME_ROOM];
+	const char *values[KEYS_MOST];
+	int count;
+} Members;
+
+bool next_is(Reader *r, char c); /* and if it is, it's passed */
+bool read_string(Reader *r, char *out, size_t room); /* what doesn't fit is cut short */
+bool read_number(Reader *r, double *value);
+bool read_word(Reader *r, const char *word);
+bool read_object(Reader *r, Members *m);
+bool member(const Members *m, const char *name, Reader *r);
+
+/* Each of these keeps the value as it is if nothing's said of it, and is false (or LINK_NOT) if what's
+ * said can't be. A name that isn't among those given is LINK_NEWER. */
+bool number_of(const Members *m, const char *name, double least, double most, double *value);
+bool flag_of(const Members *m, const char *name, bool *value);
+enum LinkRead name_of(const Members *m, const char *name, const char *const *names, int count, int *value);
+bool own_of(const Members *m, const OwnGroup *group, void *held);
+bool color_of(const char *text, Rgba *color);
+
+/* The next object of a list, with its name: true if it could be read, `*more` false at the end. */
+bool next_item(Reader *r, bool first, Members *m, char id[ID_ROOM], bool *more);
+
+typedef struct {
+	char *text;
+	size_t at, room;
+	bool full;
+} Writer;
+
+__attribute__((format(printf, 2, 3))) void put(Writer *w, const char *format, ...);
+/* Every setting of a group by its name, `before` the first and commas between. */
+void put_own(Writer *w, const OwnGroup *group, const void *held, const char *before);
+
+#endif

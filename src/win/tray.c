@@ -422,7 +422,7 @@ static void tell_next(wchar_t text[64]) {
 }
 
 /* How many patterns or sets of colours are ticked. */
-static int count_of(uint32_t bits) {
+static int count_of(uint64_t bits) {
 	int count = 0;
 	for (; bits; bits &= bits - 1) count++;
 	return count;
@@ -536,7 +536,7 @@ static void stop_using(const Screen *one, bool kind) {
 	wchar_t title[64];
 	Settings *s = &tray.settings;
 	*s = store_load();
-	if (kind) s->kinds &= ~(1u << one->kind);
+	if (kind) s->kinds &= ~((uint64_t)1 << one->kind);
 	else settings_use(s, one->set, false);
 	if (!s->kinds || !settings_sets(s) || !store_save(s)) {
 		*s = store_load();

@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "color.h"
+#include "kinds.h"
 
 #define SHARE(name, field, low, high) {name, offsetof(HELD, field), 0, 1, low, high, 1, 100, 1, false}
 #define PLAIN(name, field, least, most, whole) {name, offsetof(HELD, field), least, most, 0, 0, 1, 1, 0, whole}
@@ -186,26 +187,22 @@ int own_place(const char *id) {
 #define MOST_SEED 2147483647u
 
 /* Each has a throw of its own, by its name, so one that's added changes nothing about the others. */
-static double share_of(uint32_t thrown, const char *path, const char *name) {
+double own_share(uint32_t thrown, const char *path, const char *name) {
 	Rng rng = rng_make(thrown ^ seed_of_text(path, name, MOST_SEED));
 	return rng_next(&rng);
 }
 
-static void throw_group(uint32_t thrown, const OwnGroup *group, void *held) {
+void throw_group(uint32_t thrown, const OwnGroup *group, void *held) {
 	for (int i = 0; i < group->count; i++) {
 		const Own *own = &group->own[i];
-		double share = share_of(thrown, group->path, own->name);
+		double share = own_share(thrown, group->path, own->name);
 		if (share >= own->often) continue;
 		double shown = js_round((own->low + share / own->often * (own->high - own->low)) / own->step) * own->step;
 		*own_at(held, own) = js_round(shown / own->by * 1e6) / 1e6 + 0.0;
 	}
 }
 
-static int pick_by(double share, int count) { return (int)(share * count); }
-/* One of a list of names, some of them there more than once to come oftener. */
-#define CHOICE(thrown, path, name, ...) ((const uint8_t[]){__VA_ARGS__})[ \
-	pick_by(share_of(thrown, path, name), (int)sizeof((const uint8_t[]){__VA_ARGS__}))]
-
+int pick_by(double share, int count) { return (int)(share * count); }
 /* Colours that suit it best, on any of them: the first of each is often its ground. */
 static const struct {
 	int count;
@@ -234,7 +231,7 @@ static void throw_industrial(Pattern *p, uint32_t thrown, Rng *rng, bool in_set)
 	throw_group(thrown, &OWN_HERO, hero);
 	hero->subject = (enum Subject)CHOICE(thrown, large, "subject", SUBJECT_ICON, SUBJECT_ICON, SUBJECT_ICON,
 		SUBJECT_NUMBER, SUBJECT_DIAL, SUBJECT_RIBS, SUBJECT_BURST, SUBJECT_NONE);
-	hero->has_callouts = share_of(thrown, large, "hasCallouts") < 0.75;
+	hero->has_callouts = own_share(thrown, large, "hasCallouts") < 0.75;
 	throw_group(thrown, &OWN_GUIDE, &n->guides[0]);
 	n->guides[0].style = (enum Guides)CHOICE(thrown, guides, "style", GUIDES_CROSSES, GUIDES_CROSSES, GUIDES_SQUARES,
 		GUIDES_CORNERS, GUIDES_LINES, GUIDES_NONE);
@@ -275,8 +272,19 @@ void own_throw(Pattern *p, Rng *rng, bool in_set) {
 	p->heat = heat_default();
 	p->dither = dither_default();
 	p->industrial = industrial_default();
-	if (p->kind != K_HEATMAP && p->kind != K_DITHER && p->kind != K_INDUSTRIAL) return;
+	p->sashiko = sashiko_default();
+	p->ridgelines = ridgelines_default();
+	p->weave = weave_default();
+	p->one_line = one_line_default();
+	if (p->kind < K_HEATMAP) return;
 	uint32_t thrown = (uint32_t)(rng_next(rng) * MOST_SEED);
+	switch (p->kind) {
+	case K_SASHIKO: sashiko_throw(p, thrown, rng, in_set); return;
+	case K_RIDGELINES: ridgelines_throw(p, thrown, rng, in_set); return;
+	case K_WEAVE: weave_throw(p, thrown, rng, in_set); return;
+	case K_ONE_LINE: one_line_throw(p, thrown, rng, in_set); return;
+	default: break;
+	}
 	if (p->kind == K_INDUSTRIAL) {
 		throw_industrial(p, thrown, rng, in_set);
 		return;
@@ -284,15 +292,15 @@ void own_throw(Pattern *p, Rng *rng, bool in_set) {
 	if (p->kind == K_DITHER) {
 		static const uint8_t methods[] = {D_BAYER4, D_BAYER4, D_BAYER8, D_BAYER8, D_BAYER2, D_DOTS, D_LINES,
 			D_CROSSHATCH, D_NOISE, D_SMOOTH, D_CRISP};
-		p->dither.method = (enum Method)methods[(int)(share_of(thrown, "dither.", "method") * 11)];
-		p->dither.inverts = share_of(thrown, "dither.", "inverts") < 0.15;
+		p->dither.method = (enum Method)methods[(int)(own_share(thrown, "dither.", "method") * 11)];
+		p->dither.inverts = own_share(thrown, "dither.", "inverts") < 0.15;
 		throw_group(thrown, &OWN_DITHER, &p->dither);
 		return;
 	}
 	static const uint8_t styles[] = {GROUND_BANDS, GROUND_BANDS, GROUND_BANDS, GROUND_SQUARES, GROUND_HEXAGONS, GROUND_NONE};
 	throw_group(thrown, &OWN_HEAT, &p->heat);
 	throw_group(thrown, &OWN_HEAT_PULSE, &p->heat);
-	p->heat.grounds[0].style = (enum Ground)styles[(int)(share_of(thrown, "heat.grounds.*.", "style") * 6)];
+	p->heat.grounds[0].style = (enum Ground)styles[(int)(own_share(thrown, "heat.grounds.*.", "style") * 6)];
 	throw_group(thrown, &OWN_GROUND, &p->heat.grounds[0]);
 	throw_group(thrown, &OWN_SPECKS, &p->heat.specks[0]);
 	/* Fine lines and hotspots far apart: thick ones close together would only be a blot. */

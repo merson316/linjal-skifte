@@ -33,6 +33,7 @@ typedef struct {
 	Ink *cells;       /* sums of colour by cover, while drawing mesh cells */
 	float *cover;     /* sums of cover; or the most there is, while drawing a line */
 	int line_low[BAND], line_high[BAND]; /* where in each row the line is */
+	const Item *painting; /* what's being drawn, if it has a paint of its own */
 	Ink *spare; /* for what's drawn by itself before it's laid over the rest, if anything is */
 } Band;
 
@@ -117,6 +118,20 @@ static void add_outline(Band *b, const Vec *p, int n, double scale_x, double sca
 	}
 }
 
+/* The colour of a paint at a place in a pixel's middle, `a` from 0 to 255. */
+static Ink paint_at(const Band *b, const Paint *paint, int x, int row) {
+	Vec at = {(x + 0.5) / b->scale_x, (b->top + row + 0.5) / b->scale_y};
+	double dx = paint->to.x - paint->from.x, dy = paint->to.y - paint->from.y, whole = dx * dx + dy * dy;
+	double share = paint->radial ? hypot(at.x - paint->from.x, at.y - paint->from.y) / paint->radius :
+		whole > 0 ? ((at.x - paint->from.x) * dx + (at.y - paint->from.y) * dy) / whole : 0;
+	int k = 0;
+	while (k < paint->count && paint->stops[k].offset <= share) k++;
+	const Stop *low = &paint->stops[k > 0 ? k - 1 : 0], *high = &paint->stops[k < paint->count ? k : paint->count - 1];
+	float t = high->offset > low->offset ? (float)((share - low->offset) / (high->offset - low->offset)) : 0;
+	return (Ink){low->color.r + (high->color.r - low->color.r) * t, low->color.g + (high->color.g - low->color.g) * t,
+		low->color.b + (high->color.b - low->color.b) * t, low->color.a + (high->color.a - low->color.a) * t};
+}
+
 enum Into { TO_INK, TO_CELLS, TO_LINE, TO_MASK };
 
 /* Draws what the sides added so far enclose, and forgets them. */
@@ -146,6 +161,11 @@ static void sweep(Band *b, Rgba color, double opacity, enum Into into) {
 			}
 			if (into == TO_MASK) {
 				b->cells[start + x].a = share;
+				continue;
+			}
+			if (b->painting) {
+				Ink here = paint_at(b, b->painting->paint, x, row);
+				lay(&b->ink[start + x], (Ink){here.r, here.g, here.b, 255}, share * (float)opacity * here.a / 255);
 				continue;
 			}
 			lay(&b->ink[start + x], ink, share * (float)opacity);
@@ -355,6 +375,11 @@ static void draw_line(Band *b, const Item *item, double w, double h) {
 			if (cover[x] <= 0) continue;
 			float share = cover[x] * (float)item->opacity;
 			if (item->ramp_count > 1) ink = ramp_at(item, first + x * step);
+			if (item->paint) {
+				ink = paint_at(b, item->paint, x, row);
+				share *= ink.a / 255;
+				ink.a = 255;
+			}
 			lay(&line[x], ink, share);
 		}
 		memset(&cover[low], 0, (size_t)(high - low + 1) * sizeof(float));
@@ -464,7 +489,9 @@ static void draw_items(Band *b, const Scene *scene, int from, int to) {
 			clear_rows(b);
 			for (int k = 0; k < item->shape.n; k++)
 				add_outline(b, item->shape.v[k].p, item->shape.v[k].n, b->scale_x, b->scale_y);
+			b->painting = item->paint && !cell ? item : NULL;
 			sweep(b, item->color, item->opacity, cell ? TO_CELLS : TO_INK);
+			b->painting = NULL;
 			if (cell && (i + 1 == scene->count || scene->items[i + 1].type != I_MESH_CELL))
 				finish_cells(b);
 		}
@@ -699,7 +726,7 @@ bool raster_draw(const Scene *scene, int width, int height, uint8_t *pixels) {
 	bool ready = glows != NULL, fades = false;
 	int glowing = 0;
 	for (int i = 0; i < scene->layer_count; i++) glowing += scene->layers[i].glow_radius > 0;
-	for (int i = 0; i < scene->count; i++) fades |= scene->items[i].type == I_RADIAL;
+	for (int i = 0; i < scene->count; i++) fades |= scene->items[i].type == I_RADIAL || scene->items[i].paint;
 	for (int i = 0; i < scene->layer_count && ready; i++) {
 		const Layer *layer = &scene->layers[i];
 		if (!layer->count || layer->glow_radius <= 0 || layer->glow_strength <= 0) continue;

@@ -2,7 +2,7 @@
 import sys
 
 # Made from whole numbers, so there is nothing to round.
-EXACT = {"num.txt", "options.txt", "old-options.txt", "v1-options.txt", "v13-options.txt", "v15-options.txt", "sort.txt"}
+EXACT = {"num.txt", "options.txt", "old-options.txt", "v1-options.txt", "v13-options.txt", "v15-options.txt", "v16-options.txt", "sort.txt"}
 name = sys.argv[1].rsplit("/", 1)[-1]
 TOL, COLOR_TOL = (1e-12, 0) if name in EXACT else (1e-6, 1)
 

@@ -18,7 +18,7 @@ static void tells_empty_ones(void) {
 	for (size_t i = 0; i < sizeof empty / sizeof *empty; i++) CHECK(worth_of(&s, SEED_V15 | empty[i]) < 1);
 	/* Fainter than shows from a chair: waves, peaks, flow, steps, confetti, bubbles. */
 	const uint32_t faint[] = {31000, 25992, 5417, 26326, 4631, 20337};
-	for (size_t i = 0; i < sizeof faint / sizeof *faint; i++) CHECK(worth_of(&s, faint[i]) < 1);
+	for (size_t i = 0; i < sizeof faint / sizeof *faint; i++) CHECK(worth_of(&s, SEED_V16 | faint[i]) < 1);
 	/* And one of each kind that doesn't. */
 	const uint32_t full[V15_KIND_COUNT] = {
 		2373427596u, 3908715030u, 2641131087u, 3453520089u, 1402326800u, 2444734903u, 803007565u, 3311988824u,

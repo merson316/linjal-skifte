@@ -3,18 +3,25 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "basics.h"
+#include "oneline.h"
+#include "ridgelines.h"
+#include "sashiko.h"
+#include "weave.h"
+
 /* New kinds go at the end: settings are kept by these numbers. */
 enum Kind {
 	K_TRIANGLES, K_SHARDS, K_SPLINTERS, K_SQUARES, K_HEXAGONS, K_STRIPES, K_RAYS,
 	K_WAVES, K_PEAKS, K_STEPS, K_BUBBLES, K_RINGS, K_DOTS, K_BLOBS, K_WASH,
 	K_CELLS, K_CUBES, K_BRICKS, K_HERRINGBONE, K_CHEVRONS, K_QUILT, K_PENROSE,
 	K_PLAID, K_SCALES, K_ARCHES, K_CONFETTI, K_CONTOURS, K_TRUCHET, K_FLOW,
-	K_HEATMAP, K_DITHER, K_INDUSTRIAL, KIND_COUNT
+	K_HEATMAP, K_DITHER, K_INDUSTRIAL, K_SASHIKO, K_RIDGELINES, K_WEAVE, K_ONE_LINE, KIND_COUNT
 };
 #define OLD_KIND_COUNT (K_WASH + 1)
 #define V13_KIND_COUNT (K_FLOW + 1) /* in Skifte 1.1 to 1.3 */
 #define V15_KIND_COUNT (K_DITHER + 1) /* in Skifte 1.4 and 1.5 */
-#define ALL_KINDS (((uint32_t)2 << (KIND_COUNT - 1)) - 1) /* a bit for each */
+#define V16_KIND_COUNT (K_INDUSTRIAL + 1) /* in Skifte 1.6 */
+#define ALL_KINDS (((uint64_t)2 << (KIND_COUNT - 1)) - 1) /* a bit for each */
 
 enum Family { F_MESH, F_LAYERS, F_STREWN, F_LINES, FAMILY_COUNT };
 enum Coloring { C_GRADIENT, C_PALETTE, C_FACETS, C_TILED };
@@ -43,15 +50,9 @@ enum { V_UP, V_DOWN, V_CLASSIC }; /* the last as Skifte 1.0 had them: only its s
 #define SET_RETIRED (SET_COUNT + 3) /* Woodland, which only old seeds still give */
 #define SET_LINK (SET_COUNT + 4)    /* the colours of a link that was opened */
 #define SET_ITS_OWN (SET_COUNT + 8) /* colours that a kind has for itself */
-#define MOST_COLORS 12 /* in links; a set has 5 at most */
-
-typedef struct {
-	uint8_t r, g, b, a;
-} Rgba;
 
 /* What only a heat map goes by (HeatSchema in Linjal's schema.ts). Its lists are only in links: a
  * seed gives one ground, one lot of specks, and no places. */
-#define ID_ROOM 25
 enum Ground { GROUND_NONE, GROUND_BANDS, GROUND_SQUARES, GROUND_HEXAGONS };
 enum Route { ROUTE_STRAIGHT, ROUTE_CURVED, ROUTE_WAVY, ROUTE_WANDERING };
 typedef struct {
@@ -75,7 +76,6 @@ typedef struct {
 	enum Route route;
 	double bend, wave_count, path_count, fan, pulse_strength, pulse_count, pulse_speed, sway;
 } HeatConnection;
-#define MOST_LOTS 6
 #define MOST_CONNECTIONS 48
 typedef struct {
 	double path_count, bundling, linger, stray_share, reach, exposure, contrast, swell, glow_strength, glow_reach,
@@ -166,6 +166,10 @@ typedef struct {
 	Dither dither;
 	Heat heat;
 	Industrial industrial;
+	Sashiko sashiko;
+	Ridgelines ridgelines;
+	Weave weave;
+	OneLine one_line;
 } Pattern;
 
 typedef struct {
@@ -177,7 +181,7 @@ typedef struct {
 	enum Family family;
 	Span sizes, counts;
 	int variant_count;
-	const char *variants[9];
+	const char *variants[14];
 	int mark_count;
 	enum Mark marks[7]; /* the first is its usual one */
 	int since;          /* the first Skifte that has it, 14 for 1.4; 0 for those before that */
@@ -203,6 +207,9 @@ Pattern pattern_random_of(uint32_t seed, enum Kind kind);
 /* What a seed gave before Linjal had more kinds. */
 Pattern pattern_random_old(uint32_t seed);
 
+/* What a seed gave in Skifte 1.6. For a kind, if there is one. */
+Pattern pattern_random_v16(uint32_t seed, const enum Kind *kind);
+
 /* What a seed gave in Skifte 1.5. For a kind, if there is one. */
 Pattern pattern_random_v15(uint32_t seed, const enum Kind *kind);
 
@@ -220,12 +227,13 @@ Pattern pattern_in_set(uint64_t seed);
 
 /* A seed says above its 32 bits how many times what seeds give has changed since it was thrown, so
  * that a picture in use stays as it is. */
-#define SEED_V15 ((uint64_t)1 << 32)   /* from Skifte 1.5 */
-#define SEED_V14 ((uint64_t)2 << 32)   /* from Skifte 1.4 */
-#define SEED_V13 ((uint64_t)3 << 32)   /* from Skifte 1.1 to 1.3 */
-#define SEED_V1 ((uint64_t)4 << 32)    /* from Skifte 1.0 */
-#define SEED_FIRST ((uint64_t)5 << 32) /* from before Linjal had more kinds */
-#define SEED_CHANGES 5                 /* one more each time, and one more for each of those above */
+#define SEED_V16 ((uint64_t)1 << 32)   /* from Skifte 1.6 */
+#define SEED_V15 ((uint64_t)2 << 32)   /* from Skifte 1.5 */
+#define SEED_V14 ((uint64_t)3 << 32)   /* from Skifte 1.4 */
+#define SEED_V13 ((uint64_t)4 << 32)   /* from Skifte 1.1 to 1.3 */
+#define SEED_V1 ((uint64_t)5 << 32)    /* from Skifte 1.0 */
+#define SEED_FIRST ((uint64_t)6 << 32) /* from before Linjal had more kinds */
+#define SEED_CHANGES 6                 /* one more each time, and one more for each of those above */
 Pattern pattern_of(uint64_t seed);
 
 /* A colour's part of the whole, from 0 to 1. */

@@ -1,6 +1,8 @@
 import { PATTERN_KINDS, randomPattern } from "../src/doc/patterns.ts";
-// The settings that only Heat map, Dither or Nu Industrial has.
-const own = ({ kind, heat, dither, nuIndustrial }) => {
+// The settings that only Heat map, Dither or Nu Industrial has, and those of later kinds as a link says them.
+const own = (p) => {
+	const { kind, heat, dither, nuIndustrial } = p;
+	if (["sashiko", "ridgelines", "weave", "oneLine"].includes(kind)) return [JSON.stringify({ [kind]: p[kind] }).replace(/[{}[\],:"]+/g, " ")];
 	if (kind === "nuIndustrial") {
 		const { heroes: [{ id, ...hero }, ...heroes], grids: [grid, ...grids], ...rest } = nuIndustrial;
 		if (heroes.length || grids.length || id !== "h1" || grid.id !== "g1") throw new Error("thrown with more");

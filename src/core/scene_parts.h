@@ -6,7 +6,7 @@
 #include "num.h"
 #include "scene.h"
 
-/* What the kinds that aren't a mesh share. Only for scene.c, marks.c, contours.c, flow.c, heat.c, dither.c and industrial.c. */
+/* What the kinds that aren't a mesh share. Only for scene.c, marks.c, contours.c, flow.c, heat.c, dither.c, industrial.c and the files of the later kinds. */
 
 #define TAU 6.283185307179586
 #define QUARTER 0.5522847498 /* the handles of a quarter of a circle drawn as one curve */
@@ -57,6 +57,10 @@ void add_flow(Maker *m);
 void add_heatmap(Maker *m);
 void add_dither(Maker *m);
 void add_industrial(Maker *m);
+void add_sashiko(Maker *m);
+void add_ridgelines(Maker *m);
+void add_weave(Maker *m);
+void add_one_line(Maker *m);
 
 /* The colour of lines a pattern draws of its own: the one chosen, if there is one. */
 static inline Rgba own_line(const Pattern *p, Rgba otherwise) {
