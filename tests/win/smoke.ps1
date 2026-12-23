@@ -13,6 +13,27 @@ function Run([string[]]$words, [int]$seconds = 60) {
     return $process.ExitCode
 }
 
+# The lines of a file, or nothing if there's none. Skifte may be writing it just now, and then a part of it is locked.
+# Get-Content can keep the file open for some seconds after that, so that it can't be deleted.
+function Lines([string]$path) {
+    for ($i = 0; ; $i++) {
+        if (-not (Test-Path $path)) { return }
+        $file = $null
+        try {
+            $file = [IO.FileStream]::new($path, 'Open', 'Read', 'ReadWrite, Delete')
+            $text = [IO.StreamReader]::new($file).ReadToEnd()
+            break
+        } catch [IO.IOException] { if ($i -ge 40) { throw } } finally { if ($file) { $file.Dispose() } }
+        Start-Sleep -Milliseconds 50
+    }
+    if ($text) { $text.TrimEnd("`r", "`n") -split "`r?`n" }
+}
+# Another program, such as the virus scanner, may have a file open just now.
+function Clear-Data {
+    for ($i = 0; $i -lt 20; $i++) { try { Remove-Item $data -Recurse -Force; return } catch [IO.IOException] { Start-Sleep -Milliseconds 100 } }
+    Remove-Item $data -Recurse -Force
+}
+
 # A folder with a name that isn't all ASCII, as a user's may be.
 $name = "$([char]0xC5)sa test"
 $folder = Join-Path $env:USERPROFILE $name # not the temporary one, where it won't start at sign-in
@@ -55,23 +76,26 @@ $data = Join-Path $env:LOCALAPPDATA 'Skifte'
 $null = New-Item -ItemType Directory $data -Force
 Set-Content (Join-Path $data 'settings.ini') "[settings]`r`nminutes=lots`r`nseconds=-4`r`nkinds=0`r`n%%%`r`n[[["
 Check ((Run '--self-test', 'settings') -eq 0) 'mends a damaged settings file, and keeps what is saved'
-Remove-Item $data -Recurse -Force
+Clear-Data
 $null = New-Item -ItemType Directory $data -Force
 Set-Content (Join-Path $data 'settings.ini') "[settings]`r`npatterns=32767`r`ncolours=7"
 Set-Content (Join-Path $data 'state.ini') "[state]`r`nwanted=77`r`n[monitors]`r`n0123456789abcdef=5 6 4294967302"
 Check ((Run '--self-test', 'old-files') -eq 0) 'takes over the choices and patterns of the first version'
-Check ((Get-Content (Join-Path $data 'settings.ini')) -contains 'patterns=32767') 'leaves its choices for its screensaver'
-Remove-Item $data -Recurse -Force
+Check ((Lines (Join-Path $data 'settings.ini')) -contains 'patterns=32767') 'leaves its choices for its screensaver'
+Clear-Data
+
+$code = Run '--self-test', 'busy'
+Check ($code -eq 0) "waits for a file that another program has open ($code)"
 
 Write-Host '--- new versions'
 $null = New-Item -ItemType Directory $data -Force
 $code = Run '--self-test', 'update'
 Check ($code -eq 0) "finds the newest version on GitHub, and says so once ($code)"
-Remove-Item $data -Recurse -Force
+Clear-Data
 $code = Run '--look-for-update'
-$state = Get-Content (Join-Path $data 'state.ini') -ErrorAction SilentlyContinue
+$state = Lines (Join-Path $data 'state.ini')
 Check ($code -eq 0 -and "$($state -match '^update=')" -match '^update=\d+\.\d+') "looks for one ($code, $($state -match '^update'))"
-Remove-Item $data -Recurse -Force
+Clear-Data
 
 $personal = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
 function Set-Dark([int]$dark) { $null = New-Item $personal -Force -ErrorAction SilentlyContinue; Set-ItemProperty $personal AppsUseLightTheme (1 - $dark) -Type DWord }
@@ -138,6 +162,12 @@ function Until([scriptblock]$true_, [int]$seconds) {
     for ($i = 0; $i -lt $seconds * 10; $i++) { if (& $true_) { return $true }; Start-Sleep -Milliseconds 100 }
     return $false
 }
+# Copying fails without a word while another program has the clipboard open.
+function Copy-Text([string]$text) {
+    if (-not (Until { Set-Clipboard $text; "$(Get-Clipboard)" -eq $text } 5)) { throw 'the clipboard stays in use' }
+}
+# Windows itself may be reading it just after a change, and then there seems to be nothing in it.
+function Clipboard { $null = Until { $script:text = "$(Get-Clipboard)"; $script:text } 3; $script:text }
 # After the newer way was used, Windows takes some seconds to tell the older one.
 function Settle { if (-not (Until { (Wallpaper-Old) -like '*TranscodedWallpaper' } 10)) { Write-Host "---  not settled: $(Wallpaper-Old)" } }
 function Set-Wallpaper([string]$path) {
@@ -151,7 +181,7 @@ function Set-Wallpaper-Old([string]$path) {
 }
 function Show-Kept {
     Write-Host "---  now: $(Wallpaper) or $(Wallpaper-Old)"
-    Get-Content (Join-Path $data 'state.ini') -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "---  $_" }
+    Lines (Join-Path $data 'state.ini') | ForEach-Object { Write-Host "---  $_" }
 }
 function Drawn { @(Get-ChildItem $data -Filter 'wall-*.png') }
 $before = Join-Path $folder 'before.png'
@@ -188,47 +218,47 @@ else {
     $null = Run '--render-file', '42', $size.Width, $size.Height, "`"$(Join-Path $folder '42.png')`""
     $size.Dispose()
     Check ((Get-FileHash (Drawn)[0].FullName).Hash -eq (Get-FileHash (Join-Path $folder '42.png')).Hash) 'draws the one it is given'
-    Set-Clipboard 'nothing'
+    Copy-Text 'nothing'
     $code = Run '--link'
     function Pattern([string]$link) {
         $text = ($link -replace '^.*#', '').Replace('-', '+').Replace('_', '/')
         $json = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($text + '=' * ((4 - $text.Length % 4) % 4)))
         ($json | ConvertFrom-Json).pattern | ConvertTo-Json -Compress
     }
-    $link = "$(Get-Clipboard)"
+    $link = Clipboard
     $wanted = ((Get-Content (Join-Path $PSScriptRoot '..\fixtures\link.txt')) -match '^42 ')[0] -split ' ' | Select-Object -Last 1 # the others are older seeds'
     Check ($code -eq 0 -and $link -like 'https://linjal.app/patterns#*' -and (Pattern $link) -eq (Pattern $wanted)) 'copies a link to it'
-    function Favourites { "$(Get-Content (Join-Path $data 'favourites.txt') -ErrorAction SilentlyContinue)" }
+    function Favourites { "$(Lines (Join-Path $data 'favourites.txt'))" }
     Check ((Run '--favourite') -eq 0 -and (Favourites) -ne '') "adds it to the favourites ($(Favourites))"
     Check ((Run '--favourite') -eq 0 -and (Favourites) -eq '') 'and takes it away again'
     $null = Run '--render', 'next'
-    Set-Clipboard "Look: $link thanks"
+    Copy-Text "Look: $link thanks"
     $code = Run '--open-link'
     Check ($code -eq 0 -and (Get-ChildItem $data -Filter 'link-*.txt').Count -eq 1) 'keeps the pattern of a copied link'
     $null = Run '--render', 'next'
-    Set-Clipboard 'nothing'
+    Copy-Text 'nothing'
     $code = Run '--link'
-    Check ($code -eq 0 -and (Pattern "$(Get-Clipboard)") -eq (Pattern $wanted)) 'and shows it'
-    Set-Clipboard 'nothing'
+    Check ($code -eq 0 -and (Pattern (Clipboard)) -eq (Pattern $wanted)) 'and shows it'
+    Copy-Text 'nothing'
     Check ((Run '--open-link') -eq 1) 'refuses a clipboard without a link'
-    Set-Clipboard 'Look: https://linjal.app/p/ls89MxtxORdg thanks' # a permanent share of Linjal's
+    Copy-Text 'Look: https://linjal.app/p/ls89MxtxORdg thanks' # a permanent share of Linjal's
     $code = Run '--open-link'
-    $kept = "$(Get-Content (Join-Path $data 'link-2.txt') -ErrorAction SilentlyContinue)"
+    $kept = "$(Lines (Join-Path $data 'link-2.txt'))"
     if ($code -eq 4) { Write-Host '::warning::linjal.app could not be reached, so short links were not checked.' }
     else { Check ($code -eq 0 -and $kept -like 'https://linjal.app/patterns#eyJ*' -and (Pattern $kept) -like '*"kind":"flow"*') "opens a short link, and keeps its long one (exit $code)" }
-    Set-Clipboard 'https://linjal.app/p/AAAAAAAAAAAA'
+    Copy-Text 'https://linjal.app/p/AAAAAAAAAAAA'
     $code = Run '--open-link'
     if ($code -ne 4) { Check ($code -eq 3) "says when a short link has expired (exit $code)" }
     $newer = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes('{"v":99,"pattern":{"kind":"waves"}}')).TrimEnd('=').Replace('+', '-').Replace('/', '_')
-    Set-Clipboard "https://linjal.app/patterns#$newer"
+    Copy-Text "https://linjal.app/patterns#$newer"
     $code = Run '--open-link'
     Check ($code -eq 5 -and -not (Test-Path (Join-Path $data 'link-3.txt'))) "says when a link is newer than it knows, and keeps nothing (exit $code)"
     function Link([string]$json) { 'https://linjal.app/patterns#' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($json)).TrimEnd('=').Replace('+', '-').Replace('/', '_') }
-    Set-Clipboard (Link '{"v":3,"pattern":{"kind":"waves"},"grid":{"enabled":true}}')
+    Copy-Text (Link '{"v":3,"pattern":{"kind":"waves"},"grid":{"enabled":true}}')
     $code = Run '--open-link'
     Check ($code -eq 6) "says when a link holds a grid of patterns (exit $code)"
     foreach ($kind in 'wash', 'blobs') {
-        Set-Clipboard (Link "{`"v`":3,`"pattern`":{`"kind`":`"$kind`",`"colors`":[`"#ff8800`"]}}")
+        Copy-Text (Link "{`"v`":3,`"pattern`":{`"kind`":`"$kind`",`"colors`":[`"#ff8800`"]}}")
         $opened = Run '--open-link'
         $code = Run '--render', 'next'
         Check ($opened -eq 0 -and $code -eq 0) "draws a $kind of one colour ($opened, $code)"
@@ -257,11 +287,11 @@ else {
     Check ($code -eq 0 -and $picture.Width -eq 2160 -and $picture.Height -eq 4680) "saves one of the gallery's for a phone ($($picture.Width) x $($picture.Height))"
     $picture.Save((Join-Path $pictures 'phone.png'))
     $picture.Dispose()
-    Set-Clipboard 'nothing'
+    Copy-Text 'nothing'
     $code = Run '--link', '42'
-    Check ($code -eq 0 -and (Pattern "$(Get-Clipboard)") -eq (Pattern $wanted)) "copies a link to one of the gallery's"
+    Check ($code -eq 0 -and (Pattern (Clipboard)) -eq (Pattern $wanted)) "copies a link to one of the gallery's"
     $code = Run '--copy'
-    $copied = [Windows.Forms.Clipboard]::GetImage()
+    $null = Until { $script:copied = [Windows.Forms.Clipboard]::GetImage(); $script:copied } 3
     $now = [Drawing.Image]::FromFile((Drawn)[0].FullName)
     $apart = 0
     foreach ($i in 1..60) {
@@ -276,7 +306,7 @@ else {
     Check ($code -eq 0) "gives the lock screen the wallpaper's pattern ($code)"
     Remove-Item (Join-Path $data 'settings.ini')
     Remove-Item $saved -Recurse -Force
-    $shows = (Get-Content (Join-Path $data 'state.ini')) -match '^0=[0-9a-f]{16} \d+ \d+ 0$'
+    $shows = (Lines (Join-Path $data 'state.ini')) -match '^0=[0-9a-f]{16} \d+ \d+ 0$'
     Check (@($shows).Count -eq 1) "notes what the monitor shows ($shows)"
     $key = "$shows".Substring(2, 16)
     $shown = (Drawn)[0].Name
@@ -289,12 +319,12 @@ else {
     Check ((Wallpaper) -eq $mine) 'leaves a picture that the user has chosen alone when it is time for another'
     Check ((Run '--render', 'forward') -eq 0 -and (Wallpaper) -ne $mine) 'but not when asked for the next'
     Check ((Run '--self-test', 'restore') -eq 0 -and (Wallpaper) -eq $mine) 'and puts that one back when it goes'
-    Remove-Item $data -Recurse -Force
+    Clear-Data
     Set-Wallpaper $before
     $null = Run '--render', 'next'
     Check ((Run '--self-test', 'restore') -eq 0) 'puts the old wallpaper back'
     Check ((Wallpaper) -eq $before) 'the old wallpaper is the one from before'
-    Remove-Item $data -Recurse -Force
+    Clear-Data
 
     # More than once, as Explorer does its part some time later.
     $left = @()
@@ -307,24 +337,24 @@ else {
         $code = Run '--self-test', 'restore'
         Start-Sleep 2
         if ($code -ne 0 -or (Wallpaper-Old) -ne '') { $left += "$i ($code): $(Wallpaper-Old)"; Show-Kept }
-        Remove-Item $data -Recurse -Force
+        Clear-Data
         Set-Wallpaper $before
     }
     Check ($left.Count -eq 0) "puts a plain colour back $left"
     $null = New-Item -ItemType Directory $data
-    Remove-Item $data -Recurse -Force
+    Clear-Data
 
     Set-Wallpaper $before
     $null = Run '--render', 'next'
     Check ((Run '--self-test', 'other-monitor') -eq 0 -and (Run '--self-test', 'restore') -eq 0 -and (Wallpaper) -eq $before) 'a monitor that was not there before gets the old wallpaper too'
-    Remove-Item $data -Recurse -Force
+    Clear-Data
 
     $older = Join-Path $folder 'older.png'
     Copy-Item $png $older
     Set-Wallpaper-Old $older
     $null = Run '--render', 'next'
     Check ((Run '--self-test', 'restore') -eq 0 -and (Wallpaper) -eq $older) 'puts back a picture that was set the older way'
-    Remove-Item $data -Recurse -Force
+    Clear-Data
 
     Set-Wallpaper $before
     $null = Run '--render', 'next'
@@ -333,7 +363,7 @@ else {
     Check ((Wallpaper) -eq $older) 'a change of monitors leaves a picture chosen since then alone'
     Set-Wallpaper $older
     Check ((Run '--self-test', 'restore') -eq 0 -and (Wallpaper) -eq $older) 'and so does Remove'
-    Remove-Item $data -Recurse -Force
+    Clear-Data
 
     $lost = Join-Path $folder 'lost.png'
     Copy-Item $png $lost
@@ -345,7 +375,7 @@ else {
     if ($code -le 2) { Show-Kept }
     Set-Wallpaper $before
     Check ((Run '--self-test', 'restore') -eq 0 -and (Wallpaper) -eq $before) 'but leaves one chosen since then alone'
-    Remove-Item $data -Recurse -Force
+    Clear-Data
 }
 
 Write-Host '--- lock screen'
@@ -353,19 +383,14 @@ $null = New-Item -ItemType Directory $data -Force
 $code = Run '--self-test', 'lock-screen'
 Check ($code -eq 0) "changes the lock screen, and puts the old picture back ($code)"
 Get-ChildItem $data | ForEach-Object { Write-Host "---  left: $($_.Name), $($_.Length)" }
-Remove-Item $data -Recurse -Force
+Clear-Data
 
 Write-Host '--- tray'
 function Tray { [Native]::FindWindow('SkifteTray', [NullString]::Value) }
 function Changed {
     $state = Join-Path $data 'state.ini'
     if (-not (Test-Path $state)) { return 0 }
-    # Skifte may be writing it just now.
-    for ($i = 0; $i -lt 20; $i++) {
-        try { $lines = Get-Content $state -ErrorAction Stop; break } catch { Start-Sleep -Milliseconds 100 }
-        if ($i -eq 19) { throw "$state can't be read" }
-    }
-    $line = $lines | Where-Object { $_ -like 'changed=*' }
+    $line = Lines $state | Where-Object { $_ -like 'changed=*' }
     if ($line) { [long]($line -replace 'changed=', '') } else { 0 }
 }
 Check ((Run '--self-test', 'settings-usual') -eq 0) 'saves usual settings'
@@ -413,8 +438,8 @@ if (Until { (Tray) -ne 0 } 10) {
 if (-not $tray.WaitForExit(10000)) { $tray.Kill() }
 
 Write-Host '--- following Windows'
-function State([string]$name) { "$((Get-Content (Join-Path $data 'state.ini') -ErrorAction SilentlyContinue) -match "^$name=")" }
-function Seeds { "$((Get-Content (Join-Path $data 'state.ini') -ErrorAction SilentlyContinue) -match '^[0-9a-f]{16}=\d')" }
+function State([string]$name) { "$((Lines (Join-Path $data 'state.ini')) -match "^$name=")" }
+function Seeds { "$((Lines (Join-Path $data 'state.ini')) -match '^[0-9a-f]{16}=\d')" }
 function Thrown([string]$seed) { [uint64]$seed -band 0xffffffffffff } # without the colours, which are added once another comes
 function Key([int[]]$keys) {
     foreach ($key in $keys) { [Native]::keybd_event($key, 0, 0, 0) }
@@ -497,7 +522,7 @@ if (-not $preview.HasExited) { $preview.Kill() }
 Check ((Run '/p', '0') -eq 1) 'refuses a window that is none'
 
 Write-Host '--- settings window'
-Remove-Item $data -Recurse -Force
+Clear-Data
 Set-Wallpaper $before
 function Dialog { [Native]::FindWindow('SkifteSettings', [NullString]::Value) }
 function Photo([IntPtr]$window, [string]$file) {
@@ -547,7 +572,7 @@ Photo (Dialog) 'saved.png'
 Check (-not [Native]::IsWindowVisible([Native]::GetDlgItem((Dialog), 135))) 'and the first start''s tick box gone, on other pages too'
 $null = [Native]::PostMessage((Dialog), 0x111, 2, 0)
 Check (Until { (Dialog) -eq 0 } 10) 'which Close closes, as there is nothing to save'
-function Seen { "$((Get-Content (Join-Path $data 'state.ini')) -match '^kinds-seen=')" }
+function Seen { "$((Lines (Join-Path $data 'state.ini')) -match '^kinds-seen=')" }
 Check ((Seen) -eq 'kinds-seen=4294967295') 'all the patterns there are are seen at the first start'
 # As if Penrose had come with an update.
 $null = [Native]::WritePrivateProfileString('state', 'kinds-seen', '4292870143', (Join-Path $data 'state.ini'))
@@ -561,7 +586,7 @@ Check (Until { (Changed) -gt $last } 20) 'puts the preview on the desktop'
 Check ((Dialog) -ne 0) 'and stays open'
 Start-Sleep 2
 Photo (Dialog) 'new.png'
-$chosen = (Get-Content (Join-Path $data 'settings.ini')) -match '^(kinds|sets)='
+$chosen = (Lines (Join-Path $data 'settings.ini')) -match '^(kinds|sets)='
 $null = [Native]::PostMessage((Dialog), 0x111, 621, 0) # a click on Penrose's tile
 Start-Sleep 2
 Photo (Dialog) 'try.png'
@@ -570,7 +595,7 @@ function Link-Json {
     $text = ("$(Get-Clipboard)" -replace '^.*#', '').Replace('-', '+').Replace('_', '/')
     [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($text + '=' * ((4 - $text.Length % 4) % 4)))
 }
-Set-Clipboard 'nothing'
+Copy-Text 'nothing'
 $place = New-Object Native+Place
 $null = [Native]::GetWindowRect((Dialog), [ref]$place)
 $null = [Native]::PostMessage((Dialog), 0x7b, (Dialog), (($place.Top + 130) * 65536 + $place.Left + 150))
@@ -599,14 +624,14 @@ $null = [Native]::PostMessage((Dialog), 0x111, 111, 0)
 $null = Until { (Changed) -gt $last } 20
 # That's when it starts to draw; the link is to the new pattern once it's on the desktop.
 $null = Until {
-    Set-Clipboard 'nothing'
+    Copy-Text 'nothing'
     $script:code = Run '--link'
     $text = ("$(Get-Clipboard)" -replace '^.*#', '').Replace('-', '+').Replace('_', '/')
     $script:json = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($text + '=' * ((4 - $text.Length % 4) % 4)))
     $script:json -like '*"kind":"penrose"*'
 } 2
 Check ($code -eq 0 -and $json -like '*"kind":"penrose"*') 'a click on a pattern puts it in the preview'
-function Minutes { (Get-Content (Join-Path $data 'settings.ini')) -match '^minutes=' }
+function Minutes { (Lines (Join-Path $data 'settings.ini')) -match '^minutes=' }
 $null = [Native]::PostMessage((Dialog), 0x112, 0xf020, 0)
 Check (Until { [Native]::IsIconic((Dialog)) } 5) 'can be minimised'
 $null = Start-Process $exe
@@ -617,15 +642,15 @@ $null = [Native]::PostMessage((Dialog), 0x111, 1, 0)
 Start-Sleep 2
 Check ((Dialog) -ne 0 -and (Minutes) -eq 'minutes=5') 'and saving the settings leaves that alone, and the window open'
 $null = [Native]::PostMessage((Dialog), 0x111, 2, 0)
-Check ("$((Get-Content (Join-Path $data 'settings.ini')) -match '^(kinds|sets)=')" -eq "$chosen" -and $chosen.Count -eq 2) 'trying patterns and colours turns nothing on or off'
+Check ("$((Lines (Join-Path $data 'settings.ini')) -match '^(kinds|sets)=')" -eq "$chosen" -and $chosen.Count -eq 2) 'trying patterns and colours turns nothing on or off'
 $null = Until { (Dialog) -eq 0 } 10
-$hotkey = "$((Get-Content (Join-Path $data 'state.ini')) -match '^hotkey-taken=')"
+$hotkey = "$((Lines (Join-Path $data 'state.ini')) -match '^hotkey-taken=')"
 $last = Changed
 Start-Sleep 1
 $null = [Native]::PostMessage((Tray), 0x312, 1, 0)
 Check ($hotkey -eq '' -and (Until { (Changed) -gt $last } 20)) "the keys give the next wallpaper $hotkey"
 Check ((Run '--favourite') -eq 0) 'makes a favourite while the tray runs'
-Check ("$((Get-Content (Join-Path $data 'state.ini')) -match '^update-looked=')" -ne '') 'the tray notes when to look for a new version'
+Check ("$((Lines (Join-Path $data 'state.ini')) -match '^update-looked=')" -ne '') 'the tray notes when to look for a new version'
 $null = [Native]::WritePrivateProfileString('state', 'update', '99.0', (Join-Path $data 'state.ini'))
 Set-Dark 1
 $null = Start-Process $exe
@@ -638,15 +663,15 @@ function Shows([int]$id) {
 $null = [Native]::PostMessage((Dialog), 0x111, 404, 0)
 Check ((Until { Shows 1012 } 5) -and -not (Shows 1013)) 'the gallery shows the favourite'
 $state = Join-Path $data 'state.ini'
-$first = "$((Get-Content $state) -match '^[0-9a-f]{16}=')"
+$first = "$((Lines $state) -match '^[0-9a-f]{16}=')"
 $null = [Native]::PostMessage((Tray), 0x8003, 0, 0)
-$null = Until { "$((Get-Content $state -ErrorAction SilentlyContinue) -match '^[0-9a-f]{16}=')" -ne $first } 20
+$null = Until { "$((Lines $state) -match '^[0-9a-f]{16}=')" -ne $first } 20
 $null = Run '--favourite'
 Check (Until { Shows 1013 } 5) 'and one that is added while it is open'
 Photo (Dialog) 'gallery.png'
 # More than fit the page: it scrolls, and draws those that come into view.
 $list = Join-Path $data 'favourites.txt'
-$kept = Get-Content $list
+$kept = Lines $list
 $null = [Native]::PostMessage((Dialog), 0x111, 2, 0)
 $null = Until { (Dialog) -eq 0 } 10
 Set-Content $list (@($kept) + (1..98 | ForEach-Object { 844424930131968 + 281474976710656 * ($_ % 17) + $_ }))
@@ -662,7 +687,7 @@ Start-Sleep 2
 Photo (Dialog) 'favourites-end.png'
 $null = Run '--favourite'
 $null = Run '--favourite'
-Check (@(Get-Content $list).Count -eq 100) 'and keeps them all when one is added and taken away'
+Check (@(Lines $list).Count -eq 100) 'and keeps them all when one is added and taken away'
 Set-Content $list $kept
 $null = [Native]::PostMessage((Dialog), 0x111, 2, 0)
 $null = Until { (Dialog) -eq 0 } 10
@@ -706,7 +731,7 @@ if ($desktop) {
     Show-Kept
     $code = Run '--self-test', 'remove'
     Check ($code -eq 0) "takes itself away ($code)"
-    Check ((Get-ChildItem $data).Name -eq 'mine.txt') "and leaves only what isn't its own: $((Get-ChildItem $data).Name)"
+    Check ("$((Get-ChildItem $data).Name)" -eq 'mine.txt') "and leaves only what isn't its own: $((Get-ChildItem $data).Name)"
     Check ((Wallpaper) -eq $before) 'and the old wallpaper'
     Remove-Item (Join-Path $data 'mine.txt')
     $code = Run '--self-test', 'remove'
