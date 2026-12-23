@@ -274,6 +274,31 @@ static int saver(void) {
 	return 0;
 }
 
+/* Has a file open for a moment, as a virus scanner does. */
+static DWORD WINAPI hold(void *file) {
+	Sleep(200);
+	CloseHandle(file);
+	return 0;
+}
+
+static HANDLE hold_file(const wchar_t *path) {
+	HANDLE file = CreateFileW(path, GENERIC_READ, 0, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+	return file == INVALID_HANDLE_VALUE ? NULL : CreateThread(NULL, 0, hold, file, 0, NULL);
+}
+
+static int busy(void) {
+	wchar_t path[PATH_ROOM], got[PATH_ROOM];
+	EXPECT(store_set(L"state", L"busy", L"1") && store_path(L"state.ini", path));
+	EXPECT(hold_file(path));
+	EXPECT(store_set(L"state", L"busy", L"2"));
+	store_get(L"state", L"busy", got);
+	EXPECT(wcscmp(got, L"2") == 0);
+	EXPECT(hold_file(path));
+	EXPECT(store_delete(path) && GetFileAttributesW(path) == INVALID_FILE_ATTRIBUTES);
+	EXPECT(!store_delete(path)); /* there's none */
+	return 0;
+}
+
 static int remove_all(void) {
 	EXPECT(com_start());
 	EXPECT(install_startup_set(true) && install_saver_set(true));
@@ -410,6 +435,7 @@ int self_test(const wchar_t *part) {
 	if (lstrcmpiW(part, L"startup") == 0) return startup();
 	if (lstrcmpiW(part, L"startup-temporary") == 0) return startup_temporary();
 	if (lstrcmpiW(part, L"saver") == 0) return saver();
+	if (lstrcmpiW(part, L"busy") == 0) return busy();
 	if (lstrcmpiW(part, L"remove") == 0) return remove_all();
 	return EXIT_USAGE;
 }

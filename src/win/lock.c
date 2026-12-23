@@ -311,7 +311,7 @@ enum Restore lock_restore(void) {
 	if (screen) screen->lpVtbl->Release(screen);
 	if (restored != RESTORE_FAILED) {
 		store_set(SECTION, NULL, NULL); /* all of it */
-		if (store_path(BEFORE, path)) DeleteFileW(path);
+		if (store_path(BEFORE, path)) store_delete(path);
 	}
 	end_turn(turn);
 	return restored;

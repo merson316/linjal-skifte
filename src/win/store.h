@@ -13,6 +13,9 @@
 /* A path in the data folder, which is made if it isn't there. */
 bool store_path(const wchar_t *name, wchar_t path[PATH_ROOM]);
 
+/* Deletes a file, also when another program has it open for a moment. */
+bool store_delete(const wchar_t *path);
+
 bool store_exists(void); /* whether settings have ever been saved */
 Settings store_load(void);
 bool store_save(const Settings *settings);

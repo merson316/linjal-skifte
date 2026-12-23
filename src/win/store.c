@@ -28,12 +28,30 @@ static void mark_as_unicode(const wchar_t *path) {
 	CloseHandle(file);
 }
 
+/* Whether to try once more, after a moment: another program, such as a virus scanner, has the file open just now.
+ * To be asked right after what failed. */
+static bool try_again(int tries) {
+	if (GetLastError() != ERROR_SHARING_VIOLATION || tries >= 20) return false;
+	Sleep(25);
+	return true;
+}
+
+bool store_delete(const wchar_t *path) {
+	int tries = 0;
+	while (!DeleteFileW(path))
+		if (!try_again(tries++)) return false;
+	return true;
+}
+
 static bool put(const wchar_t *file, const wchar_t *section, const wchar_t *name,
 	const wchar_t *value) {
 	wchar_t path[PATH_ROOM];
 	if (!store_path(file, path)) return false;
 	mark_as_unicode(path);
-	return WritePrivateProfileStringW(section, name, value, path);
+	int tries = 0;
+	while (!WritePrivateProfileStringW(section, name, value, path))
+		if (!try_again(tries++)) return false;
+	return true;
 }
 
 static void get(const wchar_t *file, const wchar_t *section, const wchar_t *name,

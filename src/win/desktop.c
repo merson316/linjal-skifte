@@ -506,7 +506,7 @@ static void tidy(IDesktopWallpaper *desktop, wchar_t **monitors, int count, cons
 			for (int i = 0; i < count; i++)
 				used |= (shown[i] && lstrcmpiW(shown[i], path) == 0) ||
 					(!all && last_given(monitors[i], given) && lstrcmpiW(given, path) == 0);
-			if (!used) DeleteFileW(path);
+			if (!used) store_delete(path);
 		} while (FindNextFileW(search, &found));
 		FindClose(search);
 	}
