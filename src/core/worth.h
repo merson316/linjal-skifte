@@ -23,4 +23,8 @@ Pattern settings_try_good(const Settings *settings, int kind, int set, uint64_t 
  * pattern isn't one of these, but a seed, a favourite or a link may be. */
 bool pattern_has_seam(const Pattern *pattern);
 
+/* Whether it's so many small cells in colours at random that it looks like static, or like one flat colour
+ * from further away. A random pattern isn't one of these either, as long as there are others. */
+bool pattern_is_busy(const Pattern *pattern, int percent);
+
 #endif

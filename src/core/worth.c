@@ -7,11 +7,12 @@
 #include "num.h"
 #include "raster.h"
 
-enum { AREA = 192 * 108, ACROSS = 8, DOWN = 6, PASSES = 4, MODE_PASSES = 24 };
-/* Chosen by eye, from 12,400 patterns: about 1 in 200 is below one of these. */
-#define FAINTEST 5.0   /* how far colours are from their average, of 255 */
+enum { AREA = 192 * 108, ACROSS = 8, DOWN = 6, PASSES = 8, MODE_PASSES = 24 };
+/* Chosen by eye, from 1,000 patterns of each kind: about 1 in 40 is below one of these. */
+#define FAINTEST 8.5   /* how far colours are from their average, of 255 */
 #define FEWEST 7       /* of the 48 parts of the screen, how many have anything in them */
 #define SEAM 0.9       /* what a pattern with a seam is worth at most: another is tried, but it beats an empty one */
+#define BUSY 0.95      /* the same for one that's busy */
 #define SEEN 12        /* a difference in a colour that shows */
 
 /* How light a pattern may be on the whole to go with a dark Windows, and has to be with a light one: of
@@ -77,6 +78,18 @@ bool pattern_has_seam(const Pattern *p) {
 	return KINDS[p->kind].family == F_MESH && p->coloring == C_GRADIENT && p->shape == G_CONIC && p->color_count > 1;
 }
 
+/* The smallest cells that still look like cells when their colours are at random, chosen by eye as well. */
+static const int LEAST_CELL[KIND_COUNT] = {
+	[K_TRIANGLES] = 50, [K_SHARDS] = 45, [K_SQUARES] = 40, [K_HEXAGONS] = 40, [K_CELLS] = 42, [K_CUBES] = 60,
+	[K_BRICKS] = 26, [K_HERRINGBONE] = 24, [K_CHEVRONS] = 27, [K_QUILT] = 48, [K_PENROSE] = 45, [K_PLAID] = 24,
+};
+
+bool pattern_is_busy(const Pattern *p, int percent) {
+	/* A gradient or shading holds small cells together, and so do the wide stripes of a tartan. */
+	bool random = p->kind == K_PLAID ? p->variant == V_GINGHAM : p->coloring == C_PALETTE || p->coloring == C_TILED;
+	return random && p->size * percent / 100 < LEAST_CELL[p->kind];
+}
+
 typedef struct {
 	const Settings *settings;
 	const uint64_t *others; /* or NULL: then it's of this kind and set */
@@ -95,6 +108,7 @@ static Pattern pick_good(const Wish *wish, uint64_t seed, int w, int h, uint64_t
 		Measure m = measure(&p, wish->settings->look.size, w, h);
 		double worth = by_mode ? fmin(m.worth, suits(m.lightness, wish->settings->dark_now)) : m.worth;
 		if (pattern_has_seam(&p)) worth = fmin(worth, SEAM);
+		if (pattern_is_busy(&p, wish->settings->look.size)) worth = fmin(worth, BUSY);
 		if (worth > most) {
 			most = worth;
 			best = p;

@@ -16,6 +16,9 @@ static void tells_empty_ones(void) {
 	/* Looked at one by one: dither, peaks, waves, steps, contours, flow, heatmap, truchet, blobs that look like a plain colour. */
 	const uint32_t empty[] = {2428003935u, 3822527036u, 2439785442u, 555039332u, 1014370274u, 290596127u, 289548133u, 592089959u, 2840093247u};
 	for (size_t i = 0; i < sizeof empty / sizeof *empty; i++) CHECK(worth_of(&s, SEED_V15 | empty[i]) < 1);
+	/* Fainter than shows from a chair: waves, peaks, flow, steps, confetti, bubbles. */
+	const uint32_t faint[] = {31000, 25992, 5417, 26326, 4631, 20337};
+	for (size_t i = 0; i < sizeof faint / sizeof *faint; i++) CHECK(worth_of(&s, faint[i]) < 1);
 	/* And one of each kind that doesn't. */
 	const uint32_t full[V15_KIND_COUNT] = {
 		2373427596u, 3908715030u, 2641131087u, 3453520089u, 1402326800u, 2444734903u, 803007565u, 3311988824u,
@@ -115,7 +118,41 @@ static void passes_over_seams(void) {
 	CHECK(!pattern_has_seam(&p));
 }
 
+static void passes_over_busy_ones(void) {
+	/* Small cells in colours at random look like static: the same cells shaded, or larger, don't. */
+	Pattern p = pattern_random_of(3, K_TRIANGLES);
+	p.size = 30, p.coloring = C_PALETTE;
+	CHECK(pattern_is_busy(&p, 100) && !pattern_is_busy(&p, 200));
+	p.coloring = C_TILED;
+	CHECK(pattern_is_busy(&p, 100));
+	p.coloring = C_GRADIENT;
+	CHECK(!pattern_is_busy(&p, 100));
+	p.coloring = C_PALETTE, p.size = 80;
+	CHECK(!pattern_is_busy(&p, 100) && pattern_is_busy(&p, 50));
+	p = pattern_random_of(3, K_PLAID);
+	p.size = 16, p.variant = V_GINGHAM;
+	CHECK(pattern_is_busy(&p, 100));
+	p.variant = V_TARTAN;
+	CHECK(!pattern_is_busy(&p, 100));
+
+	Settings s = settings_default();
+	s.kinds = 1u << K_TRIANGLES | 1u << K_CUBES | 1u << K_QUILT | 1u << K_PENROSE;
+	int before = 0, after = 0;
+	for (uint32_t i = 0; i < 300; i++) {
+		uint64_t used, none = 0;
+		Pattern plain = settings_pick_unlike(&s, i * 7919, &none, 0, &used);
+		before += pattern_is_busy(&plain, 100);
+		plain = settings_pick_good(&s, i * 7919, &none, 0, 1920, 1080, &used);
+		after += pattern_is_busy(&plain, 100);
+		plain = settings_try_good(&s, K_CUBES, 2, i * 7919, 1920, 1080, &used);
+		after += pattern_is_busy(&plain, 100);
+	}
+	if (before < 30 || after) printf("busy: %d, then %d\n", before, after);
+	CHECK(before >= 30 && after == 0);
+}
+
 int main(void) {
+	passes_over_busy_ones();
 	passes_over_seams();
 	goes_with_windows();
 	tells_empty_ones();
