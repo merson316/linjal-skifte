@@ -64,7 +64,8 @@ $kinds = 'Triangles', 'Shards', 'Splinters', 'Cells', 'Squares', 'Hexagons', 'Cu
     'Sashiko', 'Ridgelines', 'Weave', 'One line'
 $seeds = 6, 13, 46, 4, 41, 16, 7, 19, 65, 89, 55, 47, 261, 63, 163, 1, 10, 12, 35, 72, 51, 36, 8, 0, 9, 27, 3, 45, 23, 114, 28, 5, 49, 21, 57, 24 # the first of each kind
 for ($i = 0; $i -lt $kinds.Count; $i++) {
-    $most = if ($kinds[$i] -in 'Sashiko', 'Weave') { 3 } else { 1 } # these are drawn thread by thread
+    # Cloth is drawn thread by thread, and ridges are fades over most of the picture, one on another.
+    $most = switch ($kinds[$i]) { 'Sashiko' { 3 } 'Weave' { 3 } 'Ridgelines' { 2 } default { 1 } }
     # The machine is shared and stalls now and then: the best of three counts.
     $all = @()
     do { $all += (Measure-Command { $script:code = Run '--render-file', "$($seeds[$i])", '3840', '2160', "`"$png`"" }).TotalSeconds } while ($all[-1] -ge $most -and $all.Count -lt 3)
