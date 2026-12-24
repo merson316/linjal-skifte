@@ -148,7 +148,7 @@ foreach ($scale in 100, 125, 150, 175) {
             $photo.Dispose()
         }
     }
-    Check ($seen.Count -eq 39 -and $blank.Count -eq 0) "its $($seen.Count) tiles have pictures at $scale% (blank: $blank)"
+    Check ($seen.Count -eq 41 -and $blank.Count -eq 0) "its $($seen.Count) tiles have pictures at $scale% (blank: $blank)"
     1..20 | ForEach-Object { [Screen]::mouse_event(0x800, 0, 0, 120, 0) }
     Start-Sleep 1
     $null = [Screen]::SetCursorPos(1, 1)

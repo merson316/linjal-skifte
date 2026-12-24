@@ -109,7 +109,7 @@ Wait until a round of changes in Linjal is finished, and take them together.
 The program is to stay as small as it can, and each new pattern adds 30 to 60 KB, or up to 140 KB for one that draws whole scenes. `tests/check_imports.sh` holds the
 limit. Before raising it for a new pattern, look for what the pattern has of its own that others have already, store
 tables as small whole numbers and not as text or doubles, and format text with whole numbers only (`%f` and `%g` aren't
-used, and `strtod` only behind `number_at`). `-Wl,-Map=map` shows what each file takes.
+used, nor is `strtod`: `number_at` reads numbers). `-Wl,-Map=map` shows what each file takes.
 
 A `Pattern` holds the options of every kind, so each new kind makes all of them larger. Windows gives the program a stack of
 2 MB: don't keep lists of patterns on it. The build fails if one function takes more than 500 KB of it.
