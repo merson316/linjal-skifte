@@ -105,4 +105,4 @@ tables as small whole numbers and not as text or doubles, and format text with w
 used, and `strtod` only behind `number_at`). `-Wl,-Map=map` shows what each file takes.
 
 A `Pattern` holds the options of every kind, so each new kind makes all of them larger. Windows gives the program a stack of
-2 MB: don't keep lists of patterns on it. The build fails if one function takes more than 320 KB of it.
+2 MB: don't keep lists of patterns on it. The build fails if one function takes more than 500 KB of it.
