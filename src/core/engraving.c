@@ -80,7 +80,7 @@ static void print_ink(Maker *m, const Ink *ink) {
 			curves[k - 1].p[3] = at;
 		}
 		if (!item) item = add_item(m, I_FILL, ink->color);
-		add_strand(m, scratch, item, &(Strand){curves, shares, count - 1, false}, widest / 2, CAP_BUTT, false);
+		add_strand(m, scratch, item, &(Strand){.curves = curves, .shares = shares, .count = count - 1}, widest / 2, CAP_BUTT, false);
 		if (i % 64 < 63) continue;
 		arena_free(scratch);
 		scratch = arena_new();

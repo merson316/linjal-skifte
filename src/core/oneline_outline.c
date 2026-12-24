@@ -97,18 +97,19 @@ static void add_corner(Maker *m, Path *path, const Spot *a, Vec last, Vec normal
 	}
 }
 
-/* One side of a line: to the left of the way it runs for `side` 1, to the right for -1. */
-static Path side_of(Maker *m, const Spots *spots, int side) {
-	Path path = {0};
+/* One side of a line, in place of what was in `path`: to the left of the way it runs for `side` 1, to the right for -1. */
+static void add_side_of(Maker *m, Path *path, const Spots *spots, int side) {
+	path->n = 0;
 	for (int i = 0; i + 1 < spots->n; i++) {
 		const Spot *a = &spots->v[i], *b = &spots->v[i + 1];
 		double length = distance(a->at, b->at);
+		if (!(length > 0)) continue; /* two in one place have no side */
 		Vec normal = {-(b->at.y - a->at.y) / length * side, (b->at.x - a->at.x) / length * side}, from = normal, to = normal;
 		if (a->has_heading && i == 0) from = (Vec){-a->heading.y * side, a->heading.x * side};
 		if (b->has_heading && i + 2 == spots->n) to = (Vec){-b->heading.y * side, b->heading.x * side};
 		bool joined = false;
-		if (path.n && a->half > 1e-6 && i >= spots->smooth_from && i < spots->n - spots->smooth_from) {
-			Vec *last = &path.p[path.n - 1];
+		if (path->n && a->half > 1e-6 && i >= spots->smooth_from && i < spots->n - spots->smooth_from) {
+			Vec *last = &path->p[path->n - 1];
 			double x = (last->x - a->at.x) / a->half, y = (last->y - a->at.y) / a->half, straight = x * normal.x + y * normal.y;
 			joined = straight > cos(HARDLY_TURNS);
 			if (joined) {
@@ -118,16 +119,15 @@ static Path side_of(Maker *m, const Spots *spots, int side) {
 			}
 		}
 		if (!joined) {
-			if (i > 0 && a->half > 1e-6 && path.n) {
+			if (i > 0 && a->half > 1e-6 && path->n) {
 				Vec before = a[-1].at;
 				double turn = (a->at.x - before.x) * (b->at.y - a->at.y) - (a->at.y - before.y) * (b->at.x - a->at.x);
-				if (turn * side < 0) add_corner(m, &path, a, path.p[path.n - 1], normal, spots->miters);
+				if (turn * side < 0) add_corner(m, path, a, path->p[path->n - 1], normal, spots->miters);
 			}
-			path_add(m, &path, (Vec){a->at.x + from.x * a->half, a->at.y + from.y * a->half});
+			path_add(m, path, (Vec){a->at.x + from.x * a->half, a->at.y + from.y * a->half});
 		}
-		path_add(m, &path, (Vec){b->at.x + to.x * b->half, b->at.y + to.y * b->half});
+		path_add(m, path, (Vec){b->at.x + to.x * b->half, b->at.y + to.y * b->half});
 	}
-	return path;
 }
 
 /* Past the end of a line, from its left side round to its right. */
@@ -147,14 +147,109 @@ static void add_whole(Maker *m, Item *item, const Path *path) {
 	if (path->n >= 3) add_outline(m, item, path);
 }
 
+/* A line that's open, or a dash of one. The paths are only for working in. */
+static void add_open(Maker *m, Maker *own, Item *item, const Spots *spots, enum Cap cap, Path paths[2]) {
+	Path *path = &paths[0];
+	add_side_of(own, path, spots, 1);
+	add_side_of(own, &paths[1], spots, -1);
+	add_cap(own, path, &spots->v[spots->n - 1], &spots->v[spots->n - 2], cap);
+	for (int i = paths[1].n - 1; i >= 0; i--) path_add(own, path, paths[1].p[i]);
+	add_cap(own, path, &spots->v[0], &spots->v[1], cap);
+	add_whole(m, item, path);
+}
+
+/* --- Dashes --- */
+
+/* The most dashes that a picture's lines are cut into, each of them an outline: what comes after them is drawn whole. */
+#define MOST_DASHES 600000
+/* How far outside the picture dashes are still made, in its two sides together: further than any part of a usual one goes. */
+#define DASHES_PAST 2
+
+/* Between which shares of the way from one place to another it's near enough to the picture; false if it's nowhere. */
+static bool near_between(const Maker *m, Vec a, Vec b, double shares[2]) {
+	const double past = (m->w + m->h) * DASHES_PAST, from[] = {a.x, a.y}, way[] = {b.x - a.x, b.y - a.y}, most[] = {m->w + past, m->h + past};
+	shares[0] = 0, shares[1] = 1;
+	for (int axis = 0; axis < 2; axis++) {
+		if (fabs(way[axis]) < 1e-9) {
+			if (from[axis] < -past || from[axis] > most[axis]) return false;
+			continue;
+		}
+		double one = (-past - from[axis]) / way[axis], other = (most[axis] - from[axis]) / way[axis];
+		shares[0] = fmax(shares[0], fmin(one, other));
+		shares[1] = fmin(shares[1], fmax(one, other));
+	}
+	return shares[0] < shares[1];
+}
+
+/* About how many dashes a line would have near the picture. */
+static double dashes_of(const Maker *m, const Spots *spots, double whole) {
+	double length = 0, shares[2];
+	for (int i = 0; i + 1 < spots->n; i++)
+		if (near_between(m, spots->v[i].at, spots->v[i + 1].at, shares))
+			length += distance(spots->v[i].at, spots->v[i + 1].at) * (shares[1] - shares[0]);
+	return length / whole + 1;
+}
+
+/* One more place along a dash, unless it's where the last one is: rounding can have a dash end where it starts. */
+static void add_spot(Spots *dash, Spot spot) {
+	if (!dash->n || distance(spot.at, dash->v[dash->n - 1].at) > 1e-6) dash->v[dash->n++] = spot;
+}
+
+/* A line cut into dashes that are as wide as the whole of it is where they lie. */
+static void add_dashes(Maker *m, Maker *own, Item *item, const Spots *spots, const Strand *strand, double whole, enum Cap cap) {
+	Spots dash = *spots;
+	Path paths[2] = {{0}, {0}};
+	double start = -fmod(fmod(strand->dash_from, whole) + whole, whole), along = 0;
+	dash.v = arena_alloc(own->arena, (size_t)spots->n * 2 * sizeof(Spot));
+	dash.n = 0;
+	for (int i = 0; i + 1 < spots->n; i++) {
+		const Spot *a = &spots->v[i], *b = &spots->v[i + 1];
+		const double length = distance(a->at, b->at), end = along + length;
+		double shares[2];
+		const bool is_near = near_between(m, a->at, b->at, shares);
+		const double near_from = is_near ? along + shares[0] * length : end, near_to = is_near ? along + shares[1] * length : end;
+		while (start < end) {
+			/* Those that end before what's near, or start after it, are passed over in one go. */
+			if (!dash.n && (start + strand->dash < near_from || start > near_to)) {
+				double past = floor(((start > near_to ? end : near_from) - start - strand->dash) / whole);
+				if (past >= 1) {
+					start += past * whole;
+					continue;
+				}
+			}
+			const double from = fmax(start, along), to = fmin(start + strand->dash, end);
+			for (int k = dash.n > 0; to > from && k < 2; k++) {
+				double t = ((k ? to : from) - along) / length;
+				add_spot(&dash, t <= 0 ? *a : t >= 1 ? *b : (Spot){.at = lerp_vec(a->at, b->at, t), .half = lerp(a->half, b->half, t)});
+			}
+			if (start + strand->dash > end) break; /* it goes on along the next piece */
+			if (dash.n > 1) add_open(m, own, item, &dash, cap, paths);
+			dash.n = 0;
+			start += whole;
+		}
+		along = end;
+	}
+	if (dash.n > 1) add_open(m, own, item, &dash, cap, paths);
+}
+
 void add_strand(Maker *m, Arena *scratch, Item *item, const Strand *strand, double half, enum Cap cap, bool miters) {
 	/* What's worked on the way isn't kept. */
 	Maker own = {.arena = scratch};
 	Spots spots = spots_of(scratch, strand, half);
 	if (spots.n < (strand->closed ? 3 : 2)) return; /* too small to have a side */
 	spots.miters = miters;
-	spots.smooth_from = strand->closed ? 2 : 1;
+	spots.smooth_from = 1;
+	if (strand->dash > 0) {
+		const double whole = strand->dash + fmax(strand->gap, 0.01), count = dashes_of(m, &spots, whole);
+		if (m->dashes + count <= MOST_DASHES) {
+			m->dashes += count;
+			add_dashes(m, &own, item, &spots, strand, whole, cap);
+			return;
+		}
+	}
+	Path paths[2] = {{0}, {0}};
 	if (strand->closed) {
+		spots.smooth_from = 2;
 		/* Round and round: the corner where it meets itself is joined like any other. */
 		Spot first = spots.v[1], last = spots.v[spots.n - 2];
 		spots.v[-1] = last;
@@ -162,7 +257,8 @@ void add_strand(Maker *m, Arena *scratch, Item *item, const Strand *strand, doub
 		spots.v--;
 		spots.n += 2;
 		for (int side = 1; side >= -1; side -= 2) {
-			Path path = side_of(&own, &spots, side);
+			Path path = {0};
+			add_side_of(&own, &path, &spots, side);
 			path.p += 2;
 			path.n -= 3;
 			for (int i = 0, k = path.n - 1; side < 0 && i < k; i++, k--) {
@@ -174,9 +270,5 @@ void add_strand(Maker *m, Arena *scratch, Item *item, const Strand *strand, doub
 		}
 		return;
 	}
-	Path path = side_of(&own, &spots, 1), right = side_of(&own, &spots, -1);
-	add_cap(&own, &path, &spots.v[spots.n - 1], &spots.v[spots.n - 2], cap);
-	for (int i = right.n - 1; i >= 0; i--) path_add(&own, &path, right.p[i]);
-	add_cap(&own, &path, &spots.v[0], &spots.v[1], cap);
-	add_whole(m, item, &path);
+	add_open(m, &own, item, &spots, cap, paths);
 }

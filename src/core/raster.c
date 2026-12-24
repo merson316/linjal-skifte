@@ -81,6 +81,8 @@ static bool cut_at(Band *b, Vec from, Vec to, double at) {
 
 /* In pixels, rows counted from the band's first. */
 static void add_side(Band *b, Vec from, Vec to) {
+	/* No row is where a place that isn't a number is. None should come, but it would be written outside the band. */
+	if (!isfinite(from.x + from.y + to.x + to.y)) return;
 	if (from.y == to.y || fmax(from.y, to.y) <= 0 || fmin(from.y, to.y) >= b->rows) return;
 	/* What's beyond the left edge still covers all to its right, so it runs down the edge. */
 	if (cut_at(b, from, to, 0) || cut_at(b, from, to, b->width)) return;
@@ -183,7 +185,8 @@ static void sweep(Band *b, Rgba color, double opacity, enum Into into) {
 				continue;
 			}
 			if (b->painting) {
-				Ink here = paint_at(b, &paint, x);
+				Ink here = paint_at(b, &paint, x), under = b->ink[start + x];
+				if (b->painting->overlays) here = (Ink){fminf(under.r * 2, 255), fminf(under.g * 2, 255), fminf(under.b * 2, 255), here.a};
 				lay(&b->ink[start + x], (Ink){here.r, here.g, here.b, 255}, share * (float)opacity * here.a / 255);
 				continue;
 			}

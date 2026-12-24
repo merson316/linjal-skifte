@@ -523,7 +523,7 @@ static Strand strand_of(Arena *arena, const Part *part, double widest, double by
 	bool closes = last == all - 1 && part->is_ring;
 	shares[part->count] = js_round((closes ? part->runs->v[0].widths[0] : part->runs->v[last].widths[1]) / widest * 1e5) / 1e5;
 	*is_even &= shares[part->count] == 1;
-	return (Strand){curves, shares, part->count, part->wraps && part->count == all};
+	return (Strand){.curves = curves, .shares = shares, .count = part->count, .closed = part->wraps && part->count == all};
 }
 
 static Chain chain_of(Maker *m, const Strand *strand) {
