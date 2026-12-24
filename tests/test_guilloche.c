@@ -73,7 +73,9 @@ static bool draws(const char *settings, const char *of_guilloche) {
 	bool sound = is_sound(&p, BOXES[turn % 7][0], BOXES[turn % 7][1]);
 	sound &= draw_pattern(&p, turn % 2 ? 160 : 96, turn % 2 ? 90 : 200, pixels);
 	turn++;
-	return sound && (double)(clock() - start) / CLOCKS_PER_SEC < 60;
+	double took = (double)(clock() - start) / CLOCKS_PER_SEC;
+	if (!sound || took >= 60) printf("%s, %.1f s: %s%.300s\n", sound ? "sound" : "not sound", took, settings, of_guilloche);
+	return sound && took < 60;
 }
 
 /* Dashes that rounding has end where they start, or start where the line ends, have no side to be drawn along. */
