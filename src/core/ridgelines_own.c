@@ -17,6 +17,8 @@
 /* In the order that Linjal's schema has them in, apart where a list or a choice comes between. */
 #define HELD Ridgelines
 static const Own LAND[] = {
+	SHARE("waveDrift", wave_drift),
+	SHARE("inStepAt", in_step_at),
 	SHARE("spread", spread),
 	PLAIN("landShift", land_shift, -3, 3),
 	SHARE("likeness", likeness),
@@ -28,6 +30,9 @@ static const Own LAND[] = {
 	PLAIN("roomAbove", room_above, 0, 0.9),
 	PLAIN("roomBelow", room_below, -0.4, 0.9),
 	PLAIN("roomBeside", room_beside, 0, 0.45),
+	PLAIN("backWidth", back_width, 0.1, 1),
+};
+static const Own WIDTHS[] = {
 	{"widthGrowth", offsetof(Ridgelines, width_growth), 0, 6, 0, 1.5, 0.1, 1, 1, false},
 	{"crossLineCount", offsetof(Ridgelines, cross_line_count), 0, 80, 0, 0, 1, 1, 0, true},
 };
@@ -40,7 +45,16 @@ static const Own LIT[] = {
 };
 #undef HELD
 #define HELD Landform
-static const Own LANDFORM[] = {SHARE("x", x), SHARE("y", y), PLAIN("height", height, -1, 1), PLAIN("width", width, 0.03, 2)};
+static const Own LANDFORM[] = {SHARE("x", x), SHARE("y", y), PLAIN("height", height, -1, 1), PLAIN("width", width, 0.03, 2),
+	SHARE("waveShare", wave_share)};
+#undef HELD
+#define HELD LineWave
+static const Own WAVE[] = {SHARE("height", height), PLAIN("length", length, 0.05, 4),
+	{"turns", offsetof(LineWave, turns), -120, 120, 0, 0, 1, 1, 0, true}, SHARE("place", place)};
+#undef HELD
+#define HELD Rim
+static const Own RIM[] = {PLAIN("width", width, 0.1, 12), PLAIN("offset", offset, 0, 0.3), SHARE("drop", drop), SHARE("tone", tone),
+	SHARE("opacity", opacity)};
 #undef HELD
 #define HELD PeakBand
 static const Own BAND[] = {PLAIN("from", from, 0.05, 1), SHARE("tone", tone)};
@@ -64,8 +78,8 @@ static const Own ORB[] = {
 #undef HELD
 
 #define GROUP(list) {"ridgelines.", list, sizeof list / sizeof *list}
-static const OwnGroup OWN_LAND = GROUP(LAND), OWN_PEAK_LINE = GROUP(PEAK_LINE), OWN_HAZE = GROUP(HAZE), OWN_LIT = GROUP(LIT),
-	OWN_LANDFORM = GROUP(LANDFORM), OWN_BAND = GROUP(BAND), OWN_LIGHT = GROUP(LIGHT), OWN_ORB = GROUP(ORB);
+static const OwnGroup OWN_LAND = GROUP(LAND), OWN_WIDTHS = GROUP(WIDTHS), OWN_PEAK_LINE = GROUP(PEAK_LINE), OWN_HAZE = GROUP(HAZE), OWN_LIT = GROUP(LIT),
+	OWN_LANDFORM = GROUP(LANDFORM), OWN_WAVE = GROUP(WAVE), OWN_RIM = GROUP(RIM), OWN_BAND = GROUP(BAND), OWN_LIGHT = GROUP(LIGHT), OWN_ORB = GROUP(ORB);
 
 static const char *const SHAPE_NAMES[] = {"mountain", "crater"};
 static const char *const ORB_NAMES[] = {"full", "fading", "ring", "lines"};
@@ -73,29 +87,26 @@ static const char *const HIDDEN_NAMES[] = {"cut", "covered", "shown"};
 static const char *const COLORS_NAMES[] = {"line", "height", "peaks", "one"};
 static const char *const FILL_NAMES[] = {"none", "flat", "mist"};
 
-static Landform landform_default(void) {
-	return (Landform){.id = "p1", .x = 0.5, .y = 0.5, .height = 0.5, .width = 0.545};
-}
-
-static PeakBand band_default(void) { return (PeakBand){.id = "b1", .from = 0.6, .tone = 1}; }
-
-static SideLight light_default(void) { return (SideLight){.id = "l1", .tone = 1}; }
-
-static Orb orb_default(void) {
-	return (Orb){.id = "o1", .size = 0.36, .x = 0.5, .y = 0.3, .tone = 1, .fill_opacity = 1, .separation = 0.5, .shine = 0.5};
-}
+static const Landform USUAL_FORM = {.id = "p1", .x = 0.5, .y = 0.5, .height = 0.5, .width = 0.545, .wave_share = 1};
+static const LineWave USUAL_WAVE = {.id = "w1", .height = 0.6, .length = 1, .turns = 24, .place = 0.5};
+static const Rim USUAL_RIM = {.id = "r1", .width = 1.4, .tone = 1, .opacity = 1};
+static const PeakBand USUAL_BAND = {.id = "b1", .from = 0.6, .tone = 1};
+static const SideLight USUAL_LIGHT = {.id = "l1", .tone = 1};
+static const Orb USUAL_ORB = {.id = "o1", .size = 0.36, .x = 0.5, .y = 0.3, .tone = 1, .fill_opacity = 1, .separation = 0.5, .shine = 0.5};
 
 Ridgelines ridgelines_default(void) {
-	return (Ridgelines){.spread = 0.45, .likeness = 0.5, .sharpness = 0.35, .tremble = 0.25, .depth = 0.35, .room_above = 0.44,
-		.room_below = -0.12, .width_growth = 1.2, .peak_line = 0.6, .glow_reach = 16, .landform_count = 1, .band_count = 1,
-		.light_count = 1, .orb_count = 1, .landforms = {landform_default()}, .peak_bands = {band_default()},
-		.lights = {light_default()}, .orbs = {orb_default()}};
+	return (Ridgelines){.wave_drift = 0.8, .in_step_at = 0.3, .spread = 0.45, .likeness = 0.5, .sharpness = 0.35, .tremble = 0.25,
+		.depth = 0.35, .room_above = 0.44, .room_below = -0.12, .back_width = 1, .width_growth = 1.2, .peak_line = 0.6, .glow_reach = 16,
+		.landform_count = 1, .wave_count = 3, .band_count = 1, .light_count = 1, .orb_count = 1, .landforms = {USUAL_FORM},
+		.waves = {USUAL_WAVE, {.id = "w2", .height = 0.25, .length = 0.5, .turns = 48, .place = 0.5},
+			{.id = "w3", .height = 0.1, .length = 0.25, .turns = 96, .place = 0.5}},
+		.peak_bands = {USUAL_BAND}, .lights = {USUAL_LIGHT}, .orbs = {USUAL_ORB}};
 }
 
 /* The one that Massif and Crater are about; every other style is a land of its own. */
 static void start_landforms(Ridgelines *r, int variant) {
 	r->landform_count = variant == LAND_MASSIF || variant == LAND_CRATER;
-	r->landforms[0] = landform_default();
+	r->landforms[0] = USUAL_FORM;
 	if (variant != LAND_CRATER) return;
 	r->landforms[0].shape = LANDFORM_CRATER;
 	r->landforms[0].width = 0.588;
@@ -271,7 +282,7 @@ static void add_orb_in_room(Pattern *p) {
 		least_lost = lost;
 		least_used = used;
 	}
-	Orb orb = orb_default();
+	Orb orb = USUAL_ORB;
 	snprintf(orb.id, sizeof orb.id, "o%d", r->orb_count + 1);
 	orb.size = place.size;
 	orb.tone = tone;
@@ -457,6 +468,7 @@ static void throw_night(Pattern *p, Rng *rng, enum Look look, bool is_dark) {
 void ridgelines_throw(Pattern *p, uint32_t thrown, Rng *rng, bool in_set) {
 	Ridgelines *r = &p->ridgelines;
 	throw_group(thrown, &OWN_LAND, r);
+	throw_group(thrown, &OWN_WIDTHS, r);
 	throw_group(thrown, &OWN_PEAK_LINE, r);
 	enum Look look = (enum Look)PICK(rng, LOOK_PEN, LOOK_PEN, LOOK_PEN, LOOK_PEN, LOOK_PEN, LOOK_NIGHT, LOOK_NIGHT, LOOK_NIGHT,
 		LOOK_NIGHT, LOOK_NIGHT, LOOK_MIST, LOOK_MIST, LOOK_MIST, LOOK_MIST, LOOK_RELIEF, LOOK_RELIEF, LOOK_RELIEF, LOOK_RELIEF,
@@ -507,74 +519,77 @@ void ridgelines_throw(Pattern *p, uint32_t thrown, Rng *rng, bool in_set) {
 
 /* --- In a link --- */
 
-enum { FORMS, BANDS, LIGHTS, ORBS, LISTS };
-static const char *const LIST_NAMES[LISTS] = {"landforms", "peakBands", "lights", "orbs"};
+/* A list of things that each start with their name: what they're called, where they and how many there are
+ * of them are kept, and what one is made of. */
+typedef struct {
+	const char *name;
+	size_t at, count, size;
+	int most;
+	const OwnGroup *own;
+	const void *usual;
+	/* One of some names that it has before the rest, if there are any, and whether someone put it there, if that's kept. */
+	const char *choice;
+	const char *const *choices;
+	int choice_count;
+	size_t choice_at, placed_at;
+} List;
+
+#define LIST(name, field, number, type, most, own, usual, ...) \
+	{name, offsetof(Ridgelines, field), offsetof(Ridgelines, number), sizeof(type), most, &own, &usual, __VA_ARGS__}
+enum { FORMS, WAVES, RIMS, BANDS, LIGHTS, ORBS, LISTS };
+static const List THINGS[LISTS] = {
+	LIST("landforms", landforms, landform_count, Landform, MOST_LANDFORMS, OWN_LANDFORM, USUAL_FORM,
+		"shape", SHAPE_NAMES, 2, offsetof(Landform, shape), offsetof(Landform, is_placed)),
+	LIST("waves", waves, wave_count, LineWave, MOST_LINE_WAVES, OWN_WAVE, USUAL_WAVE, NULL, NULL, 0, 0, offsetof(LineWave, is_placed)),
+	LIST("rims", rims, rim_count, Rim, MOST_RIMS, OWN_RIM, USUAL_RIM, NULL, NULL, 0, 0, offsetof(Rim, is_placed)),
+	LIST("peakBands", peak_bands, band_count, PeakBand, MOST_LOTS, OWN_BAND, USUAL_BAND, NULL, NULL, 0, 0, 0),
+	LIST("lights", lights, light_count, SideLight, MOST_LOTS, OWN_LIGHT, USUAL_LIGHT, NULL, NULL, 0, 0, 0),
+	LIST("orbs", orbs, orb_count, Orb, MOST_ORBS, OWN_ORB, USUAL_ORB,
+		"style", ORB_NAMES, 4, offsetof(Orb, style), offsetof(Orb, is_placed)),
+};
 
 /* One of a list, whose id was read before. */
-static enum LinkRead item_from(const Members *m, const char *id, Ridgelines *r, int list, int at) {
-	int named = 0;
-	enum LinkRead read;
-	switch (list) {
-	case FORMS: {
-		Landform *form = &r->landforms[at];
-		*form = landform_default();
-		strcpy(form->id, id);
-		read = name_of(m, "shape", SHAPE_NAMES, 2, &named);
-		form->shape = (enum LandformShape)named;
-		return read != LINK_READ ? read : own_of(m, &OWN_LANDFORM, form) && flag_of(m, "isPlaced", &form->is_placed) ? LINK_READ : LINK_NOT;
+static enum LinkRead item_from(const Members *m, const List *list, char *item) {
+	if (list->choice) {
+		int named = 0;
+		enum LinkRead read = name_of(m, list->choice, list->choices, list->choice_count, &named);
+		if (read != LINK_READ) return read;
+		*(unsigned *)(void *)(item + list->choice_at) = (unsigned)named;
 	}
-	case BANDS:
-		r->peak_bands[at] = band_default();
-		strcpy(r->peak_bands[at].id, id);
-		return own_of(m, &OWN_BAND, &r->peak_bands[at]) ? LINK_READ : LINK_NOT;
-	case LIGHTS:
-		r->lights[at] = light_default();
-		strcpy(r->lights[at].id, id);
-		return own_of(m, &OWN_LIGHT, &r->lights[at]) ? LINK_READ : LINK_NOT;
-	default: {
-		Orb *orb = &r->orbs[at];
-		*orb = orb_default();
-		strcpy(orb->id, id);
-		read = name_of(m, "style", ORB_NAMES, 4, &named);
-		orb->style = (enum OrbStyle)named;
-		return read != LINK_READ ? read : own_of(m, &OWN_ORB, orb) && flag_of(m, "isPlaced", &orb->is_placed) ? LINK_READ : LINK_NOT;
-	}
-	}
+	return own_of(m, list->own, item) && (!list->placed_at || flag_of(m, "isPlaced", (bool *)(item + list->placed_at))) ? LINK_READ : LINK_NOT;
 }
 
-static const char *id_in(const Ridgelines *r, int list, int at) {
-	return list == FORMS ? r->landforms[at].id : list == BANDS ? r->peak_bands[at].id : list == LIGHTS ? r->lights[at].id : r->orbs[at].id;
-}
-
-static enum LinkRead list_from(Reader *from, Ridgelines *r, int list) {
-	static const int mosts[LISTS] = {MOST_LANDFORMS, MOST_LOTS, MOST_LOTS, MOST_ORBS};
-	int *const counts[LISTS] = {&r->landform_count, &r->band_count, &r->light_count, &r->orb_count};
+static enum LinkRead list_from(Reader *from, Ridgelines *r, const List *list) {
+	char *items = (char *)r + list->at, id[ID_ROOM];
 	Members item;
-	char id[ID_ROOM];
 	if (!next_is(from, '[')) return LINK_NOT;
 	int count = 0;
 	bool more, read = next_item(from, true, &item, id, &more);
 	for (; read && more; read = next_item(from, false, &item, id, &more)) {
-		if (count == mosts[list]) return LINK_NOT;
+		if (count == list->most) return LINK_NOT;
 		for (int i = 0; i < count; i++)
-			if (strcmp(id_in(r, list, i), id) == 0) return LINK_NOT;
-		enum LinkRead known = item_from(&item, id, r, list, count++);
+			if (strcmp(items + (size_t)i * list->size, id) == 0) return LINK_NOT;
+		char *one = items + (size_t)count++ * list->size;
+		memcpy(one, list->usual, list->size);
+		strcpy(one, id);
+		enum LinkRead known = item_from(&item, list, one);
 		if (known != LINK_READ) return known;
 	}
-	*counts[list] = count;
+	*(int *)(void *)((char *)r + list->count) = count;
 	return read ? LINK_READ : LINK_NOT;
 }
 
 enum LinkRead ridgelines_from(const Members *top, Pattern *p) {
+	static const OwnGroup *const groups[] = {&OWN_LAND, &OWN_WIDTHS, &OWN_PEAK_LINE, &OWN_HAZE, &OWN_LIT};
 	Ridgelines *r = &p->ridgelines;
 	Reader from;
 	Members m;
 	/* A land that says nothing of its peaks and valleys has those its style starts with. */
 	start_landforms(r, p->variant);
 	if (!member(top, "ridgelines", &from) || read_word(&from, "null")) return LINK_READ;
-	if (!read_object(&from, &m) || !own_of(&m, &OWN_LAND, r) || !own_of(&m, &OWN_PEAK_LINE, r) || !own_of(&m, &OWN_HAZE, r) ||
-		!own_of(&m, &OWN_LIT, r))
-		return LINK_NOT;
+	if (!read_object(&from, &m)) return LINK_NOT;
+	for (size_t i = 0; i < sizeof groups / sizeof *groups; i++)
+		if (!own_of(&m, groups[i], r)) return LINK_NOT;
 	int hidden = (int)r->hidden_lines, colors = (int)r->colors_by, fill = (int)r->land_fill;
 	const enum LinkRead names[] = {name_of(&m, "hiddenLines", HIDDEN_NAMES, 3, &hidden),
 		name_of(&m, "colorsBy", COLORS_NAMES, 4, &colors), name_of(&m, "landFill", FILL_NAMES, 3, &fill)};
@@ -584,31 +599,23 @@ enum LinkRead ridgelines_from(const Members *top, Pattern *p) {
 	r->colors_by = (enum LandColors)colors;
 	r->land_fill = (enum LandFill)fill;
 	for (int list = 0; list < LISTS; list++) {
-		if (!member(&m, LIST_NAMES[list], &from) || (list == FORMS && read_word(&from, "null"))) continue;
-		enum LinkRead read = list_from(&from, r, list);
+		if (!member(&m, THINGS[list].name, &from) || (list == FORMS && read_word(&from, "null"))) continue;
+		enum LinkRead read = list_from(&from, r, &THINGS[list]);
 		if (read != LINK_READ) return read;
 	}
 	return LINK_READ;
 }
 
-static void put_list(Writer *w, const Ridgelines *r, int list) {
-	const int counts[LISTS] = {r->landform_count, r->band_count, r->light_count, r->orb_count};
-	put(w, "\"%s\":[", LIST_NAMES[list]);
-	for (int i = 0; i < counts[list]; i++) {
-		put(w, "%s{\"id\":\"%s\"", i ? "," : "", id_in(r, list, i));
-		if (list == FORMS) {
-			put(w, ",\"shape\":\"%s\"", SHAPE_NAMES[r->landforms[i].shape]);
-			put_own(w, &OWN_LANDFORM, &r->landforms[i], ",");
-		} else if (list == BANDS) {
-			put_own(w, &OWN_BAND, &r->peak_bands[i], ",");
-		} else if (list == LIGHTS) {
-			put_own(w, &OWN_LIGHT, &r->lights[i], ",");
-		} else {
-			put(w, ",\"style\":\"%s\"", ORB_NAMES[r->orbs[i].style]);
-			put_own(w, &OWN_ORB, &r->orbs[i], ",");
-		}
-		if (list == FORMS || list == ORBS)
-			put(w, ",\"isPlaced\":%s", (list == FORMS ? r->landforms[i].is_placed : r->orbs[i].is_placed) ? "true" : "false");
+static void put_list(Writer *w, const Ridgelines *r, int which) {
+	const List *list = &THINGS[which];
+	const char *item = (const char *)r + list->at;
+	int count = *(const int *)(const void *)((const char *)r + list->count);
+	put(w, "\"%s\":[", list->name);
+	for (int i = 0; i < count; i++, item += list->size) {
+		put(w, "%s{\"id\":\"%s\"", i ? "," : "", item);
+		if (list->choice) put(w, ",\"%s\":\"%s\"", list->choice, list->choices[*(const unsigned *)(const void *)(item + list->choice_at)]);
+		put_own(w, list->own, item, ",");
+		if (list->placed_at) put(w, ",\"isPlaced\":%s", *(const bool *)(item + list->placed_at) ? "true" : "false");
 		put(w, "}");
 	}
 	put(w, "]");
@@ -619,7 +626,12 @@ void ridgelines_put(Writer *w, const Pattern *p) {
 	const Ridgelines *r = &p->ridgelines;
 	put(w, ",\"ridgelines\":{");
 	put_list(w, r, FORMS);
+	put(w, ",");
+	put_list(w, r, WAVES);
 	put_own(w, &OWN_LAND, r, ",");
+	put(w, ",");
+	put_list(w, r, RIMS);
+	put_own(w, &OWN_WIDTHS, r, ",");
 	put(w, ",\"hiddenLines\":\"%s\",\"colorsBy\":\"%s\"", HIDDEN_NAMES[r->hidden_lines], COLORS_NAMES[r->colors_by]);
 	put_own(w, &OWN_PEAK_LINE, r, ",");
 	put(w, ",");
