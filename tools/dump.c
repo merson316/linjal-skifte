@@ -342,7 +342,8 @@ static void add_to(Sums *sums, Vec a, Vec b) {
 	sums->y += length * (a.y + b.y) / 2000;
 }
 
-static void print_item(const Item *item) {
+/* `share` is the opacity of the layer it's in: Linjal has it on each shape. */
+static void print_item(const Item *item, double share) {
 	Sums sums = {0};
 	if (item->type == I_RADIAL) {
 		printf("radial");
@@ -376,11 +377,12 @@ static void print_item(const Item *item) {
 	}
 	/* One's own: where it starts and ends, or its middle and reach, and its stops. */
 	const Paint *paint = item->paint;
-	char painted[2000] = "";
+	static char painted[160000];
+	painted[0] = 0;
 	if (paint) {
 		int at = paint->radial ? sprintf(painted, " radial %.17g %.17g %.17g", paint->from.x, paint->from.y, paint->radius) :
 			sprintf(painted, " linear %.17g %.17g %.17g %.17g", paint->from.x, paint->from.y, paint->to.x, paint->to.y);
-		for (int i = 0; i < paint->count && at < 1900; i++) {
+		for (int i = 0; i < paint->count && at < (int)sizeof painted - 100; i++) {
 			Rgba c = paint->stops[i].color;
 			at += sprintf(painted + at, " %.17g #%02x%02x%02x%02x", paint->stops[i].offset, c.r, c.g, c.b, c.a);
 		}
@@ -398,9 +400,9 @@ static void print_item(const Item *item) {
 		printf("fill");
 		if (paint) printf("%s", painted);
 		else print_color(item->color);
-		printf(" %g %d %d %d %.17g", item->opacity, item->shape.n, points, hollows, area);
+		printf(" %g %d %d %d %.17g", item->opacity * share, item->shape.n, points, hollows, area);
 	} else {
-		printf("line %g %.17g %s %.17g %.17g %d", item->opacity, item->width, CAPS[item->cap],
+		printf("line %g %.17g %s %.17g %.17g %d", item->opacity * share, item->width, CAPS[item->cap],
 			item->dash, item->gap, item->tapers ? 3 : 0);
 		if (paint) printf("%s", painted);
 		else if (item->ramp_count) printf(" %g", item->ramp_angle);
@@ -420,6 +422,14 @@ static const Layer *glow_before(const Scene *scene, int item) {
 	return NULL;
 }
 
+static double layer_opacity(const Scene *scene, int item) {
+	for (int i = 0; i < scene->layer_count; i++) {
+		const Layer *layer = &scene->layers[i];
+		if (item >= layer->first && item < layer->first + layer->count) return layer->opacity;
+	}
+	return 1;
+}
+
 /* How many lines, and those but for what's between the first 16 and the last 6. A glow has one of its
  * own, before what glows. */
 static void print_scene(const Scene *scene) {
@@ -430,7 +440,7 @@ static void print_scene(const Scene *scene) {
 		const Layer *glow = glow_before(scene, k);
 		if (glow && (at < 16 || at >= lines - 6)) printf("glow %.17g %.17g\n", glow->glow_radius, glow->glow_strength);
 		at += glow != NULL;
-		if (at < 16 || at >= lines - 6) print_item(&scene->items[k]);
+		if (at < 16 || at >= lines - 6) print_item(&scene->items[k], layer_opacity(scene, k));
 		at++;
 	}
 }

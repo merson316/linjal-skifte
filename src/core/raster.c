@@ -34,6 +34,7 @@ typedef struct {
 	float *cover;     /* sums of cover; or the most there is, while drawing a line */
 	int line_low[BAND], line_high[BAND]; /* where in each row the line is */
 	const Item *painting; /* what's being drawn, if it has a paint of its own */
+	int stop;         /* of a paint: the one before the last place asked for, where the next most likely is */
 	Ink *spare; /* for what's drawn by itself before it's laid over the rest, if anything is */
 } Band;
 
@@ -119,13 +120,15 @@ static void add_outline(Band *b, const Vec *p, int n, double scale_x, double sca
 }
 
 /* The colour of a paint at a place in a pixel's middle, `a` from 0 to 255. */
-static Ink paint_at(const Band *b, const Paint *paint, int x, int row) {
+static Ink paint_at(Band *b, const Paint *paint, int x, int row) {
 	Vec at = {(x + 0.5) / b->scale_x, (b->top + row + 0.5) / b->scale_y};
 	double dx = paint->to.x - paint->from.x, dy = paint->to.y - paint->from.y, whole = dx * dx + dy * dy;
 	double share = paint->radial ? hypot(at.x - paint->from.x, at.y - paint->from.y) / paint->radius :
 		whole > 0 ? ((at.x - paint->from.x) * dx + (at.y - paint->from.y) * dy) / whole : 0;
-	int k = 0;
+	int k = b->stop < paint->count ? b->stop : paint->count;
+	while (k > 0 && paint->stops[k - 1].offset > share) k--;
 	while (k < paint->count && paint->stops[k].offset <= share) k++;
+	b->stop = k;
 	const Stop *low = &paint->stops[k > 0 ? k - 1 : 0], *high = &paint->stops[k < paint->count ? k : paint->count - 1];
 	float t = high->offset > low->offset ? (float)((share - low->offset) / (high->offset - low->offset)) : 0;
 	return (Ink){low->color.r + (high->color.r - low->color.r) * t, low->color.g + (high->color.g - low->color.g) * t,
@@ -136,6 +139,7 @@ enum Into { TO_INK, TO_CELLS, TO_LINE, TO_MASK };
 
 /* Draws what the sides added so far enclose, and forgets them. */
 static void sweep(Band *b, Rgba color, double opacity, enum Into into) {
+	if (into == TO_INK && !b->painting) opacity *= color.a / 255.0;
 	Ink ink = {color.r, color.g, color.b, 255};
 	for (int row = 0; row < b->rows; row++) {
 		if (b->high[row] < 0) continue;
