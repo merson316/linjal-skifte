@@ -240,17 +240,22 @@ bool flag_of(const Members *m, const char *name, bool *value) {
 	return *value || read_word(&r, "false");
 }
 
+bool id_is_one(const char *id) {
+	size_t length = strlen(id);
+	/* It's written into Skifte's own links again. */
+	for (size_t i = 0; i < length; i++)
+		if (!isalnum((unsigned char)id[i]) && id[i] != '-' && id[i] != '_') return false;
+	return length && length < ID_ROOM;
+}
+
 /* The next object of a list, with its name: LINK_READ if there's one, `*more` false at the end. */
 bool next_item(Reader *r, bool first, Members *m, char id[ID_ROOM], bool *more) {
 	*more = false;
 	if (first ? next_is(r, ']') : !next_is(r, ',')) return first || next_is(r, ']');
 	Reader name;
 	char text[ID_ROOM + 1];
-	*more = read_object(r, m) && member(m, "id", &name) && read_string(&name, text, sizeof text) && text[0] &&
-		strlen(text) < ID_ROOM;
+	*more = read_object(r, m) && member(m, "id", &name) && read_string(&name, text, sizeof text) && id_is_one(text);
 	strcpy(id, *more ? text : "");
-	/* It's written into Skifte's own links again. */
-	for (const char *at = id; *more && *at; at++) *more = isalnum((unsigned char)*at) || *at == '-' || *at == '_';
 	return *more;
 }
 

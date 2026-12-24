@@ -101,7 +101,9 @@ static void print_options(uint32_t seed, const Pattern *p, enum Age age) {
 		if (p->kind == K_PIXEL_LAND) pixel_land_put(&w, p);
 		for (char *at = text; *at; at++)
 			if (strchr("{}[],:\"", *at)) *at = ' ';
-		printf(" %s", text);
+		/* A link has it under a shorter name than the kind's. */
+		if (p->kind == K_CITY) printf("  isometricCity %s", text + strlen(",\"city\""));
+		else printf(" %s", text);
 	}
 	printf("\n");
 }
