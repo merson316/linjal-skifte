@@ -31,6 +31,8 @@ static void reads_its_own(void) {
 		char link[LINK_ROOM], again[LINK_ROOM];
 		/* Nu Industrial may drop some colours after their shares are thrown: a link's reader drops theirs. */
 		if (p.share_count > p.color_count) p.share_count = p.color_count;
+		/* And a weave may take on more: the reader gives those a share of 1. */
+		while (p.share_count && p.share_count < p.color_count) p.shares[p.share_count++] = 1;
 		CHECK(link_make(&p, 100, 1920, 1080, link));
 		CHECK(link_read(link, &q));
 		CHECK(link_make(&q, 100, 1920, 1080, again) && strcmp(link, again) == 0);

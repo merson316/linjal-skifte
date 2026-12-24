@@ -22,13 +22,13 @@ const partsOf = ({ points, edges }) => {
 			: [a] };
 	});
 };
-// A paint of its own: where it starts and ends, or its middle and reach, and its stops.
+// A paint of its own: where it starts and ends, or its middle and reach, and its stops, in order as a canvas takes them.
 const paintOf = (shape, paint) => {
 	const spots = partsOf(shape).flatMap(({ spots: some, to }) => [...some, to]);
 	const range = (k, pick) => spots.reduce((most, at) => pick(most, at[k]), spots[0][k]);
 	const box = { minX: range(0, Math.min), minY: range(1, Math.min), maxX: range(0, Math.max), maxY: range(1, Math.max) };
 	const { kind, x1, y1, x2, y2, cx, cy, r, stops } = resolvePaint(paint, box, 0);
-	return [kind, ...(kind === "linear" ? [x1, y1, x2, y2] : [cx, cy, r]), ...stops.flatMap((stop) => [stop.offset, full(stop.color)])];
+	return [kind, ...(kind === "linear" ? [x1, y1, x2, y2] : [cx, cy, r]), ...[...stops].sort((a, b) => a.offset - b.offset).flatMap((stop) => [stop.offset, full(stop.color)])];
 };
 // Truchet's lines and the like go by an angle alone, over the whole box, with their colors evenly along it.
 const isRamp = ({ kind, gradientLine, stops }) => kind === "linear" && !gradientLine &&
@@ -59,7 +59,7 @@ const specksOf = ({ points, edges, stroke }) => {
 };
 const areaOf = (o) => o.reduce((s, a, i) => s + a[0] * o[(i + 1) % o.length][1] - o[(i + 1) % o.length][0] * a[1], 0) / 2;
 export const linesOf = (shapes, w, h) => {
-	const lines = [];
+	const lines = [], isWoven = shapes[1]?.name === "Edge";
 	for (const shape of shapes) {
 		const { fill, stroke, opacity, dots, glow } = shape;
 		if (glow.enabled) lines.push(["glow", glow.radius, glow.strength]);
@@ -72,8 +72,8 @@ export const linesOf = (shapes, w, h) => {
 			lines.push(...specksOf(shape));
 			continue;
 		}
-		if (shape.edges[0]?.color || shape.edges[0]?.width) {
-			// A colour and width of their own: as many lines, the coolest first.
+		if (shape.edges[0]?.color || shape.edges[0]?.width || (isWoven && shape.edges.some((edge) => edge.color || edge.width))) {
+			// A colour and width of their own: as many lines, the coolest first. A weave's first is always the shape's own.
 			const styles = Map.groupBy(shape.edges, (edge) => `${edge.color}|${edge.width}`);
 			for (const edges of styles.values()) {
 				const sides = partsOf({ points: shape.points, edges }).flatMap(({ spots, to }) => spots.map((a, i) => [a, spots[i + 1] ?? to]));

@@ -342,6 +342,16 @@ static void add_to(Sums *sums, Vec a, Vec b) {
 	sums->y += length * (a.y + b.y) / 2000;
 }
 
+/* A paint of its own: where it starts and ends, or its middle and reach, and its stops. */
+static void print_paint(const Paint *paint) {
+	if (paint->radial) printf(" radial %.17g %.17g %.17g", paint->from.x, paint->from.y, paint->radius);
+	else printf(" linear %.17g %.17g %.17g %.17g", paint->from.x, paint->from.y, paint->to.x, paint->to.y);
+	for (int i = 0; i < paint->count; i++) {
+		Rgba c = paint->stops[i].color;
+		printf(" %.17g #%02x%02x%02x%02x", paint->stops[i].offset, c.r, c.g, c.b, c.a);
+	}
+}
+
 static void print_item(const Item *item) {
 	Sums sums = {0};
 	if (item->type == I_RADIAL) {
@@ -374,17 +384,7 @@ static void print_item(const Item *item) {
 		printf(" %s %d %.17g %.17g %.17g %.17g\n", CAPS[item->cap], item->spot_count, sums.x, sums.y, width, sums.length);
 		return;
 	}
-	/* One's own: where it starts and ends, or its middle and reach, and its stops. */
 	const Paint *paint = item->paint;
-	char painted[2000] = "";
-	if (paint) {
-		int at = paint->radial ? sprintf(painted, " radial %.17g %.17g %.17g", paint->from.x, paint->from.y, paint->radius) :
-			sprintf(painted, " linear %.17g %.17g %.17g %.17g", paint->from.x, paint->from.y, paint->to.x, paint->to.y);
-		for (int i = 0; i < paint->count && at < 1900; i++) {
-			Rgba c = paint->stops[i].color;
-			at += sprintf(painted + at, " %.17g #%02x%02x%02x%02x", paint->stops[i].offset, c.r, c.g, c.b, c.a);
-		}
-	}
 	if (item->type == I_FILL) {
 		int points = 0, hollows = 0;
 		double area = 0;
@@ -396,13 +396,13 @@ static void print_item(const Item *item) {
 			for (int at = 0; at < one.n; at++) add_to(&sums, one.p[at], one.p[(at + 1) % one.n]);
 		}
 		printf("fill");
-		if (paint) printf("%s", painted);
+		if (paint) print_paint(paint);
 		else print_color(item->color);
 		printf(" %g %d %d %d %.17g", item->opacity, item->shape.n, points, hollows, area);
 	} else {
 		printf("line %g %.17g %s %.17g %.17g %d", item->opacity, item->width, CAPS[item->cap],
 			item->dash, item->gap, item->tapers ? 3 : 0);
-		if (paint) printf("%s", painted);
+		if (paint) print_paint(paint);
 		else if (item->ramp_count) printf(" %g", item->ramp_angle);
 		else print_color(item->color);
 		for (int i = 0; i < item->ramp_count && !paint; i++) print_color(item->ramp[i]);
