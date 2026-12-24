@@ -115,11 +115,17 @@ typedef struct {
 
 typedef struct Sea Sea;
 
+/* A link can ask for what would take minutes. Past the first of these no thing shades another any more, and past the second no
+ * more lines are cut. What's thrown never takes a tenth of either. */
+#define MOST_SHADED 6e8
+#define MOST_WORK 1e9
+
 typedef struct {
 	Maker *m;
 	const Engraving *e;
 	Arena *arena; /* for all that isn't kept */
 	double w, h, unit, size, seed, flow;
+	int shade_count;  /* of all its forms together */
 	bool is_pale;     /* a pale ink on a dark ground draws the light, not the dark */
 	bool is_outdoors; /* no cloth, but a sky with its light in it */
 	Light lights[MOST_LOTS];
@@ -132,6 +138,7 @@ typedef struct {
 	Place *held; /* what's on the paper of it so far */
 	int held_room;
 	double *ons;
+	double *work; /* how much has been worked out, about as many as the balls that places were held against */
 	int *kept;
 } Plate;
 
@@ -150,6 +157,8 @@ typedef struct {
 	double shortest;
 	Ink *ink;
 } Press;
+
+static inline bool is_spent(const Plate *plate) { return *plate->work > MOST_WORK; }
 
 /* --- Lines --- */
 
@@ -194,6 +203,8 @@ double open_at(const Form *forms, int count, const Form *own, Spot at, Spot faci
 double reached_by(const Form *forms, int count, double shadows, const Light *light, const Form *own, Spot at);
 double given_by(const Light *light, double unit, Spot at, Spot facing, double open, double seen, double gloss);
 #define AMBIENT 0.1
+/* How many of so many things shade a place: all, unless that's gone on for far too long. */
+int shading_count(const Plate *plate, int count, int shades);
 double toned(const Engraving *e, double dark);
 static inline double dark_of(double bright) { return exp(-1.55 * bright); }
 
@@ -211,7 +222,7 @@ Near near_make(Arena *arena, const Ball *balls, int count, Reach reach, double s
 int near_part(const Near *near, double x, double y);
 /* Makes it ready to be asked what it hides, up to `about` px beside it. */
 void cover_make(Plate *plate, Form *form, double about);
-double cover_at(const Form *form, double x, double y, double depth, double slack);
+double cover_at(const Form *form, double *work, double x, double y, double depth, double slack);
 
 void cloud_make(Plate *plate, Form *form, Vec at, double radius);
 void heap_cut(const Press *press, Form *form, const Lit *lit, double angle);

@@ -235,7 +235,7 @@ void sea_cut(const Press *press, const Sea *sea, double angle) {
 	const double bottom = (sea->rows - 0.5) * sea->deep;
 	/* Named from the page's corner and the horizon. */
 	const double low = fmin(0, bottom * c) + fmin(0, -sea->right * s), high = fmax(0, bottom * c) + fmax(0, -sea->right * s);
-	for (int line = (int)ceil(low / apart - HAIR); line * apart <= high + HAIR; line++) {
+	for (int line = (int)ceil(low / apart - HAIR); line * apart <= high + HAIR && !is_spent(press->plate); line++) {
 		const double level = line * apart;
 		double from, last;
 		if (!span_within((const double[2][4]){{-level * s, c, 0, sea->right}, {level * c, s, 0, bottom}}, &from, &last)) continue;

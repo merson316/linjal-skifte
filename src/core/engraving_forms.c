@@ -580,11 +580,12 @@ static void tube_cut(const Press *press, Tube *tube, const Lit *lit, double angl
 }
 
 void form_cut(const Press *press, Form *form, const Lit *lit, double angle) {
+	if (is_spent(press->plate)) return;
 	if (form->heap) {
 		heap_cut(press, form, lit, angle);
 		return;
 	}
 	if (!form->tube_count) ball_cut(press, form, lit, angle);
-	for (int i = 0; i < form->tube_count; i++) tube_cut(press, &form->tubes[i], lit, angle);
-	if (form->has_mouth && form->facing.z > 0.02) mouth_cut(press, form, lit);
+	for (int i = 0; i < form->tube_count && !is_spent(press->plate); i++) tube_cut(press, &form->tubes[i], lit, angle);
+	if (form->has_mouth && form->facing.z > 0.02 && !is_spent(press->plate)) mouth_cut(press, form, lit);
 }

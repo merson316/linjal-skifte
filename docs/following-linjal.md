@@ -42,7 +42,7 @@ when Linjal adds one, the weekly check says so (`link-read`: other output). Then
 
 ### Exceptions
 
-**Colours of their own.** Most seeds give Nu Industrial, Sashiko, Ridgelines, Weave, One line, Op art, Isometric city and Pixel land colours made for them, as in
+**Colours of their own.** Most seeds give Nu Industrial, Sashiko, Ridgelines, Weave, One line, Op art, Isometric city, Pixel land and Engraving colours made for them, as in
 Linjal. Skifte uses those only while all colour sets are chosen; otherwise it takes one of the chosen sets.
 
 **Rays.** In Linjal a twisted ray whose outline comes by the same corner twice is left out or drawn across the
@@ -50,7 +50,9 @@ others, and straight rays wider than half a turn leave a hole. Skifte fills both
 with a twist, and only larger sizes or links without; all others are the same.
 
 **Links that ask for too much.** Dots or dashes less than a unit apart are drawn as a fainter line, Chevrons have at most
-about 20,000 pieces, and Dither with very many glows has softer ones. No seed gives any of these.
+about 20,000 pieces, and Dither with very many glows has softer ones. An Engraving's lines are
+never closer than size 4, and one that would take minutes loses its shadows first and then its last lines (`MOST_SHADED` and
+`MOST_WORK` in `src/core/engraving_parts.h`): only chains or shells by the dozen, large and under many lights, come to that. No seed gives any of these.
 
 **Dashes that a line's end cuts short** are flat in Sashiko, Ridgelines, Weave and One line, as in Linjal, and rounded in the
 older ones, which keep the pictures they've had.

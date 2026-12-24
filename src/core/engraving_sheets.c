@@ -119,9 +119,10 @@ static void add_dents(Arena *arena, const Form *form, const Field *field, double
 static void ask_shadows(const void *context, double x, double y, double *out) {
 	const Plate *plate = context;
 	const Spot at = {x, y, 0};
-	out[0] = open_at(plate->forms, plate->form_count, NULL, at, (Spot){0, 0, 1});
+	const int count = shading_count(plate, plate->form_count, plate->shade_count);
+	out[0] = open_at(plate->forms, count, NULL, at, (Spot){0, 0, 1});
 	for (int i = 0; i < plate->light_count; i++)
-		out[i + 1] = reached_by(plate->forms, plate->form_count, plate->e->shadow_strength, &plate->lights[i], NULL, at);
+		out[i + 1] = reached_by(plate->forms, count, plate->e->shadow_strength, &plate->lights[i], NULL, at);
 }
 
 Drape drape_make(const Plate *plate) {

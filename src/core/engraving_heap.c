@@ -53,7 +53,7 @@ void cover_make(Plate *plate, Form *form, double about) {
 
 /* What a form has in front of a place, or how far its edge is. `slack` is how much nearer a ball has to be to count as in
  * front, in its own thickness. */
-double cover_at(const Form *form, double x, double y, double depth, double slack) {
+double cover_at(const Form *form, double *work, double x, double y, double depth, double slack) {
 	const Reach *reach = &form->near_reach;
 	const Spot mouth = form->mouth, facing = form->facing;
 	double most = FAR_OFF;
@@ -61,6 +61,7 @@ double cover_at(const Form *form, double x, double y, double depth, double slack
 	const int part = near_part(&form->near, x, y);
 	/* So far under something nobody asks how far. */
 	for (int k = form->near.starts[part]; k < form->near.starts[part + 1] && most < 6; k++) {
+		++*work;
 		const Ball *b = &form->balls[form->near.balls[k]];
 		const double r = b->r;
 		if (b->z + r <= depth - HAIR) continue;
@@ -205,6 +206,7 @@ static void measure(const Plate *plate, const Form *form, const Lit *lit) {
 	heap->field = (Field){reach->min_x, reach->min_y, step, (int)ceil((reach->max_x - reach->min_x) / step) + 1,
 		(int)ceil((reach->max_y - reach->min_y) / step) + 1};
 	const int columns = heap->field.columns, count = field_count(&heap->field);
+	*plate->work += count * 30.0;
 	Arena *arena = arena_new();
 	double *heights = arena_alloc(arena, (size_t)count * sizeof(double)), *creases = arena_alloc(arena, (size_t)count * sizeof(double));
 	double *courses = heap->courses = arena_alloc(plate->arena, (size_t)count * sizeof(double)), largest = 0, ground = INFINITY;

@@ -60,9 +60,15 @@ double given_by(const Light *light, double unit, Spot at, Spot n, double open, d
 		bright += facing * seen * 1.75 / (1 + away * away);
 		/* Where it sends the light straight at whoever looks, the paper is left bare. */
 		const double half = sqrt(ux * ux + uy * uy + (uz + 1) * (uz + 1));
-		if (gloss > 0) bright += seen * pow(fmax((ux * n.x + uy * n.y + (uz + 1) * n.z) / half, 0), 40) * gloss;
+		if (gloss > 0 && half > 0) bright += seen * pow(fmax((ux * n.x + uy * n.y + (uz + 1) * n.z) / half, 0), 40) * gloss;
 	}
 	return bright * light->strength;
+}
+
+int shading_count(const Plate *plate, int count, int shades) {
+	if (*plate->work > MOST_SHADED) return 0;
+	*plate->work += shades * (plate->light_count + 1.0);
+	return count;
 }
 
 Lit lit_form(const Plate *plate, const Form *form) {
@@ -79,7 +85,7 @@ double dark_at(const Lit *lit, Spot at, Spot n, double shut) {
 	const Plate *plate = lit->plate;
 	const Engraving *e = plate->e;
 	const Form *own = lit->form, *forms = plate->is_outdoors ? own : plate->forms;
-	const int count = plate->is_outdoors ? 1 : plate->form_count;
+	const int count = shading_count(plate, plate->is_outdoors ? 1 : plate->form_count, plate->is_outdoors ? own->shade_count : plate->shade_count);
 	const double open = open_at(forms, count, own, at, n), darkness = own->own->darkness;
 	double bright = AMBIENT * open;
 	for (int i = 0; i < plate->light_count; i++) {

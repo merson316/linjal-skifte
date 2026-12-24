@@ -128,9 +128,11 @@ static void walk(const Press *press, Crossing *spots, uint8_t *seen, int from, c
 }
 
 void cut_field(const Press *press, const Field *field, const double *us, const double *darks, const double *alongs, const Form *heap) {
-	Arena *arena = arena_new();
 	const Hatch *hatch = press->hatch;
 	const int columns = field->columns, rows = field->rows, count = columns * rows;
+	if (is_spent(press->plate)) return;
+	*press->plate->work += count * 10.0;
+	Arena *arena = arena_new();
 	double *across, *down, *steep = arena_alloc(arena, (size_t)count * sizeof(double));
 	slopes_of(arena, field, us, &across, &down);
 	for (int k = 0; k < count; k++) steep[k] = as_float(sqrt(across[k] * across[k] + down[k] * down[k]));
@@ -261,6 +263,7 @@ void *with_room(Arena *arena, void *v, int count, int *room, size_t each) {
 
 void cut_add(Plate *plate, Place place) {
 	Cut *cut = &plate->cut;
+	*plate->work += 25;
 	cut->v = with_room(plate->arena, cut->v, cut->n, &cut->room, sizeof(Place));
 	cut->v[cut->n++] = place;
 }
@@ -334,6 +337,7 @@ static bool is_true(const Laying *l, int to, Vec there) {
 
 static void add_knot(Plate *plate, Ink *ink, Knot knot) {
 	ink->knots = with_room(plate->arena, ink->knots, ink->knot_count, &ink->knot_room, sizeof(Knot));
+	*plate->work += 300; /* most of it in drawing it */
 	ink->knots[ink->knot_count++] = knot;
 }
 
@@ -424,12 +428,13 @@ typedef struct {
 static double look_at(Burin *b, double x, double y, double depth) {
 	const Press *press = b->press;
 	const Plate *plate = press->plate;
+	*plate->work += press->has_forms ? 4 + plate->form_count * 7 : 4;
 	b->under = FAR_OFF;
 	if (press->sea) b->under = press->is_water ? sea_hides(press->sea, x, y, depth) : y - sea_top(press->sea, x);
 	if (press->is_water) depth = 0;
 	for (int i = 0; press->has_forms && i < plate->form_count; i++) {
 		const Form *form = &plate->forms[i];
-		if (form != press->but) b->under = fmax(b->under, cover_at(form, x, y, depth, form == press->outlined ? 0.5 : 0.02));
+		if (form != press->but) b->under = fmax(b->under, cover_at(form, plate->work, x, y, depth, form == press->outlined ? 0.5 : 0.02));
 	}
 	/* Nothing's cut past the edge of the page, wherever the plate is laid. */
 	const double px = x + press->dx, py = y + press->dy;
@@ -461,6 +466,7 @@ static void lift(Burin *b) {
 	bool is_long = shortest == 0;
 	for (int i = 1; i < b->n && !is_long; i++) is_long = between(&v[i], &v[0]) > shortest + HAIR;
 	if (b->n > 1 && is_long) {
+		*b->press->plate->work += b->n * 25.0;
 		waver(b->press->plate, v, b->n);
 		lay_thinned(b->press, v, b->n);
 	}
@@ -482,7 +488,7 @@ static void put_down(Burin *b, Vec here, double wide, bool is_first, double x, d
  * before it, and cut right where it goes under. */
 void print_cut(const Press *press, const Cut *cut) {
 	const Place *v = cut->v;
-	if (cut->n < 1) return;
+	if (cut->n < 1 || is_spent(press->plate)) return;
 	const double spacing = press->hatch->spacing, fine = FINE * spacing;
 	Burin b = {.press = press, .cut = cut, .zone = press->over * spacing, .flick = 1 / (FLICK_LENGTH * spacing), .under = FAR_OFF};
 	double covered = v[0].width > HAIR ? look_at(&b, v[0].x, v[0].y, v[0].depth) : -1, nearness = b.under;

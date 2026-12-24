@@ -136,6 +136,7 @@ void add_engraving(Maker *m) {
 	Arena *arena = arena_new();
 	Plate *plate = arena_alloc(arena, sizeof(Plate));
 	*plate = (Plate){.m = m, .e = e, .arena = arena, .w = m->w, .h = m->h, .unit = fmin(m->w, m->h), .seed = p->seed};
+	plate->work = arena_alloc(arena, sizeof(double));
 	plate->size = fmax(p->size, sqrt(m->w * m->h) / MOST_LINES);
 	/* A whole turn is no turn: the same lines, not only the same picture. */
 	const double turned = p->finish.flow_shift - floor(p->finish.flow_shift + HAIR);
@@ -149,6 +150,7 @@ void add_engraving(Maker *m) {
 	Lit *lit = arena_alloc(arena, (size_t)(e->form_count + 1) * sizeof(Lit));
 	for (int i = 0; i < e->form_count; i++) {
 		plate->forms[i] = form_make(plate, &e->forms[i]);
+		plate->shade_count += plate->forms[i].shade_count;
 		cover_make(plate, &plate->forms[i], plate->size * widest);
 	}
 	plate->form_count = e->form_count;
