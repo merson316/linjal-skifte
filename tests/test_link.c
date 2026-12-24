@@ -29,8 +29,8 @@ static void reads_its_own(void) {
 	for (uint32_t seed = 0; seed < 600; seed++) {
 		Pattern p = pattern_of(seed), q;
 		char link[LINK_ROOM], again[LINK_ROOM];
-		/* Nu Industrial may drop some colours after their shares are thrown: a link's reader drops theirs. */
-		if (p.share_count > p.color_count) p.share_count = p.color_count;
+		/* Kinds with colours of their own turn to them after the shares are thrown: a link's reader evens those out. */
+		if (p.share_count != p.color_count) p.share_count = 0;
 		CHECK(link_make(&p, 100, 1920, 1080, link));
 		CHECK(link_read(link, &q));
 		CHECK(link_make(&q, 100, 1920, 1080, again) && strcmp(link, again) == 0);

@@ -1,7 +1,9 @@
 // A drawing as lines of numbers, the same as tools/dump.c prints for a scene of Skifte's.
 import { resolvePaint } from "../src/doc/paint.ts";
-import { localBoundsOf } from "../src/doc/displayList.ts";
 import { APART } from "../src/doc/patternParts.ts";
+import { chainsOf, localBoundsOf } from "../src/doc/displayList.ts";
+import { indexShape } from "../src/doc/topology.ts";
+import { profiledPolygons } from "../src/doc/widthProfile.ts";
 const full = (c) => (c.length === 7 ? `${c}ff` : c);
 // The same cutting of curves as scene.c: to within 0.05 of where they lie.
 const flat = ([ax, ay], [bx, by], [cx, cy], [dx, dy]) => {
@@ -78,6 +80,29 @@ const specksOf = ({ points, edges, stroke }) => {
 	});
 };
 const areaOf = (o) => o.reduce((s, a, i) => s + a[0] * o[(i + 1) % o.length][1] - o[(i + 1) % o.length][0] * a[1], 0) / 2;
+// A line whose points say how wide it is there: for each of its colours the outlines Linjal fills, and then what's
+// as wide all along as a line.
+const taperingOf = (shape) => {
+	const { stroke, opacity } = shape, index = indexShape(shape), lines = [];
+	for (const edges of Map.groupBy(shape.edges, (edge) => edge.color).values()) {
+		const color = full(edges[0].color ?? stroke.paint.color), chains = chainsOf(edges, index);
+		const outlines = profiledPolygons(chains.filter((chain) => chain.shares), { width: stroke.width, stops: [], cap: stroke.cap, join: stroke.join });
+		const even = chains.filter((chain) => !chain.shares);
+		if (outlines.length) {
+			lines.push(["fill", color, opacity, outlines.length, outlines.flat().length, outlines.filter((o) => areaOf(o) < 0).length,
+				outlines.reduce((s, o) => s + Math.abs(areaOf(o)), 0), ...sums(outlines.flatMap((o) => o.map((a, i) => [a, o[(i + 1) % o.length]])))]);
+		}
+		if (even.length) {
+			lines.push(["line", opacity, stroke.width, stroke.cap, stroke.dashLength, stroke.dashGap, 0, color, ...sums(even.flatMap(({ curves }) =>
+				curves.flatMap((curve) => {
+					const isStraight = String(curve[0]) === String(curve[1]) && String(curve[2]) === String(curve[3]);
+					const spots = isStraight ? [curve[0]] : flat(...curve);
+					return spots.map((a, i) => [a, spots[i + 1] ?? curve[3]]);
+				})))]);
+		}
+	}
+	return lines;
+};
 export const linesOf = (shapes, w, h) => {
 	const lines = [];
 	for (const shape of shapes) {
@@ -91,6 +116,10 @@ export const linesOf = (shapes, w, h) => {
 		}
 		if (shape.edges[0]?.color && shape.name === "Specks") {
 			lines.push(...specksOf(shape));
+			continue;
+		}
+		if (stroke.enabled && shape.points.some((point) => point.widthShare !== undefined)) {
+			lines.push(...taperingOf(shape));
 			continue;
 		}
 		// Of Sashiko's stitches any can be a dot with a width of its own, not only the first.

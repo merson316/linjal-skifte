@@ -41,7 +41,7 @@ typedef struct {
 	enum ItemType type;
 	Rgba color; /* `a` counts, but not of an I_RADIAL or an I_MESH_CELL */
 	double opacity;
-	Polys shape;
+	Polys shape; /* of an I_LINE too, where it's been worked out what the line covers: that's filled, then */
 	const Chain *chains;
 	int chain_count;
 	double width, dash, gap; /* dash 0 is a solid line */
@@ -69,6 +69,8 @@ typedef struct {
 	double opacity;
 	double glow_radius, glow_strength; /* a radius of 0 is none */
 	double clip_w, clip_h; /* only this much of the box from 0,0 shows them, unless it's 0 */
+	int together; /* this one and those after it, so many in all, are see-through as one: `fade` is how much shows */
+	double fade;
 } Layer;
 
 typedef struct {
