@@ -35,6 +35,7 @@ typedef struct {
 	int line_low[BAND], line_high[BAND]; /* where in each row the line is */
 	const Item *painting; /* what's being drawn, if it has a paint of its own */
 	Ink *spare; /* for what's drawn by itself before it's laid over the rest, if anything is */
+	Ink *apart; /* and for several layers that are see-through together */
 } Band;
 
 /* A piece of a side within one row and within the width, `height` of the row long: below 0
@@ -476,7 +477,7 @@ static void draw_specks(Band *b, const Item *item) {
 static void draw_items(Band *b, const Scene *scene, int from, int to) {
 	for (int i = from; i < to; i++) {
 		const Item *item = &scene->items[i];
-		if (item->type == I_LINE) {
+		if (item->type == I_LINE && !item->shape.n) {
 			draw_line(b, item, scene->w, scene->h);
 		} else if (item->type == I_RADIAL) {
 			draw_radial(b, item);
@@ -554,10 +555,14 @@ static bool band_make(Band *b, const Scene *scene, int width, double scale_x, do
 	*b = (Band){.width = width, .scale_x = scale_x, .scale_y = scale_y, .ink = malloc(area * sizeof(Ink)),
 		.cells = calloc(area, sizeof(Ink)), .cover = calloc(area, sizeof(float)),
 		.change = calloc(((size_t)width + 2) * BAND, sizeof(float))};
-	bool parted = false;
-	for (int i = 0; i < scene->layer_count; i++) parted |= scene->layers[i].opacity < 1 || scene->layers[i].clip_w > 0;
+	bool parted = false, together = false;
+	for (int i = 0; i < scene->layer_count; i++) {
+		parted |= scene->layers[i].opacity < 1 || scene->layers[i].clip_w > 0;
+		together |= scene->layers[i].together > 0;
+	}
 	if (parted) b->spare = malloc(area * sizeof(Ink));
-	return b->ink && b->cells && b->cover && b->change && (b->spare || !parted);
+	if (together) b->apart = malloc(area * sizeof(Ink));
+	return b->ink && b->cells && b->cover && b->change && (b->spare || !parted) && (b->apart || !together);
 }
 
 static void band_free(Band *b) {
@@ -566,6 +571,7 @@ static void band_free(Band *b) {
 	free(b->cover);
 	free(b->change);
 	free(b->spare);
+	free(b->apart);
 }
 
 /* Made smaller the wider it is: it's too soft to tell. False if memory runs out. */
@@ -639,6 +645,24 @@ static void draw_glow(Band *b, const Glow *glow, double strength) {
 	}
 }
 
+/* What's drawn by itself, from here on: into this instead, which is empty. Gives what was drawn on before. */
+static Ink *begin_apart(Band *b, Ink *apart) {
+	Ink *under = b->ink;
+	b->ink = apart;
+	memset(apart, 0, (size_t)b->width * b->rows * sizeof(Ink));
+	return under;
+}
+
+/* And laid over what it was begun on. */
+static void end_apart(Band *b, Ink *under, double opacity) {
+	for (size_t i = 0, area = (size_t)b->width * b->rows; i < area; i++) {
+		float cover = b->ink[i].a / 255;
+		if (cover <= 0) continue;
+		lay(&under[i], (Ink){b->ink[i].r / cover, b->ink[i].g / cover, b->ink[i].b / cover, 255}, cover * (float)opacity);
+	}
+	b->ink = under;
+}
+
 /* A layer's items, drawn by themselves first if they're see-through together. */
 static void draw_layer(Band *b, const Scene *scene, const Layer *layer, const Glow *glow) {
 	if (layer->clip_w > 0) {
@@ -665,28 +689,27 @@ static void draw_layer(Band *b, const Scene *scene, const Layer *layer, const Gl
 		draw_items(b, scene, layer->first, layer->first + layer->count);
 		return;
 	}
-	Ink *under = b->ink;
-	size_t area = (size_t)b->width * b->rows;
-	b->ink = b->spare;
-	memset(b->ink, 0, area * sizeof(Ink));
+	Ink *under = begin_apart(b, b->spare);
 	draw_items(b, scene, layer->first, layer->first + layer->count);
-	for (size_t i = 0; i < area; i++) {
-		float cover = b->ink[i].a / 255;
-		if (cover <= 0) continue;
-		lay(&under[i], (Ink){b->ink[i].r / cover, b->ink[i].g / cover, b->ink[i].b / cover, 255},
-			cover * (float)layer->opacity);
-	}
-	b->ink = under;
+	end_apart(b, under, layer->opacity);
 }
 
 static void draw_band(Band *b, const Scene *scene, const Glow *glows) {
 	Ink ground = {scene->background.r, scene->background.g, scene->background.b, 255};
 	for (size_t i = 0, n = (size_t)b->width * b->rows; i < n; i++) b->ink[i] = ground;
-	int drawn = 0;
+	int drawn = 0, last = -1; /* of the layers that are see-through together */
+	Ink *under = NULL;
+	double fade = 1;
 	for (int i = 0; i < scene->layer_count; i++) {
 		const Layer *layer = &scene->layers[i];
 		draw_items(b, scene, drawn, layer->first);
+		if (layer->together > 0) {
+			under = begin_apart(b, b->apart);
+			fade = layer->fade;
+			last = i + layer->together - 1;
+		}
 		draw_layer(b, scene, layer, &glows[i]);
+		if (i == last) end_apart(b, under, fade);
 		drawn = layer->first + layer->count;
 	}
 	draw_items(b, scene, drawn, scene->count);
