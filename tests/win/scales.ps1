@@ -135,7 +135,7 @@ foreach ($scale in 100, 125, 150, 175) {
     foreach ($turn in 0..7) {
         if ($turn) { 1..3 | ForEach-Object { [Screen]::mouse_event(0x800, 0, 0, -120, 0) } }
         Start-Sleep -Milliseconds 700
-        foreach ($kind in 0..38) {
+        foreach ($kind in 0..40) {
             $tile = [Screen]::Of([Screen]::GetDlgItem($scroller, 600 + $kind))
             if ($tile.Bottom -gt $view.Bottom -or $tile.Top -lt $view.Top -or $seen[$kind]) { continue }
             $seen[$kind] = $true
