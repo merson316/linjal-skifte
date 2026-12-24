@@ -53,6 +53,7 @@ typedef struct {
 	const Paint *paint;      /* of an I_FILL or an I_LINE, in place of its colour, if there's one */
 	enum Cap cap;
 	bool miters;             /* sharp where it turns, not round */
+	bool cuts_dashes;        /* a dash that the line's end cuts short ends as others do, as on a canvas; else it's round */
 	const Polys *within;     /* a line only shows inside these outlines, if there are any */
 	enum Mark mark;
 	double size; /* of dots, across */

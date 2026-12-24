@@ -11,6 +11,7 @@
  * summing a row from the left then gives the cover. */
 
 #define BAND 32
+#define BLOCK 64 /* pixels of a row */
 
 /* A colour, or where little is drawn yet the part of it there: `a` is how much is covered, to 255. */
 typedef struct {
@@ -33,8 +34,8 @@ typedef struct {
 	Ink *cells;       /* sums of colour by cover, while drawing mesh cells */
 	float *cover;     /* sums of cover; or the most there is, while drawing a line */
 	int line_low[BAND], line_high[BAND]; /* where in each row the line is */
+	bool *touched;    /* which blocks of each row it's in, as a line in many pieces leaves most of a row empty */
 	const Item *painting; /* what's being drawn, if it has a paint of its own */
-	int stop;         /* of a paint: the one before the last place asked for, where the next most likely is */
 	Ink *spare; /* for what's drawn by itself before it's laid over the rest, if anything is */
 	Ink *apart; /* and for several layers that are see-through together */
 } Band;
@@ -120,16 +121,28 @@ static void add_outline(Band *b, const Vec *p, int n, double scale_x, double sca
 	}
 }
 
-/* The colour of a paint at a place in a pixel's middle, `a` from 0 to 255. */
-static Ink paint_at(Band *b, const Paint *paint, int x, int row) {
-	Vec at = {(x + 0.5) / b->scale_x, (b->top + row + 0.5) / b->scale_y};
-	double dx = paint->to.x - paint->from.x, dy = paint->to.y - paint->from.y, whole = dx * dx + dy * dy;
-	double share = paint->radial ? hypot(at.x - paint->from.x, at.y - paint->from.y) / paint->radius :
-		whole > 0 ? ((at.x - paint->from.x) * dx + (at.y - paint->from.y) * dy) / whole : 0;
-	int k = b->stop < paint->count ? b->stop : paint->count;
-	while (k > 0 && paint->stops[k - 1].offset > share) k--;
+/* A paint along one row of pixels. */
+typedef struct {
+	const Paint *paint;
+	double dx, whole, y, down; /* `down` is what the row's own place adds, for a linear one */
+	int next; /* the first stop past the pixel before: a strand of cloth can have hundreds */
+} PaintRow;
+
+static PaintRow paint_row(const Band *b, const Paint *paint, int row) {
+	double dx = paint->to.x - paint->from.x, dy = paint->to.y - paint->from.y, y = (b->top + row + 0.5) / b->scale_y - paint->from.y;
+	return (PaintRow){paint, dx, dx * dx + dy * dy, y, y * dy, 0};
+}
+
+/* Its colour in the middle of a pixel, `a` from 0 to 255. */
+static Ink paint_at(const Band *b, PaintRow *along, int x) {
+	const Paint *paint = along->paint;
+	double from_x = (x + 0.5) / b->scale_x - paint->from.x;
+	double share = paint->radial ? hypot(from_x, along->y) / paint->radius :
+		along->whole > 0 ? (from_x * along->dx + along->down) / along->whole : 0;
+	int k = along->next;
 	while (k < paint->count && paint->stops[k].offset <= share) k++;
-	b->stop = k;
+	while (k > 0 && paint->stops[k - 1].offset > share) k--;
+	along->next = k;
 	const Stop *low = &paint->stops[k > 0 ? k - 1 : 0], *high = &paint->stops[k < paint->count ? k : paint->count - 1];
 	float t = high->offset > low->offset ? (float)((share - low->offset) / (high->offset - low->offset)) : 0;
 	return (Ink){low->color.r + (high->color.r - low->color.r) * t, low->color.g + (high->color.g - low->color.g) * t,
@@ -147,6 +160,7 @@ static void sweep(Band *b, Rgba color, double opacity, enum Into into) {
 		float *change = &b->change[(size_t)row * (b->width + 2)], sum = 0;
 		size_t start = (size_t)row * b->width;
 		int end = b->high[row] < b->width ? b->high[row] : b->width - 1;
+		PaintRow paint = b->painting ? paint_row(b, b->painting->paint, row) : (PaintRow){0};
 		for (int x = b->low[row]; x <= end; x++) {
 			sum += change[x];
 			float share = fabsf(sum);
@@ -169,7 +183,7 @@ static void sweep(Band *b, Rgba color, double opacity, enum Into into) {
 				continue;
 			}
 			if (b->painting) {
-				Ink here = paint_at(b, b->painting->paint, x, row);
+				Ink here = paint_at(b, &paint, x);
 				lay(&b->ink[start + x], (Ink){here.r, here.g, here.b, 255}, share * (float)opacity * here.a / 255);
 				continue;
 			}
@@ -178,6 +192,7 @@ static void sweep(Band *b, Rgba color, double opacity, enum Into into) {
 		if (into == TO_LINE) {
 			if (b->low[row] < b->line_low[row]) b->line_low[row] = b->low[row];
 			if (end > b->line_high[row]) b->line_high[row] = end;
+			for (int k = b->low[row] / BLOCK; k <= end / BLOCK; k++) b->touched[row * (b->width / BLOCK + 1) + k] = true;
 		}
 		memset(&change[b->low[row]], 0, (size_t)(b->high[row] - b->low[row] + 1) * sizeof(float));
 	}
@@ -286,8 +301,29 @@ static void draw_miter(Band *b, Vec from, Vec at, Vec to, double width) {
 	sweep(b, (Rgba){0}, 1, TO_LINE);
 }
 
+/* How far along a side the first and the last place are where a line that reaches so far round it can show. */
+static void side_shown(const Band *b, Vec from, Vec to, double reach, double shown[2]) {
+	double length = hypot(to.x - from.x, to.y - from.y);
+	const double starts[] = {from.x, from.y - b->top}, ways[] = {to.x - from.x, to.y - from.y}, mosts[] = {b->width, b->rows};
+	shown[0] = 0, shown[1] = length;
+	for (int axis = 0; axis < 2; axis++) {
+		double way = ways[axis] / length;
+		if (!(fabs(way) > 1e-9)) continue;
+		double a = (-reach - starts[axis]) / way, c = (mosts[axis] + reach - starts[axis]) / way;
+		shown[0] = fmax(shown[0], fmin(a, c));
+		shown[1] = fmin(shown[1], fmax(a, c));
+	}
+}
+
 static void draw_chain(Band *b, const Item *item, const Chain *chain) {
-	double scale = sqrt(b->scale_x * b->scale_y), along = 0;
+	double scale = sqrt(b->scale_x * b->scale_y), along = 0, low = INFINITY, high = -INFINITY;
+	/* As far as its ends and corners can reach, and a little over. */
+	double reach = item->width * scale * (item->miters ? MITER_MOST : 1) + 1;
+	for (int k = 0; k < chain->n; k++) {
+		low = fmin(low, chain->p[k].y * b->scale_y);
+		high = fmax(high, chain->p[k].y * b->scale_y);
+	}
+	if (high + reach <= b->top || low - reach >= b->top + b->rows) return;
 	Pen pen = {item, item->width * scale, 0};
 	int sides = chain->closed ? chain->n : chain->n - 1;
 	bool on = true, started = true; /* drawing, and at the start of a dash */
@@ -312,19 +348,24 @@ static void draw_chain(Band *b, const Item *item, const Chain *chain) {
 			Vec a = first && square ? squared(from, to, pen.width) : from;
 			draw_span(b, &pen, a, last && square ? squared(to, from, pen.width) : to, along, round || !first, round || !last);
 		}
-		while (item->dash > 0 && at < length) {
+		double shown[2] = {0};
+		if (item->dash > 0 && length > 0) side_shown(b, from, to, reach, shown);
+		/* Past what shows, only a line that goes on round a corner has dashes left to count. */
+		const bool is_last = !chain->closed && k == sides - 1;
+		while (item->dash > 0 && at < length && !(is_last && at > shown[1])) {
 			double next = fmin(at + left, length);
-			bool ends = at + left <= length;
-			if (on) {
+			bool ends = at + left <= length, stops = ends || (item->cuts_dashes && is_last);
+			if (on && (next < shown[0] || at > shown[1])) started = false;
+			else if (on) {
 				Vec a = {from.x + (to.x - from.x) * at / length, from.y + (to.y - from.y) * at / length};
 				Vec c = {from.x + (to.x - from.x) * next / length,
 					from.y + (to.y - from.y) * next / length};
 				Vec start = started && square ? squared(a, to, pen.width) : a;
-				if (ends && square) c = squared(c, from, pen.width);
+				if (stops && square) c = squared(c, from, pen.width);
 				/* Round where the line turns a corner mid-dash, whatever its ends are, but for a dash that's shorter
 				 * than it's wide: that would reach out past its ends. */
 				bool turns = item->dash >= item->width;
-				draw_span(b, &pen, start, c, along + at, round || (!started && turns), round || (!ends && turns));
+				draw_span(b, &pen, start, c, along + at, round || (!started && turns), round || (!stops && turns));
 				started = false;
 			}
 			left -= next - at;
@@ -372,7 +413,7 @@ static void draw_line(Band *b, const Item *item, double w, double h) {
 	double reach = fabs(c) * w + fabs(s) * h, step = reach > 0 ? c / b->scale_x / reach : 0;
 	Ink ink = {item->color.r, item->color.g, item->color.b, 255};
 	/* One colour can be see-through itself; those of a ramp or a paint are in their place. */
-	float opacity = (float)(item->ramp_count > 1 || item->paint ? item->opacity : item->opacity * item->color.a / 255);
+	float whole = (float)(item->opacity * (item->paint || item->ramp_count > 1 ? 255 : item->color.a) / 255);
 	for (int row = 0; row < b->rows; row++) {
 		int low = b->line_low[row], high = b->line_high[row];
 		if (high < low) continue;
@@ -380,18 +421,25 @@ static void draw_line(Band *b, const Item *item, double w, double h) {
 		Ink *line = &b->ink[(size_t)row * b->width];
 		double y = (b->top + row + 0.5) / b->scale_y - h / 2;
 		double first = reach > 0 ? (y * s + (0.5 / b->scale_x - w / 2) * c) / reach + 0.5 : 0;
-		for (int x = low; x <= high; x++) {
-			if (cover[x] <= 0) continue;
-			float share = cover[x] * opacity;
-			if (item->ramp_count > 1) ink = ramp_at(item, first + x * step);
-			if (item->paint) {
-				ink = paint_at(b, item->paint, x, row);
-				share *= ink.a / 255;
-				ink.a = 255;
+		PaintRow paint = item->paint ? paint_row(b, item->paint, row) : (PaintRow){0};
+		bool *touched = &b->touched[row * (b->width / BLOCK + 1)];
+		for (int k = low / BLOCK; k <= high / BLOCK; k++) {
+			if (!touched[k]) continue;
+			touched[k] = false;
+			const int from = k * BLOCK > low ? k * BLOCK : low, to = k * BLOCK + BLOCK - 1 < high ? k * BLOCK + BLOCK - 1 : high;
+			for (int x = from; x <= to; x++) {
+				if (cover[x] <= 0) continue;
+				float share = cover[x] * whole;
+				if (item->ramp_count > 1) ink = ramp_at(item, first + x * step);
+				if (item->paint) {
+					ink = paint_at(b, &paint, x);
+					share *= ink.a / 255;
+					ink.a = 255;
+				}
+				lay(&line[x], ink, share);
 			}
-			lay(&line[x], ink, share);
+			memset(&cover[from], 0, (size_t)(to - from + 1) * sizeof(float));
 		}
-		memset(&cover[low], 0, (size_t)(high - low + 1) * sizeof(float));
 	}
 }
 
@@ -562,7 +610,8 @@ static bool band_make(Band *b, const Scene *scene, int width, double scale_x, do
 	size_t area = (size_t)width * BAND;
 	*b = (Band){.width = width, .scale_x = scale_x, .scale_y = scale_y, .ink = malloc(area * sizeof(Ink)),
 		.cells = calloc(area, sizeof(Ink)), .cover = calloc(area, sizeof(float)),
-		.change = calloc(((size_t)width + 2) * BAND, sizeof(float))};
+		.change = calloc(((size_t)width + 2) * BAND, sizeof(float)),
+		.touched = calloc(((size_t)width / BLOCK + 1) * BAND, sizeof(bool))};
 	bool parted = false, together = false;
 	for (int i = 0; i < scene->layer_count; i++) {
 		parted |= scene->layers[i].opacity < 1 || scene->layers[i].clip_w > 0;
@@ -570,7 +619,7 @@ static bool band_make(Band *b, const Scene *scene, int width, double scale_x, do
 	}
 	if (parted) b->spare = malloc(area * sizeof(Ink));
 	if (together) b->apart = malloc(area * sizeof(Ink));
-	return b->ink && b->cells && b->cover && b->change && (b->spare || !parted) && (b->apart || !together);
+	return b->ink && b->cells && b->cover && b->change && b->touched && (b->spare || !parted) && (b->apart || !together);
 }
 
 static void band_free(Band *b) {
@@ -578,6 +627,7 @@ static void band_free(Band *b) {
 	free(b->cells);
 	free(b->cover);
 	free(b->change);
+	free(b->touched);
 	free(b->spare);
 	free(b->apart);
 }

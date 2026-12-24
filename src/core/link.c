@@ -487,8 +487,8 @@ static enum LinkRead pattern_from(const Members *m, int version, Pattern *p) {
 	if (version < 2 && (pattern_is_lines(p) || (kind == K_CONTOURS && p->variant == V_CONTOUR_MAP && !p->has_lines)))
 		p->finish.has_line_color = false;
 	/* Finer or more than this would take too long to draw: Linjal's own tiles stop at 6. A dither's
-	 * specks are held to a number of their own. */
-	if (kind != K_DITHER) p->size = p->size < 6 ? 6 : p->size;
+	 * specks are held to a number of their own, and so are a weave's crossings. */
+	if (kind != K_DITHER && kind != K_WEAVE) p->size = p->size < 6 ? 6 : p->size;
 	/* And much larger than the picture there's nothing to see, but all the way there to work out. */
 	if (p->size > SIDE_MOST) p->size = SIDE_MOST;
 	p->count = count > COUNT_MOST ? COUNT_MOST : (int)count;

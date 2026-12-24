@@ -25,10 +25,10 @@ const partsOf = ({ points, edges }) => {
 			: [a] };
 	});
 };
-// A paint of its own: where it starts and ends, or its middle and reach, and its stops.
+// A paint of its own: where it starts and ends, or its middle and reach, and its stops, in order as a canvas takes them.
 const paintOf = (shape, paint) => {
 	const { kind, x1, y1, x2, y2, cx, cy, r, stops } = resolvePaint(paint, localBoundsOf(shape), 0);
-	return [kind, ...(kind === "linear" ? [x1, y1, x2, y2] : [cx, cy, r]), ...stops.flatMap((stop) => [stop.offset, full(stop.color)])];
+	return [kind, ...(kind === "linear" ? [x1, y1, x2, y2] : [cx, cy, r]), ...[...stops].sort((a, b) => a.offset - b.offset).flatMap((stop) => [stop.offset, full(stop.color)])];
 };
 // Truchet's lines and the like go by an angle alone, over the whole box, with their colors evenly along it.
 const isRamp = ({ kind, gradientLine, stops }) => kind === "linear" && !gradientLine &&
@@ -104,7 +104,7 @@ const taperingOf = (shape) => {
 	return lines;
 };
 export const linesOf = (shapes, w, h) => {
-	const lines = [];
+	const lines = [], isWoven = shapes[1]?.name === "Edge";
 	for (const shape of shapes) {
 		if (shape.isHidden) continue;
 		const { fill, stroke, opacity, dots, glow } = shape;
@@ -124,8 +124,9 @@ export const linesOf = (shapes, w, h) => {
 		}
 		// Of Sashiko's stitches any can be a dot with a width of its own, not only the first.
 		const hasDots = /^(Thread|Fine thread) /.test(shape.name) && shape.edges.some((edge) => edge.width);
-		if (shape.edges[0]?.color || shape.edges[0]?.width || hasDots) {
-			// A colour and width of their own: as many lines, the coolest first.
+		if (shape.edges[0]?.color || shape.edges[0]?.width || hasDots ||
+			(isWoven && shape.edges.some((edge) => edge.color || edge.width))) {
+			// A colour and width of their own: as many lines, the coolest first. A weave's first is always the shape's own.
 			const styles = Map.groupBy(shape.edges, (edge) => `${edge.color}|${edge.width}`);
 			for (const edges of styles.values()) {
 				const sides = partsOf({ points: shape.points, edges }).flatMap(({ spots, to }) => spots.map((a, i) => [a, spots[i + 1] ?? to]));
