@@ -562,7 +562,7 @@ static Pattern with_its_own(Pattern p) {
 	if (!has_mark) p.mark = kind->marks[0];
 	if (p.variant < 0 || p.variant >= kind->variant_count) p.variant = 0;
 	/* These turn their colours themselves. */
-	if (p.kind != K_INDUSTRIAL && p.kind != K_SASHIKO && p.kind != K_WEAVE && p.kind != K_ONE_LINE) turn_colors(&p);
+	if (p.kind != K_INDUSTRIAL && p.kind != K_SASHIKO && p.kind != K_WEAVE && p.kind != K_ONE_LINE && p.kind != K_GUILLOCHE) turn_colors(&p);
 	return p;
 }
 

@@ -591,7 +591,7 @@ enum LinkRead guilloche_from(const Members *top, Pattern *p) {
 	Members m = {.count = 0};
 	Items items;
 	Guilloche *g = &p->guilloche;
-	if (member(top, "guilloche", &r) && !read_word(&r, "null") && !read_object(&r, &m)) return LINK_NOT;
+	if (member(top, "guilloche", &r) && !read_word(&r, "null") && !next_is(&r, '[') && !read_object(&r, &m)) return LINK_NOT;
 	if (!own_of(&m, &OWN_WHOLE, g)) return LINK_NOT;
 	if (items_begin(&items, &m, "shines", MOST_LOTS)) {
 		while (items_next(&items)) {
