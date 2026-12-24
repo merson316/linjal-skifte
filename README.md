@@ -10,7 +10,7 @@ for a new version once a week, which you can turn off, and when you open a short
 
 ## Features
 
-- **37 patterns**, including mosaics, waves, op art, mountain ridges, woven cloth, sashiko stitching, heat maps and industrial signs.
+- **39 patterns**, including pixel-art landscapes, isometric cities, mosaics, waves, op art, mountain ridges, woven cloth, sashiko stitching, heat maps and industrial signs.
 - **Colours:** 17 colour sets, random colours, your Windows accent colour, and four palettes of your own. You can
   get a palette from a picture. Pattern size, brightness and colour strength can be adjusted.
 - **Schedule:** change the wallpaper every minute, once a day or anything between. Changes wait while the PC is locked, the
@@ -61,7 +61,7 @@ Measured on GitHub's Windows runner by [`tests/win/smoke.ps1`](tests/win/smoke.p
 | Memory while waiting (private) | about 2 MB |
 | CPU while waiting | 0 ms in 20 s |
 | Drawing and saving a 3840 x 2160 wallpaper | mostly 0.2 to 0.5 s, up to about 2 s for Weave |
-| Program size | 665 KB |
+| Program size | 892 KB |
 
 ## Building
 

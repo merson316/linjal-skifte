@@ -7,5 +7,5 @@ extra=$(echo "$found" | grep -vE '^(kernel32|user32|gdi32|advapi32|shell32|msvcr
 [ -n "$found" ] && [ -z "$extra" ] || { echo "FAIL imports:" $extra; exit 1; }
 # Kept low on purpose: raise it only for a new pattern, by what that takes (docs/following-linjal.md).
 size=$(stat -c %s "$exe")
-[ "$size" -lt 700000 ] || { echo "FAIL size: $size bytes"; exit 1; }
+[ "$size" -lt 930000 ] || { echo "FAIL size: $size bytes"; exit 1; }
 echo "ok   imports ($(echo $found)), $size bytes"
