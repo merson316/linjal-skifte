@@ -427,7 +427,8 @@ static enum LinkRead pattern_from(const Members *m, int version, Pattern *p) {
 		.finish = USUAL_FINISH, .dither = dither_default(), .heat = heat_default(),
 		.industrial = industrial_default(), .sashiko = sashiko_default(), .ridgelines = ridgelines_default(),
 		.weave = weave_default(), .one_line = one_line_default(), .op_art = op_art_default(),
-		.city = city_default(), .pixel_land = pixel_land_default()};
+		.city = city_default(), .pixel_land = pixel_land_default(),
+		.guilloche = guilloche_default(), .engraving = engraving_default()};
 	int kind = 0, coloring = 0, shape = 0, line = 0, mark = 0;
 	const char *kinds[KIND_COUNT];
 	for (int i = 0; i < KIND_COUNT; i++) kinds[i] = KINDS[i].id;
@@ -494,7 +495,7 @@ static enum LinkRead pattern_from(const Members *m, int version, Pattern *p) {
 		p->finish.has_line_color = false;
 	/* Finer or more than this would take too long to draw: Linjal's own tiles stop at 6. A dither's
 	 * specks are held to a number of their own, and so are a weave's crossings. */
-	if (kind != K_DITHER && kind != K_WEAVE && kind != K_PIXEL_LAND) p->size = p->size < 6 ? 6 : p->size;
+	if (kind != K_DITHER && kind != K_WEAVE && kind != K_PIXEL_LAND) p->size = fmax(p->size, kind == K_ENGRAVING ? 4 : 6);
 	/* And much larger than the picture there's nothing to see, but all the way there to work out. */
 	if (p->size > SIDE_MOST) p->size = SIDE_MOST;
 	p->count = count > COUNT_MOST ? COUNT_MOST : (int)count;
@@ -510,6 +511,8 @@ static enum LinkRead pattern_from(const Members *m, int version, Pattern *p) {
 	case K_OP_ART: return op_art_from(m, p);
 	case K_CITY: return city_from(m, p);
 	case K_PIXEL_LAND: return pixel_land_from(m, p);
+	case K_GUILLOCHE: return guilloche_from(m, p);
+	case K_ENGRAVING: return engraving_from(m, p);
 	default: return LINK_READ;
 	}
 }
@@ -563,6 +566,7 @@ enum LinkRead link_read_how(const char *link, Pattern *pattern) {
 	number_of(&inner, "margin", 0, 1e9, &margin);
 	if (margin > 0 || (member(&inner, "borders", &p) && next_is(&p, '[') && !next_is(&p, ']')))
 		pattern->left_out |= LEFT_MARGIN;
+	if (member(&inner, "finishes", &p) && next_is(&p, '[') && !next_is(&p, ']')) pattern->left_out |= LEFT_FINISH;
 	Members motion;
 	if (member(&top, "motion", &p) && read_object(&p, &motion) && member(&motion, "tracks", &p) && next_is(&p, '[') &&
 		!next_is(&p, ']'))
@@ -728,6 +732,8 @@ bool link_make(const Pattern *pattern, int percent, int screen_w, int screen_h, 
 	if (p.kind == K_OP_ART) op_art_put(&w, &p);
 	if (p.kind == K_CITY) city_put(&w, &p);
 	if (p.kind == K_PIXEL_LAND) pixel_land_put(&w, &p);
+	if (p.kind == K_GUILLOCHE) guilloche_put(&w, &p);
+	if (p.kind == K_ENGRAVING) engraving_put(&w, &p);
 	put(&w, "},\"width\":%.0f,\"height\":%.0f}", js_round(width * fit), js_round(height * fit));
 	if (w.full) return false;
 	strcpy(link, PAGE);
