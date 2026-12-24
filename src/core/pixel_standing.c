@@ -42,7 +42,7 @@ void find_shoals(Land *l, const Standing *standing, int count) {
 		Shore shore = shore_of(l, thing, standing[i].foot);
 		Bank bank = bank_of(l, thing);
 		for (int x = 0; x < l->columns; x++)
-			lines[x] = is_bank ? bank_top(l, &bank, x) : is_headland ? headland_line(l, &shore, x) : shore_line(l, &shore, x);
+			lines[x] = is_bank ? bank_top(l, &bank, x) : is_headland ? headland_line(l, &shore, x) : shore_line(l, &shore, clamp(x, shore.from, shore.to));
 		l->shoals[l->shoal_count++] = (Shoal){lines, shore.from, shore.to, most((l->rows - l->horizon) * 0.42, 1), shore.side, is_bank, is_headland};
 	}
 }

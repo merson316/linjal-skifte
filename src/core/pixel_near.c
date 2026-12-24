@@ -96,7 +96,9 @@ void paint_boulder(const Brush *b, const Plant *at, int look, int side) {
 			if (is_ground(l, column, row)) dab(b, column, row, PAINT_GROUND, down < length * 0.6 ? 1 : 2);
 		}
 	}
-	for (int dx = floored(from); dx <= -from; dx++) {
+	/* Past the sides there's nothing to work out, but for what sways in from there on the water. */
+	int past = whole(l->unit / 4) + 8;
+	for (int dx = bigger(floored(from), -past - x); dx <= least(-from, l->columns + past - x); dx++) {
 		double top = boulder_top(&r, dx);
 		/* It's sunk in the ground, which rises and falls along its foot. */
 		int foot = boulder_foot(&r, dx);

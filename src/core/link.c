@@ -43,7 +43,7 @@ static bool put_base64(const char *text, char *out, size_t room) {
 
 /* --- Reading one --- */
 
-#define JSON_MOST 24000 /* letters of a link's pattern, a grid of them included */
+#define JSON_MOST 40000 /* letters of a link's pattern, a grid of them included */
 #define COUNT_MOST 800 /* as far as Linjal's own slider goes */
 #define DEPTH_MOST 16
 

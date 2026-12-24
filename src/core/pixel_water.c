@@ -244,8 +244,8 @@ static void paint_glints(const Land *l) {
 		for (int i = 0; i * wide < l->columns; i++) {
 			double luck = chance(seed, i, j), spell = spell_of(l->flow, 1 + floored(luck * 9), chance(seed + 3, i, j), 0.09);
 			int x = floored((i + chance(seed + 1, i, j)) * wide), y = l->horizon + 3 + floored((j + chance(seed + 2, i, j)) * high);
-			int at = y * l->columns + x;
-			if (luck > 0.34 || spell < 0 || y >= l->rows || x >= l->columns || l->ramp[at] != ramp || l->level[at] < 2.4f) continue;
+			int at = y * l->columns + x; /* one just past the side goes by the row under it, and may reach back in */
+			if (luck > 0.34 || spell < 0 || at >= l->rows * l->columns || l->ramp[at] != ramp || l->level[at] < 2.4f) continue;
 			/* It grows from one pixel to a stroke and back. */
 			double near = (double)(y - l->horizon) / bigger(l->rows - l->horizon, 1);
 			int half = whole(sin(TAU / 2 * spell) * (1 + near * l->unit * 0.016));

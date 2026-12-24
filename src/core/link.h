@@ -5,7 +5,7 @@
 
 #include "pattern.h"
 
-#define LINK_ROOM 32100 /* most are under 2,000; a heat map with many places drawn between is longer */
+#define LINK_ROOM 53500 /* most are under 2,000; a heat map with many places or a land full of things drawn between is longer */
 
 /* A link that opens a pattern on Linjal's own page. The pattern is in the link itself, after the #,
  * which browsers don't send to the site, so nothing is kept anywhere and the link doesn't expire.
