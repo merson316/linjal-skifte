@@ -426,7 +426,6 @@ static void draw_lines(Loom *loom, const Painted *painted) {
 			item->cap = first->round ? CAP_ROUND : CAP_BUTT;
 			item->dash = first->dash;
 			item->gap = first->gap;
-			item->cuts_dashes = true;
 			item->paint = paint;
 			Chain *chains = arena_alloc(arena, (size_t)group->count * sizeof *chains);
 			Vec *ends = arena_alloc(arena, (size_t)group->count * 2 * sizeof *ends);
@@ -617,7 +616,7 @@ static Item edge_stroke(const Loom *loom, const Part *part, int k) {
 	for (int s = 0; s < part->count; s++)
 		for (int i = 0; i < piece_count(&part->strands[s], k); i++)
 			width = fmin(width, piece_of(loom, part, &part->strands[s], k, i).width * 0.45);
-	Item stroke = {.type = I_LINE, .cuts_dashes = true, .color = own_line(p, color_mix(p->colors[0], (Rgba){0, 0, 0, 255}, 0.55)), .opacity = 1};
+	Item stroke = {.type = I_LINE, .color = own_line(p, color_mix(p->colors[0], (Rgba){0, 0, 0, 255}, 0.55)), .opacity = 1};
 	set_stroke(&stroke, p, width);
 	/* In its colour, so that all that's drawn with it is as faint. */
 	stroke.color = with_alpha(stroke.color, stroke.opacity);
