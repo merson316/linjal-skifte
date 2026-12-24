@@ -240,8 +240,8 @@ static void add_outlines(Maker *m) {
 		bool outlined = filled.items[i].type == I_FILL && !(i == 0 && m->has_backdrop);
 		if (!outlined || side != S_OUTSIDE) *add_item(m, I_FILL, (Rgba){0}) = filled.items[i];
 		if (!outlined) continue;
-		/* Arches that touch are one shape, with no line between them. */
-		int how = m->p->kind == K_ARCHES ? T_DROP_SHARED : 0;
+		/* Arches that touch are one shape, with no line between them; what's seen of a city's houses is in pieces. */
+		int how = m->p->kind == K_ARCHES ? T_DROP_SHARED : m->p->kind == K_CITY ? T_APART : 0;
 		Item *line = add_lines(m, filled.items[i].shape, how, outline_color(m->p), m->p->line_width);
 		line->opacity *= filled.items[i].opacity;
 		if (side != S_CENTER) line->width *= 2;

@@ -29,6 +29,7 @@ enum {
 	                    * colour at first; otherwise in the order given */
 	T_DROP_SHARED = 2, /* no line where two cells meet */
 	T_OPEN = 4,        /* lines instead of cells: each from its first place to its last */
+	T_APART = 8,       /* each cell's own line round it, whatever else has the same sides or corners */
 };
 
 /* Cells with the corners and sides they share made one, and the sides strung together into lines. */

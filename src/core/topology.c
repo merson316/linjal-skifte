@@ -176,6 +176,14 @@ static void find_chains(Arena *arena, const Graph *g, Topology *topology) {
 
 Topology topology_find(Arena *arena, Polys cells, int how) {
 	Topology topology = {0};
+	if (how & T_APART) {
+		topology.chains = arena_alloc(arena, ((size_t)cells.n + 1) * sizeof(Chain));
+		for (; topology.chain_count < cells.n; topology.chain_count++) {
+			const Poly *cell = &cells.v[topology.chain_count];
+			topology.chains[topology.chain_count] = (Chain){cell->p, cell->n, true};
+		}
+		return topology;
+	}
 	Graph g = graph_of(arena, cells, how, &topology);
 	if (how & T_OLD) topology.cells = find_cells(arena, &g);
 	find_chains(arena, &g, &topology);
