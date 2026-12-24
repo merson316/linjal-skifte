@@ -268,6 +268,20 @@ ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT
 OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ```
 
+## Sine and cosine (`cut_normal` in `src/core/sashiko_cloth.c`)
+
+This function is based on `k_sin.c`, `k_cos.c` and `e_rem_pio2.c` from fdlibm, by way of `ieee754.cc` in
+[V8](https://github.com/v8/v8). Changes: put together in one function, for angles near 0 and a quarter turn only.
+
+```text
+Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
+
+Developed at SunSoft, a Sun Microsystems, Inc. business.
+Permission to use, copy, modify, and distribute this
+software is freely granted, provided that this notice
+is preserved.
+```
+
 ## The mingw-w64 runtime (in `Skifte.exe`)
 
 `Skifte.exe` has parts of the runtime of [mingw-w64](https://www.mingw-w64.org) in it, which the compiler

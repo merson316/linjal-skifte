@@ -52,11 +52,17 @@ with a twist, and only larger sizes or links without; all others are the same.
 **Links that ask for too much.** Dots or dashes less than a unit apart are drawn as a fainter line, Chevrons have at most
 about 20,000 pieces, and Dither with very many glows has softer ones. No seed gives any of these.
 
+**Dashes that a line's end cuts short** are flat in the four newest patterns, as in Linjal, and rounded in the older ones,
+which keep the pictures they've had.
+
+**Glow** reaches a little further than in a browser.
+
 **Tiles that repeat without a seam** aren't drawn: a link that asks for one is refused.
 
 **Patterns with next to nothing to see** are passed over when a random one is chosen (`src/core/worth.c`), about 1 in 40.
 So are mosaics whose colours sweep once round the middle, as the last colour meets the first in a hard line, and
-those of very small cells in colours at random, which look like static.
+those of very small cells in colours at random, which look like static, and One line's fine straight lines in black
+and cream, which flicker.
 How a seed or a link is drawn is the same as ever.
 
 **Splinters** in use from Skifte 1.4 and before keep the picture they had. Linjal shuffled the shards with a sort whose

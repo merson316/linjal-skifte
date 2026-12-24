@@ -60,15 +60,17 @@ Check ((Run '--render-file', '7') -eq 2) 'refuses missing words'
 Write-Host '--- time to draw and save 3840 x 2160'
 $kinds = 'Triangles', 'Shards', 'Splinters', 'Cells', 'Squares', 'Hexagons', 'Cubes', 'Bricks',
     'Herringbone', 'Chevrons', 'Quilt', 'Penrose', 'Stripes', 'Rays', 'Waves', 'Peaks', 'Steps', 'Rings', 'Plaid', 'Scales',
-    'Arches', 'Colour wash', 'Bubbles', 'Dots', 'Blobs', 'Confetti', 'Contours', 'Truchet', 'Flow', 'Heat map', 'Dither', 'Nu Industrial'
-$seeds = 6, 13, 46, 4, 41, 16, 7, 19, 65, 89, 55, 47, 261, 63, 1, 15, 10, 12, 58, 108, 36, 57, 8, 0, 9, 27, 3, 23, 21, 24, 28, 5 # the first of each kind
+    'Arches', 'Colour wash', 'Bubbles', 'Dots', 'Blobs', 'Confetti', 'Contours', 'Truchet', 'Flow', 'Heat map', 'Dither', 'Nu Industrial',
+    'Sashiko', 'Ridgelines', 'Weave', 'One line'
+$seeds = 6, 13, 46, 4, 41, 16, 7, 19, 65, 89, 55, 47, 261, 63, 163, 1, 10, 12, 35, 72, 51, 36, 8, 0, 9, 27, 3, 45, 23, 114, 28, 5, 49, 21, 57, 24 # the first of each kind
 for ($i = 0; $i -lt $kinds.Count; $i++) {
+    $most = if ($kinds[$i] -in 'Sashiko', 'Weave') { 3 } else { 1 } # these are drawn thread by thread
     # The machine is shared and stalls now and then: the best of three counts.
     $all = @()
-    do { $all += (Measure-Command { $script:code = Run '--render-file', "$($seeds[$i])", '3840', '2160', "`"$png`"" }).TotalSeconds } while ($all[-1] -ge 1 -and $all.Count -lt 3)
+    do { $all += (Measure-Command { $script:code = Run '--render-file', "$($seeds[$i])", '3840', '2160', "`"$png`"" }).TotalSeconds } while ($all[-1] -ge $most -and $all.Count -lt 3)
     $took = ($all | Measure-Object -Minimum).Minimum
     if ($all.Count -gt 1) { Write-Host "---  $($kinds[$i]) took $($all -join ', ') s" }
-    Check ($script:code -eq 0 -and $took -lt 1) ('{0,-10} {1:N2} s' -f $kinds[$i], $took)
+    Check ($script:code -eq 0 -and $took -lt $most) ('{0,-10} {1:N2} s' -f $kinds[$i], $took)
 }
 
 Write-Host '--- settings'
@@ -573,9 +575,9 @@ Check (-not [Native]::IsWindowVisible([Native]::GetDlgItem((Dialog), 135))) 'and
 $null = [Native]::PostMessage((Dialog), 0x111, 2, 0)
 Check (Until { (Dialog) -eq 0 } 10) 'which Close closes, as there is nothing to save'
 function Seen { "$((Lines (Join-Path $data 'state.ini')) -match '^kinds-seen=')" }
-Check ((Seen) -eq 'kinds-seen=4294967295') 'all the patterns there are are seen at the first start'
+Check ((Seen) -eq 'kinds-seen=68719476735') 'all the patterns there are are seen at the first start'
 # As if Penrose had come with an update.
-$null = [Native]::WritePrivateProfileString('state', 'kinds-seen', '4292870143', (Join-Path $data 'state.ini'))
+$null = [Native]::WritePrivateProfileString('state', 'kinds-seen', '68717379583', (Join-Path $data 'state.ini'))
 $null = Start-Process $exe
 Check (Until { (Dialog) -ne 0 } 10) 'a second start opens the settings'
 Start-Sleep 1
@@ -606,7 +608,7 @@ $null = [Native]::PostMessage((Dialog), 0x100, 0x26, 0)
 $null = [Native]::PostMessage((Dialog), 0x100, 0x0d, 0)
 $copied = Until { "$(Get-Clipboard)" -like 'https://linjal.app/*' } 10
 Check ($menu -and $copied -and (Link-Json) -like '*"kind":"penrose"*') "a right click on the preview copies a link to it ($menu, $copied)"
-Check ((Seen) -eq 'kinds-seen=4294967295') 'a new pattern is marked until it is tried'
+Check ((Seen) -eq 'kinds-seen=68719476735') 'a new pattern is marked until it is tried'
 $null = [Native]::PostMessage((Dialog), 0x111, 401, 0)
 Start-Sleep 1
 1..20 | ForEach-Object { $null = [Native]::PostMessage((Dialog), 0x20a, -7864320, 0) }

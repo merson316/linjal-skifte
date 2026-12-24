@@ -10,7 +10,7 @@ for a new version once a week, which you can turn off, and when you open a short
 
 ## Features
 
-- **32 patterns**, including mosaics, waves, contour maps, heat maps, dithering and industrial signs.
+- **36 patterns**, including mosaics, waves, mountain ridges, woven cloth, sashiko stitching, heat maps and industrial signs.
 - **Colours:** 17 colour sets, random colours, your Windows accent colour, and four palettes of your own. You can
   get a palette from a picture. Pattern size, brightness and colour strength can be adjusted.
 - **Schedule:** change the wallpaper every minute, once a day or anything between. Changes wait while the PC is locked, the
@@ -97,5 +97,5 @@ for anything, commercial work included, with no credit needed.
 use, study, change and share it for any noncommercial purpose, as long as you pass on the licence and
 its `Required Notice` lines. Selling it, or a version of it, needs the permission of both authors.
 
-**The name** Linjal belongs to its author. One file is based on code from V8 and Python, which has
-[its own licence](THIRD-PARTY-NOTICES.md).
+**The name** Linjal belongs to its author. Parts are based on code from V8, Python and Sun's fdlibm, which have
+[their own licences](THIRD-PARTY-NOTICES.md).
