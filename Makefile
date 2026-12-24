@@ -9,8 +9,10 @@ UNITS := $(patsubst tests/test_%.c,%,$(wildcard tests/test_*.c))
 
 MINGW := x86_64-w64-mingw32
 WIN := $(wildcard src/win/*.c)
-WINFLAGS := $(WARN) -Os -municode -mwindows -DUNICODE -D_UNICODE -D_WIN32_WINNT=0x0A00 \
-	-ffunction-sections -fno-asynchronous-unwind-tables
+# As small as can be: all of it is compiled as one, and text is put together by Windows, not by code of mingw's own.
+SMALL := -Oz -flto=auto -flto-partition=one -fno-math-errno -fno-tree-sra -fipa-pta -fno-asynchronous-unwind-tables \
+	-D__USE_MINGW_ANSI_STDIO=0
+WINFLAGS := $(WARN) $(SMALL) -municode -mwindows -DUNICODE -D_UNICODE -D_WIN32_WINNT=0x0A00
 
 .PHONY: win test fixtures clean $(FIXTURES:%=check-%) $(UNITS:%=unit-%)
 test: $(FIXTURES:%=check-%) $(UNITS:%=unit-%)

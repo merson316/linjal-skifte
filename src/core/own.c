@@ -167,8 +167,8 @@ Industrial industrial_default(void) {
 
 uint32_t seed_of_text(const char *before, const char *text, uint32_t most) {
 	size_t length = strlen(text);
-	if (!*before && length && length <= 16 && strspn(text, "0123456789") == length && strtod(text, NULL) <= most)
-		return (uint32_t)strtod(text, NULL);
+	if (!*before && length && length <= 16 && strspn(text, "0123456789") == length && number_at(text, NULL) <= most)
+		return (uint32_t)number_at(text, NULL);
 	uint32_t hash = 0x811c9dc5;
 	for (; *before; before++) hash = (hash ^ (uint8_t)*before) * 0x01000193u;
 	for (; *text; text++) hash = (hash ^ (uint8_t)*text) * 0x01000193u;

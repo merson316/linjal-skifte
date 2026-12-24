@@ -117,7 +117,7 @@ typedef struct {
 static double number_of_id(const char *id) {
 	size_t at = strlen(id);
 	while (at > 0 && isdigit((unsigned char)id[at - 1])) at--;
-	return id[at] ? strtod(id + at, NULL) : seed_of_text("", id, 2147483647u) % 1000;
+	return id[at] ? number_at(id + at, NULL) : seed_of_text("", id, 2147483647u) % 1000;
 }
 
 static void throw_shape(Standing *one, double seed) {

@@ -81,7 +81,7 @@ bool read_string(Reader *r, char *out, size_t room) {
 bool read_number(Reader *r, double *value) {
 	spaces(r);
 	char *end;
-	*value = strtod(r->at, &end);
+	*value = number_at(r->at, &end);
 	if (end == r->at || !isfinite(*value)) return false;
 	r->at = end;
 	return true;

@@ -651,7 +651,7 @@ Loops icon_of(Arena *arena, double seed, double flow, enum IconSet set) {
 
 static const Letter *letter_of(int font, char c) {
 	int at = c - FIRST_LETTER;
-	return at >= 0 && at < LETTER_COUNT && FONTS[font].letters[at].path ? &FONTS[font].letters[at] : NULL;
+	return at >= 0 && at < LETTER_COUNT && FONTS[font].letters[at].advance ? &FONTS[font].letters[at] : NULL;
 }
 
 static bool near(Vec a, Vec b) { return hypot(a.x - b.x, a.y - b.y) < 0.05; }
@@ -665,13 +665,33 @@ static double area_of(const Loop *loop) {
 	return twice / 2;
 }
 
-static Loops glyph_of(Arena *arena, const Font *font, const char *path) {
+/* The next step of a letter's outline. */
+static int step_of(const uint8_t **at) {
+	int step = 0, shift = 0;
+	do step |= (**at & 0x7f) << shift, shift += 7;
+	while (*(*at)++ & 0x80);
+	return step;
+}
+
+/* On to the next point of a letter's outline, in tenths, and what is drawn to it. */
+static int next_point(const uint8_t **at, int point[2]) {
+	int x = step_of(at), way = x & 3;
+	if (way == TO_END) return way;
+	x >>= 2;
+	int y = step_of(at);
+	point[0] += x & 1 ? -(x / 2 + 1) : x / 2;
+	point[1] += y & 1 ? -(y / 2 + 1) : y / 2;
+	return way;
+}
+
+static Loops glyph_of(Arena *arena, const Font *font, const uint8_t *steps) {
 	Loops loops = {0};
 	Loop loop = {0};
 	Vec at = {0, 0};
-	for (const char *c = path;;) {
-		char command = *c;
-		if (command == 'M' || !command) {
+	int point[2] = {0, 0};
+	for (;;) {
+		int way = next_point(&steps, point);
+		if (way == TO_START || way == TO_END) {
 			if (loop.n) {
 				/* The way back to the start is the first corner's own. */
 				Node *first = &loop.v[0], *last = &loop.v[loop.n - 1];
@@ -682,26 +702,24 @@ static Loops glyph_of(Arena *arena, const Font *font, const char *path) {
 				}
 				loops_add(arena, &loops, loop);
 			}
-			if (!command) break;
+			if (way == TO_END) break;
 			int most = 2;
-			for (const char *k = c + 1; *k && *k != 'M'; k++) most += *k == 'L' || *k == 'Q';
+			const uint8_t *ahead = steps;
+			for (int unused[2] = {0, 0}, then; (then = next_point(&ahead, unused)) == TO_LINE || then == TO_BEND;) most++;
 			loop = loop_new(arena, most);
 		}
-		double v[4] = {0};
-		c++;
-		for (int i = 0; i < (command == 'Q' ? 4 : 2); i++) {
-			char *end;
-			v[i] = strtod(c, &end);
-			c = end;
+		Vec to = {point[0] / 10.0, point[1] / 10.0}, bend = to;
+		if (way == TO_BEND) {
+			next_point(&steps, point);
+			to = (Vec){point[0] / 10.0, point[1] / 10.0};
 		}
-		Vec to = command == 'Q' ? (Vec){v[2], v[3]} : (Vec){v[0], v[1]};
 		Node *last = loop.n ? &loop.v[loop.n - 1] : NULL;
 		if (!last || !near(to, last->at)) {
 			Node node = {.at = to};
-			if (command == 'Q') {
+			if (way == TO_BEND) {
 				/* As the cubic curve that draws the same line. */
-				Vec c1 = {at.x + (v[0] - at.x) * 2 / 3, at.y + (v[1] - at.y) * 2 / 3};
-				Vec c2 = {to.x + (v[0] - to.x) * 2 / 3, to.y + (v[1] - to.y) * 2 / 3};
+				Vec c1 = {at.x + (bend.x - at.x) * 2 / 3, at.y + (bend.y - at.y) * 2 / 3};
+				Vec c2 = {to.x + (bend.x - to.x) * 2 / 3, to.y + (bend.y - to.y) * 2 / 3};
 				last->out = (Vec){c1.x - last->at.x, c1.y - last->at.y};
 				node.into = (Vec){c2.x - to.x, c2.y - to.y};
 				last->has_out = node.has_into = true;
@@ -717,7 +735,7 @@ static Loops glyph_of(Arena *arena, const Font *font, const char *path) {
 		if (fabs(area) > fabs(outside)) outside = area;
 	}
 	for (int i = 0; i < loops.n; i++) loops.v[i].hole = area_of(&loops.v[i]) * outside < 0;
-	double scale = 1 / font->cap_height;
+	double scale = 1 / (font->cap_height / 10.0);
 	return loops_placed(arena, loops, (Place){0, 0, scale, scale, 0});
 }
 
@@ -728,11 +746,11 @@ Loops letters_of(Arena *arena, Glyphs *glyphs, const char *text, int font, doubl
 		const Letter *letter = letter_of(font, *text);
 		if (letter) {
 			int at = *text - FIRST_LETTER;
-			if (!glyphs->known[font][at]) glyphs->of[font][at] = glyph_of(arena, &FONTS[font], letter->path);
+			if (!glyphs->known[font][at]) glyphs->of[font][at] = glyph_of(arena, &FONTS[font], &LETTER_STEPS[letter->steps]);
 			glyphs->known[font][at] = true;
 			loops_join(arena, &loops, loops_placed(arena, glyphs->of[font][at], (Place){x, 0, 1, 1, 0}));
 		} else letter = letter_of(font, '0');
-		x += letter->advance / FONTS[font].cap_height + spacing;
+		x += letter->advance / 10.0 / (FONTS[font].cap_height / 10.0) + spacing;
 	}
 	return loops;
 }
@@ -742,7 +760,7 @@ double letters_width(const char *text, int font, double spacing) {
 	for (; *text; text++) {
 		const Letter *letter = letter_of(font, *text);
 		if (!letter) letter = letter_of(font, '0');
-		x += letter->advance / FONTS[font].cap_height + spacing;
+		x += letter->advance / 10.0 / (FONTS[font].cap_height / 10.0) + spacing;
 	}
 	return fmax(x - spacing, 0);
 }

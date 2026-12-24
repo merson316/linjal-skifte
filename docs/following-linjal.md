@@ -96,3 +96,10 @@ Wait until a round of changes in Linjal is finished, and take them together.
    the kinds there were (`kinds-known` in settings.ini). Add new patterns and colours to the settings window, and compare by eye with `tests/look`.
 7. Put the new version in `src/win/app.h` and `src/win/app.manifest`. Wait for the checks on Windows, then release. Name the Linjal commit in the release notes, and
    close the issue.
+
+## Size
+
+The program is to stay as small as it can, and each new pattern adds 40 to 60 KB. `tests/check_imports.sh` holds the
+limit. Before raising it for a new pattern, look for what the pattern has of its own that others have already, store
+tables as small whole numbers and not as text or doubles, and format text with whole numbers only (`%f` and `%g` aren't
+used, and `strtod` only behind `number_at`). `-Wl,-Map=map` shows what each file takes.

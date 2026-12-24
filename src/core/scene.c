@@ -195,7 +195,7 @@ static void add_mesh(Maker *m) {
 	Rng names = rng_make((double)p->seed * 6007 + 29);
 	for (int i = 0; i < topology.cells.n; i++) {
 		char key[32];
-		snprintf(key, sizeof key, "%.0f", rng_next(&names) * 4294967296.0);
+		snprintf(key, sizeof key, "%u", (unsigned)(rng_next(&names) * 4294967296.0));
 		double stray = hash_unit(key) - 0.5, shade = tiling.shade ? tiling.shade[i] : 0;
 		bool shaded = shade != 0;
 		shade *= p->finish.shade_strength;
