@@ -437,14 +437,64 @@ static double layer_opacity(const Scene *scene, int item) {
 	return 1;
 }
 
+/* Linjal's pixels are a line of each colour, in rows: under each pixel lies every earlier colour that's right beside, over or
+ * under it, so no seam shows. */
+typedef struct {
+	int row, from, to;
+	Sums sums;
+} Run;
+
+static void end_run(const PixelGrid *g, Run *run, double w) {
+	double y = g->top + (run->row + 0.5) * g->cell, from = fmin(fmax(g->left + run->from * g->cell, 0), w);
+	if (run->row >= 0) add_to(&run->sums, (Vec){from, y}, (Vec){fmin(fmax(g->left + run->to * g->cell, 0), w), y});
+}
+
+static void lay_run(const PixelGrid *g, Run *run, int row, int x, double w) {
+	if (run->row != row || run->to < x) {
+		end_run(g, run, w);
+		run->row = row;
+		run->from = x;
+	}
+	run->to = x + 1;
+}
+
+static void print_pixels(const PixelGrid *g, double w, int before, int lines) {
+	Run *runs = calloc((size_t)g->color_count, sizeof *runs);
+	if (!runs) exit(1);
+	for (int i = 0; i < g->color_count; i++) runs[i].row = -1;
+	for (int y = 0; y < g->rows; y++)
+		for (int x = 0; x < g->columns; x++) {
+			const uint16_t *at = &g->at[y * g->columns + x];
+			const int beside[] = {x ? at[-1] : *at, x < g->columns - 1 ? at[1] : *at, y ? at[-g->columns] : *at,
+				y < g->rows - 1 ? at[g->columns] : *at};
+			lay_run(g, &runs[*at], y, x, w);
+			for (int i = 0; i < 4; i++)
+				if (beside[i] < *at) lay_run(g, &runs[beside[i]], y, x, w);
+		}
+	for (int i = 0; i < g->color_count; i++) {
+		end_run(g, &runs[i], w);
+		if (before + i >= 16 && before + i < lines - 6) continue;
+		printf("line 1 %.17g butt 0 0 0", g->cell);
+		print_color(g->colors[i]);
+		printf(" %.17g %.17g %.17g\n", runs[i].sums.length, runs[i].sums.x, runs[i].sums.y);
+	}
+	free(runs);
+}
+
 /* How many lines, and those but for what's between the first 16 and the last 6. A glow has one of its
  * own, before what glows. */
 static void print_scene(const Scene *scene) {
 	int lines = 0, at = 0;
-	for (int k = 0; k < scene->count; k++) lines += glow_before(scene, k) ? 2 : 1;
+	for (int k = 0; k < scene->count; k++)
+		lines += scene->items[k].type == I_PIXELS ? scene->items[k].grid->color_count : glow_before(scene, k) ? 2 : 1;
 	printf(" %d\n", lines);
 	for (int k = 0; k < scene->count; k++) {
 		const Layer *glow = glow_before(scene, k);
+		if (scene->items[k].type == I_PIXELS) {
+			print_pixels(scene->items[k].grid, scene->w, at, lines);
+			at += scene->items[k].grid->color_count;
+			continue;
+		}
 		if (glow && (at < 16 || at >= lines - 6)) printf("glow %.17g %.17g\n", glow->glow_radius, glow->glow_strength);
 		at += glow != NULL;
 		if (at < 16 || at >= lines - 6) print_item(&scene->items[k], layer_opacity(scene, k));

@@ -530,6 +530,41 @@ static void draw_specks(Band *b, const Item *item) {
 	sweep(b, item->color, item->opacity, TO_INK);
 }
 
+/* Each pixel has all that lies in it by its share, so squares meet without a seam at any size, much smaller ones too. */
+static void draw_pixels(Band *b, const PixelGrid *g) {
+	double wide = g->cell * b->scale_x, high = g->cell * b->scale_y, left = g->left * b->scale_x, top = g->top * b->scale_y;
+	Ink *line = b->cells; /* one row of squares, as wide as the picture */
+	int held = -1;
+	for (int y = 0; y < b->rows; y++) {
+		Ink *out = &b->ink[(size_t)y * b->width];
+		double from = fmax((b->top + y - top) / high, 0), to = fmin((b->top + y + 1 - top) / high, g->rows);
+		float bare = 1 - (float)(fmax(to - from, 0) * high);
+		for (int x = 0; x < b->width; x++) out[x] = (Ink){out[x].r * bare, out[x].g * bare, out[x].b * bare, 255};
+		for (int row = (int)from; row < to; row++) {
+			float share = (float)((fmin(to, row + 1) - fmax(from, row)) * high);
+			if (share <= 0) continue;
+			if (row != held) memset(line, 0, (size_t)b->width * sizeof *line);
+			for (int i = 0; row != held && i < g->columns; i++) {
+				Rgba color = g->colors[g->at[(size_t)row * (size_t)g->columns + (size_t)i]];
+				double start = fmax(left + i * wide, 0), end = fmin(left + (i + 1) * wide, b->width);
+				for (int x = (int)start; x < end; x++) {
+					float part = (float)(fmin(end, x + 1) - fmax(start, x));
+					line[x].r += color.r * part;
+					line[x].g += color.g * part;
+					line[x].b += color.b * part;
+				}
+			}
+			held = row;
+			for (int x = 0; x < b->width; x++) {
+				out[x].r += line[x].r * share;
+				out[x].g += line[x].g * share;
+				out[x].b += line[x].b * share;
+			}
+		}
+	}
+	memset(line, 0, (size_t)b->width * sizeof *line);
+}
+
 static void draw_items(Band *b, const Scene *scene, int from, int to) {
 	for (int i = from; i < to; i++) {
 		const Item *item = &scene->items[i];
@@ -541,6 +576,8 @@ static void draw_items(Band *b, const Scene *scene, int from, int to) {
 			draw_dots(b, item);
 		} else if (item->type == I_SPECKS) {
 			draw_specks(b, item);
+		} else if (item->type == I_PIXELS) {
+			draw_pixels(b, item->grid);
 		} else {
 			bool cell = item->type == I_MESH_CELL;
 			clear_rows(b);

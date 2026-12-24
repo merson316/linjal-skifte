@@ -4,6 +4,12 @@
 
 /* Mixing and shading in OKLab, where both look even to the eye. */
 
+typedef struct {
+	double l, a, b;
+} Lab;
+Lab color_lab(Rgba color);
+Rgba color_of_lab(Lab color, double alpha); /* `alpha` to 255; what a screen can't show is cut off */
+
 Rgba color_hsv(double h, double s, double v); /* hue in degrees, the rest 0 to 1 */
 Rgba color_mix(Rgba from, Rgba to, double t);
 Rgba color_shade(Rgba color, double amount); /* -1 darkest to 1 lightest, same hue */

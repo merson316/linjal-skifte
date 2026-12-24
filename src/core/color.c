@@ -4,10 +4,6 @@
 
 #include "num.h"
 
-typedef struct {
-	double l, a, b;
-} Lab;
-
 static double clamp(double x, double low, double high) { return fmin(fmax(x, low), high); }
 
 static uint8_t byte_of(double x) { return (uint8_t)js_round(clamp(x, 0, 255)); }
@@ -21,7 +17,7 @@ static double from_linear(double c) {
 	return (c <= 0.0031308 ? c * 12.92 : 1.055 * pow(c, 1 / 2.4) - 0.055) * 255;
 }
 
-static Lab to_lab(Rgba c) {
+Lab color_lab(Rgba c) {
 	double r = to_linear(c.r), g = to_linear(c.g), b = to_linear(c.b);
 	double l = cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
 	double m = cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
@@ -31,7 +27,7 @@ static Lab to_lab(Rgba c) {
 		0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s};
 }
 
-static Rgba of_lab(Lab c, double alpha) {
+Rgba color_of_lab(Lab c, double alpha) {
 	double l = c.l + 0.3963377774 * c.a + 0.2158037573 * c.b;
 	double m = c.l - 0.1055613458 * c.a - 0.0638541728 * c.b;
 	double s = c.l - 0.0894841775 * c.a - 1.291485548 * c.b;
@@ -56,19 +52,19 @@ Rgba color_hsv(double h, double s, double v) {
 }
 
 Rgba color_mix(Rgba from, Rgba to, double t) {
-	Lab a = to_lab(from), b = to_lab(to);
-	return of_lab((Lab){lerp(a.l, b.l, t), lerp(a.a, b.a, t), lerp(a.b, b.b, t)},
+	Lab a = color_lab(from), b = color_lab(to);
+	return color_of_lab((Lab){lerp(a.l, b.l, t), lerp(a.a, b.a, t), lerp(a.b, b.b, t)},
 		lerp(from.a, to.a, t));
 }
 
 Rgba color_shade(Rgba color, double amount) {
-	Lab c = to_lab(color);
+	Lab c = color_lab(color);
 	/* Darker shades lose a little colour and lighter ones keep it, as a lit facet does. */
 	double chroma = amount < 0 ? 1 + amount * 0.35 : 1 - amount * 0.25;
-	return of_lab((Lab){clamp(c.l + amount, 0, 1), c.a * chroma, c.b * chroma}, color.a);
+	return color_of_lab((Lab){clamp(c.l + amount, 0, 1), c.a * chroma, c.b * chroma}, color.a);
 }
 
-double color_lightness(Rgba color) { return to_lab(color).l; }
+double color_lightness(Rgba color) { return color_lab(color).l; }
 
 Rgba color_ramp(const Rgba *colors, int count, double share) {
 	if (count == 1) return colors[0];
