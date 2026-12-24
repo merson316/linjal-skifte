@@ -1,5 +1,6 @@
 // A drawing as lines of numbers, the same as tools/dump.c prints for a scene of Skifte's.
 import { resolvePaint } from "../src/doc/paint.ts";
+import { localBoundsOf } from "../src/doc/displayList.ts";
 import { APART } from "../src/doc/patternParts.ts";
 const full = (c) => (c.length === 7 ? `${c}ff` : c);
 // The same cutting of curves as scene.c: to within 0.05 of where they lie.
@@ -24,10 +25,7 @@ const partsOf = ({ points, edges }) => {
 };
 // A paint of its own: where it starts and ends, or its middle and reach, and its stops.
 const paintOf = (shape, paint) => {
-	const spots = partsOf(shape).flatMap(({ spots: some, to }) => [...some, to]);
-	const range = (k, pick) => spots.reduce((most, at) => pick(most, at[k]), spots[0][k]);
-	const box = { minX: range(0, Math.min), minY: range(1, Math.min), maxX: range(0, Math.max), maxY: range(1, Math.max) };
-	const { kind, x1, y1, x2, y2, cx, cy, r, stops } = resolvePaint(paint, box, 0);
+	const { kind, x1, y1, x2, y2, cx, cy, r, stops } = resolvePaint(paint, localBoundsOf(shape), 0);
 	return [kind, ...(kind === "linear" ? [x1, y1, x2, y2] : [cx, cy, r]), ...stops.flatMap((stop) => [stop.offset, full(stop.color)])];
 };
 // Truchet's lines and the like go by an angle alone, over the whole box, with their colors evenly along it.
@@ -43,6 +41,28 @@ const outlinesOf = (shape) => {
 	}
 	return outlines;
 };
+// A sun with nearer ones cut out of it has its sides in any order and either way round: strung together
+// again, as Skifte has them.
+const isCutSun = ({ name }) => /^Sun or moon \d/.test(name);
+const ringsOf = (shape) => {
+	const left = partsOf(shape), rings = [];
+	while (left.length > 0) {
+		const [first] = left.splice(0, 1);
+		const ring = [...first.spots];
+		for (let end = first.edge.b; end !== first.edge.a; ) {
+			const at = left.findIndex(({ edge }) => edge.a === end || edge.b === end);
+			if (at < 0) throw new Error("a sun that isn't closed");
+			const [{ edge, spots, to }] = left.splice(at, 1);
+			ring.push(...(edge.a === end ? spots : [...spots.slice(1), to].reverse()));
+			end = edge.a === end ? edge.b : edge.a;
+		}
+		rings.push(ring);
+	}
+	return rings;
+};
+// Land is closed by sides without a line, and what's drawn across it encloses nothing.
+const filledOf = (shape) => isCutSun(shape) ? ringsOf(shape) :
+	outlinesOf({ ...shape, edges: shape.edges.map((edge) => ({ ...edge, isHidden: false })) }).filter((outline) => outline.length > 1);
 // Sums over sides, which don't depend on their order or on which way they run.
 const sums = (sides) => sides.reduce(([length, x, y], [a, b]) => {
 	const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -61,6 +81,7 @@ const areaOf = (o) => o.reduce((s, a, i) => s + a[0] * o[(i + 1) % o.length][1] 
 export const linesOf = (shapes, w, h) => {
 	const lines = [];
 	for (const shape of shapes) {
+		if (shape.isHidden) continue;
 		const { fill, stroke, opacity, dots, glow } = shape;
 		if (glow.enabled) lines.push(["glow", glow.radius, glow.strength]);
 		if (dots.enabled) {
@@ -88,7 +109,7 @@ export const linesOf = (shapes, w, h) => {
 			continue;
 		}
 		if (fill) {
-			const outlines = outlinesOf(APART.get(shape.edges[0]?.id) ?? shape), all = outlines.flat();
+			const outlines = filledOf(APART.get(shape.edges[0]?.id) ?? shape), all = outlines.flat();
 			lines.push(["fill", ...(fill.kind === "solid" ? [full(fill.color)] : paintOf(shape, fill)), opacity, outlines.length, all.length,
 				Object.values(shape.surfaces).filter((one) => one === null).length,
 				outlines.reduce((s, o) => s + Math.abs(areaOf(o)), 0),
