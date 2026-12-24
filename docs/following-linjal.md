@@ -1,7 +1,7 @@
 # Following Linjal
 
 Skifte's patterns are a port of Linjal's, as they were at the commit in `tests/ref/PIN`. The files in
-`tests/fixtures` are that commit's own output, and `make test` compares Skifte with them. (Those named `old-*`, `v1-*`, `v13-*`, `v14-*` and `v15-*` are what earlier versions
+`tests/fixtures` are that commit's own output, and `make test` compares Skifte with them. (Those named `old-*`, `v1-*`, `v13-*`, `v14-*`, `v15-*` and `v16-*` are what earlier versions
 gave, whose seeds are still in use.) `tests/look` draws some seeds with both and says how far apart the
 pictures are, which is the only check of glow and the like. (Mosaics differ there: Skifte strays its
 cells' colours by numbers of its own.)
@@ -18,13 +18,14 @@ Linjal's links say which version of its patterns they were made for (`"v"`), and
 as that version did, by taking it up one version at a time. Skifte draws as the Linjal in `PIN`
 does (`LINK_VERSION_FOLLOWED` in `src/core/link.h`), writes that version in its own links, and
 reads links up to `LINK_VERSION_READ`, taking each newer version's change back in `pattern_from`.
+Versions 5 to 8 only added kinds.
 A link that's newer than that, or names a kind, style or other name Skifte doesn't know, is refused
 with a message that a newer Skifte will open it, never drawn as a guess.
 
 Skifte's own Contours keep the names from before version 2: its `V_CONTOUR_MAP` is Linjal's Bands with
 contour lines, and its bands with outlines are Linjal's Outlined (`pattern_linjal_variant`). Every
 setting that only Heat map, Dither or Nu Industrial has is in the lists in `src/core/own.c`, which throws,
-reads and writes them. Letters in Nu Industrial are Linjal's outlines: `tools/make_lettering.mjs` writes
+reads and writes them. Sashiko, Ridgelines, Weave and One line each have files of their own (`src/core/kinds.h`). Letters in Nu Industrial are Linjal's outlines: `tools/make_lettering.mjs` writes
 `src/core/lettering.c`. A pattern that moves is opened as it is when still, and margins and borders are left out.
 
 `tests/ref/link-cases.txt` holds links of each version. `link-read.mjs` has Linjal read and draw
@@ -41,8 +42,8 @@ when Linjal adds one, the weekly check says so (`link-read`: other output). Then
 
 ### Exceptions
 
-**Nu Industrial's colours.** Most seeds give it one of eight sets made for it, as in Linjal. Skifte uses those
-only while all colour sets are chosen; otherwise it takes one of the chosen sets.
+**Colours of their own.** Most seeds give Nu Industrial, Sashiko, Ridgelines, Weave and One line colours made for them, as in
+Linjal. Skifte uses those only while all colour sets are chosen; otherwise it takes one of the chosen sets.
 
 **Rays.** In Linjal a twisted ray whose outline comes by the same corner twice is left out or drawn across the
 others, and straight rays wider than half a turn leave a hole. Skifte fills both. That's about 1 seed in 400
@@ -50,6 +51,8 @@ with a twist, and only larger sizes or links without; all others are the same.
 
 **Links that ask for too much.** Dots or dashes less than a unit apart are drawn as a fainter line, Chevrons have at most
 about 20,000 pieces, and Dither with very many glows has softer ones. No seed gives any of these.
+
+**Tiles that repeat without a seam** aren't drawn: a link that asks for one is refused.
 
 **Patterns with next to nothing to see** are passed over when a random one is chosen (`src/core/worth.c`), about 1 in 40.
 So are mosaics whose colours sweep once round the middle, as the last colour meets the first in a hard line, and
@@ -78,7 +81,8 @@ Wait until a round of changes in Linjal is finished, and take them together.
 2. Mend the scripts in `tests/ref` if they don't run, and have them print any new settings.
 3. If a seed gives something else now, first copy what's needed of the old output to files named after
    the last release, as `tests/fixtures/v1-*.txt` are. Then run `make fixtures`.
-4. `make -j4 test` now fails where Skifte is behind. Change `src/core` until it passes.
+4. `make -j4 test` now fails where Skifte is behind. Change `src/core` until it passes. `tests/kind.py` says how much of one
+   new kind is right.
 5. If a seed gives something else now, raise `SEED_CHANGES` in `src/core/pattern.h`, move the marks
    above it one up, add one for the last release, and have `pattern_of` give its seeds what they gave.
    Wallpapers in use and Previous then stay as they are. Links name Linjal's version (`"v"`) as well.
