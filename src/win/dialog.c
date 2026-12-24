@@ -186,7 +186,7 @@ static struct {
 
 /* A seed for each kind that makes a picture which shows well in a tile. */
 static const uint32_t SEEDS[KIND_COUNT] = {52, 4, 7, 10, 3, 14, 11, 14, 7, 12, 10, 10, 2, 10, 10,
-	14, 43, 14, 4, 7, 7, 7, 4, 10, 7, 16, 4, 12, 12, 7, 25, 27, 5, 2, 18, 5, 1};
+	14, 43, 14, 4, 7, 7, 7, 4, 10, 7, 16, 4, 12, 12, 7, 25, 27, 5, 2, 18, 5, 1, 1, 1};
 
 /* Takes the next picture to draw; the preview goes first. False if there's none. */
 static bool next_picture(int *number, int *turn, Pattern *pattern, int *percent, SIZE *screen, SIZE *size) {

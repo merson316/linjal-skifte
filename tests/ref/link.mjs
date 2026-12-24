@@ -30,10 +30,10 @@ for (let seed = 0; seed < 400; seed++) show(seed, randomPattern(seed));
 // What came since, as it is when nothing's said of it.
 const { shadeStrength, marginPaint, borders, clipsToMargin, lineOpacity, heavyLineEvery, lineEnds, lineGapScale, lineDashScale,
 	linePosition, lineDashOffset, colorOffset, fieldShift, fieldShiftReach, flowShift, heat, dither, nuIndustrial,
-	sashiko, ridgelines, weave, oneLine, opArt, repeats, repeatLayout } = DEFAULT_PATTERN;
+	sashiko, ridgelines, city, weave, oneLine, opArt, pixelLand, repeats, repeatLayout } = DEFAULT_PATTERN;
 const REST = { shadeStrength, marginPaint, borders, clipsToMargin, lineOpacity, heavyLineEvery, lineEnds, lineGapScale,
 	lineDashScale, linePosition, lineDashOffset, colorOffset, fieldShift, fieldShiftReach, flowShift, heat, dither, nuIndustrial,
-	sashiko, ridgelines, weave, oneLine, opArt, repeats, repeatLayout };
+	sashiko, ridgelines, city, weave, oneLine, opArt, pixelLand, repeats, repeatLayout };
 // What a seed gave in Skifte 1.0, whose Chevrons are Classic now.
 const before = readFileSync("../../tests/fixtures/v1-options.txt", "utf8").split("\n").slice(0, 200);
 for (const line of before) {

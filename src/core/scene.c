@@ -594,6 +594,8 @@ Scene scene_make(Arena *arena, const Pattern *pattern, double w, double h) {
 	case K_WEAVE: add_weave(&m); break;
 	case K_ONE_LINE: add_one_line(&m); break;
 	case K_OP_ART: add_op_art(&m); break;
+	case K_CITY: add_city(&m); break;
+	case K_PIXEL_LAND: add_pixel_land(&m); break;
 	default: add_mesh(&m);
 	}
 	if (own.has_lines && pattern_takes_outlines(&own)) add_outlines(&m);

@@ -97,6 +97,8 @@ static void print_options(uint32_t seed, const Pattern *p, enum Age age) {
 		if (p->kind == K_WEAVE) weave_put(&w, p);
 		if (p->kind == K_ONE_LINE) one_line_put(&w, p);
 		if (p->kind == K_OP_ART) op_art_put(&w, p);
+		if (p->kind == K_CITY) city_put(&w, p);
+		if (p->kind == K_PIXEL_LAND) pixel_land_put(&w, p);
 		for (char *at = text; *at; at++)
 			if (strchr("{}[],:\"", *at)) *at = ' ';
 		printf(" %s", text);
@@ -106,7 +108,8 @@ static void print_options(uint32_t seed, const Pattern *p, enum Age age) {
 
 /* Linjal lists its newer kinds after the first ones, whatever family they're of. */
 static enum Kind listed_kind(int i, enum Age age) {
-	static const enum Kind LATER[] = {K_HEATMAP, K_RIDGELINES, K_DITHER, K_INDUSTRIAL, K_SASHIKO, K_WEAVE, K_ONE_LINE};
+	static const enum Kind LATER[] = {K_HEATMAP, K_RIDGELINES, K_DITHER, K_INDUSTRIAL, K_SASHIKO, K_CITY, K_WEAVE, K_ONE_LINE,
+		K_PIXEL_LAND};
 	_Static_assert(sizeof LATER / sizeof *LATER == KIND_COUNT - V13_KIND_COUNT - 1, "all of them are listed");
 	/* Op art is in among the older ones. */
 	enum { OP_ART_AT = 22 };

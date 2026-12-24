@@ -69,11 +69,15 @@ const KindInfo KINDS[KIND_COUNT] = {
 		5, {"folded", "wander", "switchback", "keys", "spiral"}, NO_MARKS, .since = 17},
 	[K_OP_ART] = {"Op art", "opArt", F_LAYERS, {28, 60}, USUAL_COUNTS,
 		5, {"checks", "stripes", "dots", "cubes", "tunnel"}, NO_MARKS, .since = 17},
+	[K_CITY] = {"Isometric city", "isometricCity", F_LAYERS, {44, 120}, USUAL_COUNTS,
+		3, {"metropolis", "blocks", "oldTown"}, NO_MARKS, .since = 17},
+	[K_PIXEL_LAND] = {"Pixel land", "pixelLand", F_LAYERS, {3, 8}, {2, 4},
+		7, {"lake", "islands", "desert", "forest", "city", "alpine", "shore"}, NO_MARKS, .since = 17},
 };
 
 const enum Kind KIND_ORDER[KIND_COUNT] = {K_TRIANGLES, K_SHARDS, K_SPLINTERS, K_CELLS, K_SQUARES,
 	K_HEXAGONS, K_CUBES, K_BRICKS, K_HERRINGBONE, K_CHEVRONS, K_QUILT, K_PENROSE, K_STRIPES, K_RAYS,
-	K_WAVES, K_PEAKS, K_STEPS, K_RINGS, K_PLAID, K_SCALES, K_ARCHES, K_WASH, K_OP_ART, K_WEAVE,
+	K_WAVES, K_PEAKS, K_STEPS, K_RINGS, K_PLAID, K_SCALES, K_ARCHES, K_WASH, K_OP_ART, K_CITY, K_WEAVE, K_PIXEL_LAND,
 	K_BUBBLES, K_DOTS, K_BLOBS, K_CONFETTI, K_DITHER, K_INDUSTRIAL, K_CONTOURS, K_TRUCHET, K_FLOW, K_HEATMAP, K_RIDGELINES,
 	K_SASHIKO, K_ONE_LINE};
 
@@ -132,7 +136,7 @@ bool pattern_is_lines(const Pattern *p) {
 
 bool pattern_takes_outlines(const Pattern *p) {
 	return KINDS[p->kind].family != F_MESH && p->kind != K_WASH && p->kind != K_DITHER && p->kind != K_INDUSTRIAL &&
-		p->kind != K_WEAVE && p->kind != K_OP_ART && !pattern_is_lines(p);
+		p->kind != K_WEAVE && p->kind != K_OP_ART && p->kind != K_PIXEL_LAND && !pattern_is_lines(p);
 }
 
 const char *pattern_linjal_variant(const Pattern *p, bool *lines) {

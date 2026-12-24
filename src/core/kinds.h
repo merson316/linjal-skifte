@@ -36,4 +36,14 @@ void op_art_throw(Pattern *pattern, Rng *rng, bool in_set); /* all of it at once
 enum LinkRead op_art_from(const Members *top, Pattern *pattern);
 void op_art_put(Writer *w, const Pattern *pattern);
 
+City city_default(void);
+void city_throw(Pattern *pattern, uint32_t thrown, Rng *rng, bool in_set);
+enum LinkRead city_from(const Members *top, Pattern *pattern);
+void city_put(Writer *w, const Pattern *pattern);
+
+PixelLand pixel_land_default(void);
+void pixel_land_throw(Pattern *pattern, uint32_t thrown, Rng *rng, bool in_set);
+enum LinkRead pixel_land_from(const Members *top, Pattern *pattern);
+void pixel_land_put(Writer *w, const Pattern *pattern);
+
 #endif
