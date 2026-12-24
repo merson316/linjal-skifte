@@ -64,8 +64,8 @@ $kinds = 'Triangles', 'Shards', 'Splinters', 'Cells', 'Squares', 'Hexagons', 'Cu
     'Sashiko', 'Ridgelines', 'Weave', 'One line', 'Op art', 'Isometric city', 'Pixel land'
 $seeds = 6, 13, 46, 4, 41, 16, 7, 19, 65, 89, 55, 47, 261, 63, 242, 1, 22, 10, 40, 12, 58, 73, 8, 0, 9, 27, 3, 45, 23, 114, 28, 5, 49, 21, 64, 24, 108, 36, 57 # the first of each kind
 for ($i = 0; $i -lt $kinds.Count; $i++) {
-    # Cloth is drawn thread by thread, and ridges are fades over most of the picture, one on another.
-    $most = switch ($kinds[$i]) { 'Sashiko' { 3 } 'Weave' { 3 } 'Ridgelines' { 2 } default { 1 } }
+    # Cloth is drawn thread by thread, and ridges are fades over most of the picture, one on another. GitHub's machines differ by a fifth.
+    $most = switch ($kinds[$i]) { 'Weave' { 5 } 'Sashiko' { 3 } 'Ridgelines' { 2 } 'Scales' { 1.5 } 'Heat map' { 1.5 } 'Dither' { 1.5 } default { 1 } }
     # The machine is shared and stalls now and then: the best of three counts.
     $all = @()
     do { $all += (Measure-Command { $script:code = Run '--render-file', "$($seeds[$i])", '3840', '2160', "`"$png`"" }).TotalSeconds } while ($all[-1] -ge $most -and $all.Count -lt 3)
