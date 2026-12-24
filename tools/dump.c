@@ -365,7 +365,7 @@ static void print_paint(const Paint *paint) {
 }
 
 /* `share` is the opacity of the layer it's in: Linjal has it on each shape. */
-static void print_item(const Item *item, double share) {
+static void print_item(const Item *item, double share, bool is_land) {
 	Sums sums = {0};
 	if (item->type == I_RADIAL) {
 		printf("radial");
@@ -404,7 +404,8 @@ static void print_item(const Item *item, double share) {
 		for (int k = 0; k < item->shape.n; k++) {
 			Poly one = item->shape.v[k];
 			points += one.n;
-			hollows += poly_signed_area(one) < 0;
+			/* Land by itself is no hollow in anything, though a line that bends under its own foot turns it round. */
+			hollows += !(is_land && item->shape.n == 1) && poly_signed_area(one) < 0;
 			area += poly_area(one);
 			for (int at = 0; at < one.n; at++) add_to(&sums, one.p[at], one.p[(at + 1) % one.n]);
 		}
@@ -487,7 +488,7 @@ static void print_pixels(const PixelGrid *g, double w, int before, int lines) {
 
 /* How many lines, and those but for what's between the first 16 and the last 6. A glow has one of its
  * own, before what glows. */
-static void print_scene(const Scene *scene) {
+static void print_scene(const Scene *scene, enum Kind kind) {
 	int lines = 0, at = 0;
 	for (int k = 0; k < scene->count; k++)
 		lines += scene->items[k].type == I_PIXELS ? scene->items[k].grid->color_count : glow_before(scene, k) ? 2 : 1;
@@ -501,7 +502,7 @@ static void print_scene(const Scene *scene) {
 		}
 		if (glow && (at < 16 || at >= lines - 6)) printf("glow %.17g %.17g\n", glow->glow_radius, glow->glow_strength);
 		at += glow != NULL;
-		if (at < 16 || at >= lines - 6) print_item(&scene->items[k], layer_opacity(scene, k));
+		if (at < 16 || at >= lines - 6) print_item(&scene->items[k], layer_opacity(scene, k), kind == K_RIDGELINES);
 		at++;
 	}
 }
@@ -519,7 +520,7 @@ static void dump_shapes(void) {
 		if (pattern_takes_outlines(&p) && !bands) p.has_lines = seed % 3 == 0;
 		Scene scene = scene_make(arena, &p, tall ? 1080 : 1920, tall ? 1920 : 1080);
 		printf("%s %g %g %u", KINDS[kind].id, scene.w, scene.h, seed);
-		print_scene(&scene);
+		print_scene(&scene, kind);
 		arena_free(arena);
 	}
 }
@@ -603,7 +604,7 @@ static void dump_link_read(void) {
 		Arena *arena = arena_new();
 		Scene scene = scene_make(arena, &p, 1920, 1080);
 		printf("%d %s", i++, kind->id);
-		print_scene(&scene);
+		print_scene(&scene, p.kind);
 		arena_free(arena);
 	}
 	fclose(file);

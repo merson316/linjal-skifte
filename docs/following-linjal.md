@@ -55,6 +55,8 @@ about 20,000 pieces, and Dither with very many glows has softer ones. No seed gi
 **Dashes that a line's end cuts short** are flat in Sashiko, Ridgelines, Weave and One line, as in Linjal, and rounded in the
 older ones, which keep the pictures they've had.
 
+**Ridgelines' Waves and rims** are only in links: no seed throws them, in Linjal or in Skifte.
+
 **Glow** reaches a little further than in a browser.
 
 **Tiles that repeat without a seam** aren't drawn: a link that asks for one is refused.

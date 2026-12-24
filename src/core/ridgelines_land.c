@@ -85,6 +85,9 @@ static double scale_at(const View *view, double along) { return distance_at(view
 /* How far to the front a place down the land is. */
 static double along_at(const View *view, double down) { return down * view->far / (1 + down * (view->far - 1)); }
 
+/* In Waves the lines stay where they are, each with waves running along it. */
+static bool is_waved(const Pattern *p) { return p->variant == LAND_WAVES; }
+
 /* Massif and Crater are a plain that only their landforms rise from. */
 static bool is_plain(const Pattern *p) { return p->variant == LAND_MASSIF || p->variant == LAND_CRATER; }
 
@@ -189,6 +192,7 @@ typedef struct {
 /* Where on the page a line is: how far round the land, how far down it, and how large things are. */
 typedef struct {
 	double turn, down, scale, wind;
+	double label, along, narrower; /* which line it is, how far from the back, and how wide the land is there beside its front */
 } Seen;
 
 /* The land's roughness at a place, from 0 to about 1, without the layers too fine to draw there. */
@@ -285,8 +289,54 @@ static void stand(Ground *g, const Landform *form, double wound) {
 	}
 }
 
-/* Puts the landforms on a line's heights. */
-static void raise(Arena *arena, const Ground *g, const Places *places, const Seen *seen, double *heights) {
+/* How high a wave is at a share of its length, 1 at its crest: rounded, or pointed when sharp. */
+static double crest_at(double share, double sharpness) {
+	double off = sin(share * M_PI);
+	return 1 - mixed(off * off, fabs(off), sharpness);
+}
+
+#define GOLDEN 0.6180339887498949 /* how far on each line's pace is from the last one's, of all there are, give or take */
+
+/* A line in waves that add up, highest in the middle of the land: gives them at each place, from 0 to about
+ * 1, and the heights they make. All the waves of a line go by its one pace, a whole number of lengths
+ * for each turn, and never near that of the line beside it; once a turn all the lines are in step. */
+static double *wave_heights(Arena *arena, const Ground *g, const Places *places, const Seen *seen, double *heights) {
+	const Ridgelines *r = &g->p->ridgelines;
+	const LineWave *waves = r->waves;
+	double *swells = arena_alloc(arena, ((size_t)places->count + 1) * sizeof(double));
+	double lengths[MOST_LINE_WAVES], shifts[MOST_LINE_WAVES], whole = 0;
+	Rng rng = rng_make((double)g->p->seed * 131 + seen->label * 7919 + 17);
+	double strays = wrapped(seen->label * GOLDEN + rng_next(&rng) * 0.2, 1) * 2 - 1;
+	/* How many lines are about alike: a few at least, or nearly all of them. */
+	double alike = 1.4 * pow(fmax(g->many, 4) / 3, r->likeness);
+	double longer = space_noise(&g->noise, 5.47, seen->label / alike + 0.17, r->land_shift * 2.3 + 8.4);
+	double tall = space_noise(&g->noise, 41.3 + g->drift[0][0], seen->label / (alike * 1.8) + g->drift[0][1], r->land_shift * 2.3 + 1.7);
+	double since = wrapped(g->p->finish.flow_shift, 1) - r->in_step_at;
+	for (int k = 0; k < r->wave_count; k++) {
+		/* Whole numbers of lengths, or the line wouldn't be back where it was after a turn. */
+		double turns = waves[k].turns + js_round(waves[k].turns * 0.75 * r->wave_drift * strays);
+		lengths[k] = waves[k].length * (1 + longer * 0.6 * (1 - r->likeness * 0.6));
+		shifts[k] = waves[k].place - wrapped(turns * since, 1);
+		whole += waves[k].height;
+	}
+	double depth = g->many == 1 ? 1 : smoothly(-0.02, 0.42, seen->along) * (1 - smoothly(0.42, 1.02, seen->along));
+	double high = clamped(0.86 + tall * 0.75, 0.25, 1.25), reach = 0.26 + r->spread * 0.95, apart = g->size * seen->scale;
+	double y = cos(seen->turn) * g->round, z = sin(seen->turn) * g->round + 5.3;
+	for (int i = 0; i <= places->count; i++) {
+		double off = places->xs[i] - g->view.width / 2, along = off / apart + seen->wind, sum = 0;
+		double rough = g->p->stray > 0 ? rough_at(g, along, y, z, apart / places->finest) : 0.5;
+		for (int k = 0; k < r->wave_count; k++)
+			if (waves[k].height > 0) sum += waves[k].height / whole * crest_at(along / lengths[k] + shifts[k], r->sharpness);
+		swells[i] = high * fmax(sum * 1.15 + (rough - 0.5) * 0.5 * g->p->stray, 0);
+		heights[i] = g->own * swells[i] * depth * exp(-2.4 * squared(off / (g->half * seen->narrower) / reach));
+	}
+	return swells;
+}
+
+#define WAVES_IN_VALLEY 0.7 /* how much of a valley's depth the crests of the waves in it fill at the most */
+
+/* Puts the landforms on a line's heights. `swells` are the line's own waves, if it has any. */
+static void raise(Arena *arena, const Ground *g, const Places *places, const Seen *seen, const double *swells, double *heights) {
 	if (!g->standing_count) return;
 	const View *view = &g->view;
 	int count = places->count + 1;
@@ -298,7 +348,7 @@ static void raise(Arena *arena, const Ground *g, const Places *places, const See
 	double line_y = cos(seen->turn - g->further) * g->round, line_z = sin(seen->turn - g->further) * g->round;
 	for (int k = 0; k < g->standing_count; k++) {
 		const Standing *one = &g->standing[k];
-		double height = one->form->height, y = (seen->down - one->down) * 2 / one->reach;
+		double height = one->form->height, waved = one->form->wave_share, y = (seen->down - one->down) * 2 / one->reach;
 		bool valley = height < 0, crater = one->form->shape == LANDFORM_CRATER && !valley;
 		/* Past here it's flat, whatever is across. */
 		if (fabs(y) > 3.4 || (valley && fabs(y) > 1.05)) continue;
@@ -312,13 +362,20 @@ static void raise(Arena *arena, const Ground *g, const Places *places, const See
 			double fine = apart / places->finest * fmin(fabs(high) * share * 9, 1);
 			double rough = rough_at(g, (places->xs[i] - one->x) / apart + seen->wind + one->apart, line_y, line_z, fine);
 			if (valley) {
-				downs[i] = met(downs[i], -high * share * (0.8 + 0.3 * rough));
+				double deep = -high * share * (0.8 + 0.3 * rough);
+				if (swells) {
+					/* The waves run on through it, or lie down in it. */
+					deep *= 1 - waved * clamped(swells[i], 0, 1) * WAVES_IN_VALLEY;
+					heights[i] *= 1 - (1 - waved) * fmin(share * 2, 1);
+				}
+				downs[i] = met(downs[i], deep);
 				continue;
 			}
 			/* What's inside a crater's ring isn't the land's any more. */
 			if (crater)
 				heights[i] *= 1 - (1 - smoothly(0.45, 0.85, hypot(across, y))) * fmin(height * one->risen / LEAST_TALL, 1);
-			ups[i] = met(ups[i], high * share * (crater ? 0.35 + 0.65 * rough : 0.25 + 0.95 * rough));
+			double steepness = crater ? 0.35 + 0.65 * rough : 0.25 + 0.95 * rough;
+			ups[i] = met(ups[i], high * share * steepness * (swells ? mixed(1, swells[i], waved) : 1));
 		}
 	}
 	for (int i = 0; i < count; i++) heights[i] = met(ups[i], fmax(heights[i], 0)) + fmin(heights[i], 0) - downs[i];
@@ -347,7 +404,8 @@ static Ground *ground_make(Maker *m, int many, double moved) {
 	g->gain = 0.62 * pow(p->stray, 0.8);
 	g->soft = 0.09 * (1 - r->sharpness);
 	g->tallest = tallest_of(p);
-	g->own = p->height / g->tallest;
+	/* A link's land can be flat, with nothing on it. */
+	g->own = p->height > 0 ? p->height / g->tallest : 0;
 	/* Drifting, each layer goes round a circle of its own at a whole pace, back at a whole turn. */
 	double drift = wrapped(p->finish.field_shift, 1), reach = drift == 0 ? 0 : p->finish.field_reach;
 	for (int layer = 0; layer < ROUGH_LAYERS; layer++) {
@@ -366,12 +424,13 @@ static double *heights_at(Arena *arena, const Ground *g, const Places *places, c
 	double *heights = arena_alloc(arena, ((size_t)places->count + 1) * sizeof(double));
 	double middle = g->view.width / 2, apart = g->size * seen->scale;
 	double y = cos(seen->turn) * g->round, z = sin(seen->turn) * g->round;
-	for (int i = 0; i <= places->count && !is_plain(g->p); i++) {
+	const double *swells = is_waved(g->p) ? wave_heights(arena, g, places, seen, heights) : NULL;
+	for (int i = 0; i <= places->count && !swells && !is_plain(g->p); i++) {
 		double off = places->xs[i] - middle, along = off / apart + seen->wind;
 		double rough = rough_at(g, along, y, z, apart / places->finest);
 		heights[i] = g->own * style_at(g, seen->turn, along, off / (g->half * seen->scale) + seen->wind * 0.35, rough);
 	}
-	raise(arena, g, places, seen, heights);
+	raise(arena, g, places, seen, swells, heights);
 	return heights;
 }
 
@@ -379,7 +438,7 @@ Land land_make(Maker *m) {
 	const Pattern *p = m->p;
 	const Ridgelines *r = &p->ridgelines;
 	const View view = view_of(m);
-	Land land = {0};
+	Land land = {.left = view.left, .right = view.right, .top = view.top, .bottom = view.bottom};
 	Places *places = &land.places;
 	/* A power of two, so curves can be joined two by two. */
 	places->count = (int)fmin(pow(2, ceil(log2(fmax(view.width / LEAST_STEP, 8)))), MOST_PLACES);
@@ -391,7 +450,7 @@ Land land_make(Maker *m) {
 	/* One line more than show at rest: while the view moves on, one comes in as one goes out.
 	 * Whatever is all but a whole line on counts as that. */
 	int many = p->count < 1 ? 1 : p->count > MOST_LINES ? MOST_LINES : p->count, slots = many + 1;
-	double travelled = p->finish.flow_shift * slots, nearest = js_round(travelled);
+	double travelled = is_waved(p) ? 0 : p->finish.flow_shift * slots, nearest = js_round(travelled);
 	double moved = fabs(travelled - nearest) < 1e-6 ? nearest : travelled, whole = floor(moved), part = moved - whole;
 
 	/* Where a line passes under the bottom edge: from there on it lies down unseen. Where the land
@@ -414,8 +473,11 @@ Land land_make(Maker *m) {
 		line->gap = many == 1 ? view.shorter : (view.bottom - view.top) * view.far / squared(distance) / (many - 1);
 		/* It comes up out of the flat at the back, and lies down again before it goes in front. */
 		double lifted = many == 1 ? 1 :
-			smoothly(-2.0 / many, 0.1, along) * fmin(place, 1) * (1 - smoothly(sinks_from, 1, along));
-		Seen seen = {.turn = label / slots * TAU + g->further, .down = along / distance, .scale = scale};
+			smoothly(-2.0 / many, 0.1, along) * fmin(place, 1) * (is_waved(p) ? 1 : 1 - smoothly(sinks_from, 1, along));
+		Seen seen = {.turn = label / slots * TAU + g->further, .down = along / distance, .scale = scale, .label = label, .along = along};
+		seen.narrower = mixed(r->back_width, 1, seen.down);
+		double cut = r->back_width == 1 ? 0 : (1 - seen.narrower) / 2 * places->count;
+		line->span = (Stretch){cut, places->count - cut};
 		seen.wind = winds_at(g, seen.turn) - winds_at(g, g->front + g->further);
 		line->heights = heights_at(m->arena, g, places, &seen);
 		line->ys = arena_alloc(m->arena, ((size_t)places->count + 1) * sizeof(double));
@@ -423,7 +485,7 @@ Land land_make(Maker *m) {
 		double apart = fmax(clamped(p->size * 0.45, view.shorter * 0.015, view.shorter * 0.09) * scale, places->finest * 2);
 		for (int i = 0; i <= places->count; i++) {
 			double at = (places->xs[i] - view.width / 2) / apart;
-			double tremble = space_noise(trembles, at, label * 5.37 + 0.5, 0.5) +
+			double tremble = swing == 0 ? 0 : space_noise(trembles, at, label * 5.37 + 0.5, 0.5) +
 				0.5 * space_noise(trembles, at * 2.3, label * 5.37 + 0.5, 9.5);
 			line->heights[i] *= lifted;
 			double off = 2.0 * i / places->count - 1, bowed = r->horizon_curve * off * off * view.height * 0.25;
