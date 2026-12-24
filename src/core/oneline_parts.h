@@ -88,6 +88,7 @@ typedef struct {
 	const double *shares; /* of its width: one where each curve starts, and one where the last ends */
 	int count;
 	bool closed;
+	double dash, gap, dash_from; /* as an Item has them: none for a whole line */
 } Strand;
 
 /* Its outline, `half` wide to either side where it has all of its width. */

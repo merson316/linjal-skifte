@@ -183,7 +183,8 @@ static void sweep(Band *b, Rgba color, double opacity, enum Into into) {
 				continue;
 			}
 			if (b->painting) {
-				Ink here = paint_at(b, &paint, x);
+				Ink here = paint_at(b, &paint, x), under = b->ink[start + x];
+				if (b->painting->overlays) here = (Ink){fminf(under.r * 2, 255), fminf(under.g * 2, 255), fminf(under.b * 2, 255), here.a};
 				lay(&b->ink[start + x], (Ink){here.r, here.g, here.b, 255}, share * (float)opacity * here.a / 255);
 				continue;
 			}

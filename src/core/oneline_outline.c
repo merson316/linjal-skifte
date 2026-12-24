@@ -147,13 +147,51 @@ static void add_whole(Maker *m, Item *item, const Path *path) {
 	if (path->n >= 3) add_outline(m, item, path);
 }
 
+/* A line that's open, or a dash of one. */
+static void add_open(Maker *m, Maker *own, Item *item, const Spots *spots, enum Cap cap) {
+	Path path = side_of(own, spots, 1), right = side_of(own, spots, -1);
+	add_cap(own, &path, &spots->v[spots->n - 1], &spots->v[spots->n - 2], cap);
+	for (int i = right.n - 1; i >= 0; i--) path_add(own, &path, right.p[i]);
+	add_cap(own, &path, &spots->v[0], &spots->v[1], cap);
+	add_whole(m, item, &path);
+}
+
+/* A line cut into dashes that are as wide as the whole of it is where they lie. */
+static void add_dashes(Maker *m, Maker *own, Item *item, const Spots *spots, const Strand *strand, enum Cap cap) {
+	Spots dash = *spots;
+	const double whole = strand->dash + fmax(strand->gap, 0.01);
+	double start = -fmod(fmod(strand->dash_from, whole) + whole, whole), along = 0;
+	dash.v = arena_alloc(own->arena, (size_t)spots->n * 2 * sizeof(Spot));
+	dash.n = 0;
+	for (int i = 0; i + 1 < spots->n; i++) {
+		const Spot *a = &spots->v[i], *b = &spots->v[i + 1];
+		const double length = distance(a->at, b->at), end = along + length;
+		for (; start < end; start += whole) {
+			const double from = fmax(start, along), to = fmin(start + strand->dash, end);
+			for (int k = dash.n > 0; to > from && k < 2; k++) {
+				double t = ((k ? to : from) - along) / length;
+				dash.v[dash.n++] = t <= 0 ? *a : t >= 1 ? *b : (Spot){.at = lerp_vec(a->at, b->at, t), .half = lerp(a->half, b->half, t)};
+			}
+			if (start + strand->dash > end) break; /* it goes on along the next piece */
+			if (dash.n > 1) add_open(m, own, item, &dash, cap);
+			dash.n = 0;
+		}
+		along = end;
+	}
+	if (dash.n > 1) add_open(m, own, item, &dash, cap);
+}
+
 void add_strand(Maker *m, Arena *scratch, Item *item, const Strand *strand, double half, enum Cap cap, bool miters) {
 	/* What's worked on the way isn't kept. */
 	Maker own = {.arena = scratch};
 	Spots spots = spots_of(scratch, strand, half);
 	if (spots.n < (strand->closed ? 3 : 2)) return; /* too small to have a side */
 	spots.miters = miters;
-	spots.smooth_from = strand->closed ? 2 : 1;
+	spots.smooth_from = strand->closed && strand->dash <= 0 ? 2 : 1;
+	if (strand->dash > 0) {
+		add_dashes(m, &own, item, &spots, strand, cap);
+		return;
+	}
 	if (strand->closed) {
 		/* Round and round: the corner where it meets itself is joined like any other. */
 		Spot first = spots.v[1], last = spots.v[spots.n - 2];
@@ -174,9 +212,5 @@ void add_strand(Maker *m, Arena *scratch, Item *item, const Strand *strand, doub
 		}
 		return;
 	}
-	Path path = side_of(&own, &spots, 1), right = side_of(&own, &spots, -1);
-	add_cap(&own, &path, &spots.v[spots.n - 1], &spots.v[spots.n - 2], cap);
-	for (int i = right.n - 1; i >= 0; i--) path_add(&own, &path, right.p[i]);
-	add_cap(&own, &path, &spots.v[0], &spots.v[1], cap);
-	add_whole(m, item, &path);
+	add_open(m, &own, item, &spots, cap);
 }
