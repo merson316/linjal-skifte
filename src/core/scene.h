@@ -14,6 +14,7 @@ enum ItemType {
 	I_RADIAL,    /* a colour over everything, fading out from a place */
 	I_DOTS,      /* many marks alike, in a colour */
 	I_SPECKS,    /* many short lines of a colour, each with a width of its own */
+	I_PIXELS,    /* squares side by side in rows, each in one of a few colours */
 };
 
 enum Cap { CAP_BUTT, CAP_ROUND, CAP_SQUARE };
@@ -22,6 +23,14 @@ typedef struct {
 	Vec from, to;
 	double width;
 } Speck;
+
+typedef struct {
+	double cell, left, top; /* how wide a square is, and where the first one starts */
+	int columns, rows;
+	const uint16_t *at;     /* which colour each has, a row at a time */
+	const Rgba *colors;
+	int color_count;
+} PixelGrid;
 
 /* Colours along a line or out from a place, as a canvas lays them: each part of the way between two
  * stops, with how much each covers. */
@@ -60,6 +69,7 @@ typedef struct {
 	const Vec *spots;
 	const Speck *specks;
 	int spot_count; /* of either */
+	const PixelGrid *grid; /* of I_PIXELS */
 	Vec center;
 	double radius;
 } Item;

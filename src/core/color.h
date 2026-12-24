@@ -8,7 +8,8 @@ typedef struct {
 	double l, a, b; /* how light, and how far to red over green and to yellow over blue */
 } Lab;
 Lab color_lab(Rgba color);
-Rgba color_of_lab(Lab lab); /* no stronger than its lightness and hue can be shown */
+Rgba color_of_lab(Lab lab, double alpha); /* `alpha` to 255; what a screen can't show is cut off */
+Rgba color_shown(Lab lab);                /* no stronger than its lightness and hue can be shown */
 
 Rgba color_hsv(double h, double s, double v); /* hue in degrees, the rest 0 to 1 */
 Rgba color_mix(Rgba from, Rgba to, double t);

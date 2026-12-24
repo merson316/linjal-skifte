@@ -39,15 +39,15 @@ static void linear_of(Lab c, double rgb[3]) {
 	rgb[2] = -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s;
 }
 
-static Rgba of_lab(Lab c, double alpha) {
+Rgba color_of_lab(Lab c, double alpha) {
 	double rgb[3];
 	linear_of(c, rgb);
 	return (Rgba){byte_of(from_linear(rgb[0])), byte_of(from_linear(rgb[1])), byte_of(from_linear(rgb[2])), byte_of(alpha)};
 }
 
-Rgba color_of_lab(Lab c) {
+Rgba color_shown(Lab c) {
 	double light = clamp(c.l, 0, 1), chroma = hypot(c.a, c.b), low = 0, high = 0.4;
-	if (chroma == 0) return of_lab((Lab){light, 0, 0}, 255);
+	if (chroma == 0) return color_of_lab((Lab){light, 0, 0}, 255);
 	/* The strongest that all three channels still have room for. */
 	for (int step = 0; step < 14; step++) {
 		double middle = (low + high) / 2, rgb[3];
@@ -58,7 +58,7 @@ Rgba color_of_lab(Lab c) {
 		else high = middle;
 	}
 	double by = fmin(low / chroma, 1);
-	return of_lab((Lab){light, c.a * by, c.b * by}, 255);
+	return color_of_lab((Lab){light, c.a * by, c.b * by}, 255);
 }
 
 static double lerp(double a, double b, double t) { return a + (b - a) * t; }
@@ -74,7 +74,7 @@ Rgba color_hsv(double h, double s, double v) {
 
 Rgba color_mix(Rgba from, Rgba to, double t) {
 	Lab a = color_lab(from), b = color_lab(to);
-	return of_lab((Lab){lerp(a.l, b.l, t), lerp(a.a, b.a, t), lerp(a.b, b.b, t)},
+	return color_of_lab((Lab){lerp(a.l, b.l, t), lerp(a.a, b.a, t), lerp(a.b, b.b, t)},
 		lerp(from.a, to.a, t));
 }
 
@@ -82,7 +82,7 @@ Rgba color_shade(Rgba color, double amount) {
 	Lab c = color_lab(color);
 	/* Darker shades lose a little colour and lighter ones keep it, as a lit facet does. */
 	double chroma = amount < 0 ? 1 + amount * 0.35 : 1 - amount * 0.25;
-	return of_lab((Lab){clamp(c.l + amount, 0, 1), c.a * chroma, c.b * chroma}, color.a);
+	return color_of_lab((Lab){clamp(c.l + amount, 0, 1), c.a * chroma, c.b * chroma}, color.a);
 }
 
 double color_lightness(Rgba color) { return color_lab(color).l; }

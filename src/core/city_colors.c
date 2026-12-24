@@ -47,12 +47,12 @@ static Rgba faded(Rgba color, double share) {
 /* A colour with so much of its light left, leaning so far to the hue of what's darkest. */
 static Rgba dimmed(const Hues *h, Rgba color, double left, double lean) {
 	Lab c = color_lab(color);
-	return color_of_lab((Lab){c.l * left, lerp(c.a, h->dark_lab.a, lean), lerp(c.b, h->dark_lab.b, lean)});
+	return color_shown((Lab){c.l * left, lerp(c.a, h->dark_lab.a, lean), lerp(c.b, h->dark_lab.b, lean)});
 }
 
 static Rgba raised(Rgba color, double by) {
 	Lab c = color_lab(color);
-	return color_of_lab((Lab){c.l + (fmax(0.97, c.l) - c.l) * by, c.a * (1 - by * 0.5), c.b * (1 - by * 0.5)});
+	return color_shown((Lab){c.l + (fmax(0.97, c.l) - c.l) * by, c.a * (1 - by * 0.5), c.b * (1 - by * 0.5)});
 }
 
 /* A colour on its way to the night's blue. A strong one gets there round the circle of hues, as a sky does at dusk: yellow
@@ -86,7 +86,7 @@ static Rgba at_hour(const Hues *h, Rgba color, double sunlit) {
 	double lit = gold * sunlit * (1 - night), cool = gold * (1 - sunlit);
 	Lab warm = {(c.l + (fmax(c.l, 0.9) - c.l) * lit * 0.2) * (1 - dimness) * (1 - cool * 0.12),
 		lerp(c.a, 0.075, lit * 0.42) + cool * 0.012, lerp(c.b, 0.115, lit * 0.42) - cool * 0.026};
-	return color_of_lab(towards_night(h, warm, lean, 0.055 + blue * 0.045 + 0.04 * c.l, plain * fmax(sunlit * 2 - 1, 0)));
+	return color_shown(towards_night(h, warm, lean, 0.055 + blue * 0.045 + 0.04 * c.l, plain * fmax(sunlit * 2 - 1, 0)));
 }
 
 /* The colour of a building's shade. It keeps to the set's own colours for most of the way, since halfway between two of

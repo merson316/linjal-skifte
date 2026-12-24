@@ -19,7 +19,7 @@ static void link_of(const char *json, size_t length, char *out) {
 	out[at] = 0;
 }
 
-static char json[40000], link[60000];
+static char json[56000], link[76000];
 
 /* {"v":3,"pattern":{"kind":<kind>,<before>, then <one> so many times with commas between, <after>}} */
 static enum LinkRead with(const char *kind, const char *before, const char *one, int times, const char *after, Pattern *p) {
@@ -68,7 +68,7 @@ int main(void) {
 	CHECK(of("waves", deep, &p) == LINK_NOT);
 	memset(deep + at, '[', 14), memset(deep + at + 14, ']', 14), deep[at + 28] = 0;
 	CHECK(of("waves", deep, &p) == LINK_READ);
-	CHECK(with("waves", "\"later\":[", "1111111111", 3000, "]", &p) == LINK_OTHER);
+	CHECK(with("waves", "\"later\":[", "1111111111", 5000, "]", &p) == LINK_OTHER);
 	link_of("{\"pattern\":{\"kind\":\"waves\"}}\0", 29, link);
 	CHECK(link_read_how(link, &p) == LINK_NOT);
 	/* So fine, or so many, that it could take minutes to draw. */
