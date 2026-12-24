@@ -310,7 +310,7 @@ static void lay_cars(Town *t) {
 			draw_car(t, &h, &all.cars[order[i].at]);
 		}
 	}
-	if (t->shades.n && t->view.half_w * 0.1 >= t->unit * 1.5)
+	if (t->view.half_w * 0.1 >= t->unit * 1.5)
 		for (int i = 0; i < all.count; i++) shade_car(t, &all.cars[i]);
 }
 

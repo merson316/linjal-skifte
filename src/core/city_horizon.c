@@ -146,25 +146,15 @@ static void piece_on(Horizon *h, double x0, double x1, double u0, double u1, dou
 		piece_close(h);
 		return;
 	}
-	Vec start = {x0, u0}, end = {x1, u1}, start_under = {x0, b0}, end_under = {x1, b1};
-	if (d0 < -HAIR || d1 < -HAIR) {
-		double t = d0 / (d0 - d1);
-		Vec cross = {x0 + (x1 - x0) * t, u0 + (u1 - u0) * t};
-		if (d0 < 0) {
-			piece_close(h);
-			start = start_under = cross;
-		} else {
-			path_add(h->m, &h->over, start);
-			path_add(h->m, &h->over, cross);
-			path_add(h->m, &h->under, start_under);
-			piece_close(h);
-			return;
-		}
-	}
-	path_add(h->m, &h->over, start);
-	path_add(h->m, &h->over, end);
-	path_add(h->m, &h->under, start_under);
-	path_add(h->m, &h->under, end_under);
+	bool starts_late = d0 < -HAIR, ends_early = d1 < -HAIR;
+	double t = starts_late || ends_early ? d0 / (d0 - d1) : 0;
+	Vec cross = {x0 + (x1 - x0) * t, u0 + (u1 - u0) * t};
+	if (starts_late) piece_close(h);
+	path_add(h->m, &h->over, starts_late ? cross : (Vec){x0, u0});
+	path_add(h->m, &h->over, ends_early ? cross : (Vec){x1, u1});
+	if (!starts_late) path_add(h->m, &h->under, (Vec){x0, b0});
+	if (ends_early) piece_close(h);
+	else path_add(h->m, &h->under, (Vec){x1, b1});
 }
 
 static bool crosses(double d0, double d1) { return (d0 > HAIR && d1 < -HAIR) || (d0 < -HAIR && d1 > HAIR); }
