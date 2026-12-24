@@ -14,7 +14,8 @@ static Lot *lot_of(Town *t, int section, int level, Part part) {
 		Lot *lot = &t->lots[at - 1];
 		if (lot->part == part && lot->level == level && lot->section == section) return lot;
 	}
-	ADD(t->arena, t->lots, t->lot_count, (Lot){.level = level, .next = *head, .section = (uint8_t)section, .part = part, .color = hue_of(&t->hues, part)});
+	ADD(t->arena, t->lots, t->lot_count, (Lot){.level = level, .next = *head, .section = (uint8_t)section, .part = part,
+		.color = hue_of(&t->hues, part)});
 	*head = t->lot_count;
 	return &t->lots[t->lot_count - 1];
 }
@@ -50,12 +51,12 @@ void put_flat(Town *t, int section, int level, Part part, const Vec *plan, int c
 	put_loop(t, section, level, part, poly.p, poly.n);
 }
 
-void put_plot(Town *t, int section, int level, Part part, Plot p) {
-	put_flat(t, section, level, part, (Vec[]){{p.i0, p.j0}, {p.i1, p.j0}, {p.i1, p.j1}, {p.i0, p.j1}}, 4);
+void put_plot(Town *t, int section, int level, Part part, const Plot *p) {
+	put_flat(t, section, level, part, (Vec[]){{p->i0, p->j0}, {p->i1, p->j0}, {p->i1, p->j1}, {p->i0, p->j1}}, 4);
 }
 
 static void put_plots(Town *t, int section, int level, Part part, Plots plots) {
-	for (int i = 0; i < plots.n; i++) put_plot(t, section, level, part, plots.v[i]);
+	for (int i = 0; i < plots.n; i++) put_plot(t, section, level, part, &plots.v[i]);
 }
 
 /* What's seen of a face. The horizon keeps to the other three sides of the picture; the top one cuts it here. */
@@ -100,7 +101,7 @@ static bool is_within(const Plot *one, const Plot *other) {
 static void throw_shadows(Town *t, Plots *thrown, const Volume *one, const Plot *under) {
 	const Plot shadow = shadow_of(one, 0, t->shadow_length);
 	bool is_inside = under && is_within(&shadow, under);
-	if (!is_inside) ADD(t->arena, thrown->v, thrown->n, shadow);
+	if (!is_inside) plot_add(t->arena, thrown, &shadow);
 	for (int i = 0; i < one->on_count; i++) throw_shadows(t, thrown, one->on[i], is_inside ? under : &shadow);
 }
 
@@ -152,7 +153,7 @@ static void shade_roof(Town *t, const Throwers *by, const Volume *roof, int numb
 			one->stamp = number;
 			Plot s = shadow_of(one, roof->z1, t->shadow_length);
 			s = (Plot){fmax(s.i0, on->i0), fmax(s.j0, on->j0), fmin(s.i1, on->i1), fmin(s.j1, on->j1)};
-			if (s.i1 - s.i0 > 0.01 && s.j1 - s.j0 > 0.01) ADD(t->arena, shades.v, shades.n, s);
+			if (s.i1 - s.i0 > 0.01 && s.j1 - s.j0 > 0.01) plot_add(t->arena, &shades, &s);
 		}
 	}
 	if (shades.n > 1) shades = plots_united(t->arena, shades.v, shades.n);
@@ -233,7 +234,8 @@ static void draw_windows(Drawing *d, const Wall *w) {
 		/* Now and then a whole floor is lit, or a wall stays dark. */
 		double whole_from = rng_next(&rng) / 0.22;
 		for (int column = 0; column < (is_band ? 1 : columns); column++) {
-			double from = is_band ? margin * 0.6 + 0.02 : margin + (column + 0.24) * steps, to = is_band ? wide - margin * 0.6 - 0.02 : from + steps * 0.52;
+			double from = is_band ? margin * 0.6 + 0.02 : margin + (column + 0.24) * steps, to = is_band ? wide - margin * 0.6 - 0.02 :
+				from + steps * 0.52;
 			double own = is_band ? 0 : rng_next(&rng);
 			Face face = pane_of(t, w, from, to, low, high);
 			const Polys *pieces = seen_of(t, &t->horizon, &face);
@@ -552,7 +554,8 @@ static void draw_tree(Town *t, const Standing *tree) {
 
 /* A street between two crossings: a dashed line down an avenue, stripes to cross at, and lamps. */
 static void lay_street(Town *t, Plots *dashes, Plot plot, bool along_i, bool is_avenue) {
-	double from = along_i ? plot.i0 : plot.j0, to = along_i ? plot.i1 : plot.j1, near = along_i ? plot.j0 : plot.i0, far = along_i ? plot.j1 : plot.i1;
+	double from = along_i ? plot.i0 : plot.j0, to = along_i ? plot.i1 : plot.j1, near = along_i ? plot.j0 : plot.i0, far = along_i ? plot.j1 :
+		plot.i1;
 	double half = t->view.half_w;
 	int count = (int)fmax(js_round((to - from) / (is_avenue ? 0.95 : 1.25)), 1);
 	for (int k = 0; k < count && half * 0.3 > t->unit * 3; k++) {
@@ -562,7 +565,7 @@ static void lay_street(Town *t, Plots *dashes, Plot plot, bool along_i, bool is_
 	}
 	if (t->p->variant == CITY_BLOCKS || t->city->detail <= 0 || half * 0.05 < t->unit * 0.7 || !is_avenue || far - near <= 0.5) return;
 	double middle = (near + far) / 2;
-#define DASH(a0, a1, b0, b1) ADD(t->arena, dashes->v, dashes->n, along_i ? (Plot){a0, b0, a1, b1} : (Plot){b0, a0, b1, a1})
+#define DASH(a0, a1, b0, b1) plot_add(t->arena, dashes, (Plot[]){along_i ? (Plot){a0, b0, a1, b1} : (Plot){b0, a0, b1, a1}})
 	for (double at = from + 0.5; at < to - 0.7; at += 0.62) DASH(at, at + 0.3, middle - 0.022, middle + 0.022);
 	for (double at = near + 0.1; at < far - 0.1; at += 0.15) DASH(from + 0.1, from + 0.32, at, at + 0.075);
 }
@@ -671,7 +674,7 @@ static void build_cell(Town *t, Grounds *on, int a, int b) {
 		int park = park_over(t, a, b);
 		if (park >= 0) {
 			Plots *green = t->city->places[park].kind == PLACE_LAKE ? &t->lakes : &on->parks;
-			ADD(t->arena, green->v, green->n, plot);
+			plot_add(t->arena, green, &plot);
 			return;
 		}
 		if (across->is_street != down->is_street) lay_street(t, &on->dashes, plot, down->is_street, across->is_avenue || down->is_avenue);
@@ -681,7 +684,7 @@ static void build_cell(Town *t, Grounds *on, int a, int b) {
 		if (green >= 0) green_build(t, plot, across->index, down->index, green);
 		else is_alike = block_build(t, plot, across->index, down->index, style);
 		Plots *ground = green < 0 ? &on->pavements : is_lake ? &t->lakes : &on->parks;
-		ADD(t->arena, ground->v, ground->n, plot);
+		plot_add(t->arena, ground, &plot);
 		cell.is_open = is_lake;
 		cell.count = t->standing_count - cell.first;
 		uint32_t near = centers_of(t, across, down);

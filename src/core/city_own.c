@@ -235,7 +235,8 @@ static const struct {
 	const char *name;
 	size_t offset, step;
 	int most;
-} OTHERS[] = {{"places", offsetof(City, places), sizeof(CityPlace), MOST_CITY_PLACES}, {"colorSets", offsetof(City, sets), sizeof(CityColors), MOST_CITY_SETS}};
+} OTHERS[] = {{"places", offsetof(City, places), sizeof(CityPlace), MOST_CITY_PLACES},
+	{"colorSets", offsetof(City, sets), sizeof(CityColors), MOST_CITY_SETS}};
 
 static char *one_in(City *c, int list, int at) {
 	if (list < PLACES) return (char *)&c->sorts[list].at[at];

@@ -45,7 +45,8 @@ static void lay_shallows(Town *t, const Plot *lake) {
 		Vec corners[15];
 		for (int i = 0; i < 15; i++) {
 			double s = i == 0 ? 0 : i == 1 ? 1 : 1 - (i - 1) / 14.0;
-			double off = i < 2 ? 0 : fmin(0.9, length * 0.16) * (0.75 + large[k] * 0.5) * pow(sin(M_PI * s), 0.7) * (1 + 0.22 * sin(TAU * (s * 1.6 + turns[k])));
+			double off = i < 2 ? 0 : fmin(0.9, length * 0.16) * (0.75 + large[k] * 0.5) * pow(sin(M_PI * s),
+				0.7) * (1 + 0.22 * sin(TAU * (s * 1.6 + turns[k])));
 			corners[i] = k ? (Vec){lake->i1 - off, lake->j0 + s * length} : (Vec){lake->i0 + s * length, lake->j1 - off};
 		}
 		put_flat(t, STILL, ON_WATER + 4, PART(P_SHALLOWS, 0, 0, 0, 0), corners, 15);
@@ -228,12 +229,13 @@ static void lay_ripples(Town *t, const Plot *lake) {
 	for (int a = (int)ceil(lake->i0 / 1.6); a * 1.6 < lake->i1; a++) {
 		for (int b = (int)ceil(lake->j0 / 1.6); b * 1.6 < lake->j1; b++) {
 			Rng own = own_random(t->seed, a, b, 31);
-			double is_in = rng_next(&own), x = rng_next(&own), y = rng_next(&own), length = rng_next(&own), count = rng_next(&own), turn = rng_next(&own);
+			double is_in = rng_next(&own), x = rng_next(&own), y = rng_next(&own), length = rng_next(&own), count = rng_next(&own),
+				turn = rng_next(&own);
 			for (int k = 0; is_in <= 0.42 && k < 1 + count * 2; k++) {
 				double from = a * 1.6 + x * 1.2 + k * 0.22, j = b * 1.6 + y * 1.2 + k * 0.2, to = from + 0.3 + length * 0.4 - k * 0.1;
 				double middle = (from + to) / 2, half = (to - from) / 2 * (0.55 + 0.45 * sin(TAU * (t->flow * 2 + turn + k * 0.12)));
 				if (from > lake->i0 + 0.4 && to < lake->i1 - 0.2 && j > lake->j0 + 0.4 && j < lake->j1 - 0.2 && half > 0.02)
-					put_plot(t, MOVING, ON_WATER + 10, PART(P_RIPPLE, 0, 0, 0, 0), (Plot){middle - half, j, middle + half, j + 0.05});
+					put_plot(t, MOVING, ON_WATER + 10, PART(P_RIPPLE, 0, 0, 0, 0), &(Plot){middle - half, j, middle + half, j + 0.05});
 			}
 		}
 	}

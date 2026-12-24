@@ -36,7 +36,8 @@ typedef struct {
 	Plot *v;
 	int n;
 } Plots;
-static inline Plot inset(Plot p, double by) { return (Plot){p.i0 + by, p.j0 + by, p.i1 - by, p.j1 - by}; }
+Plot inset(Plot p, double by);
+void plot_add(Arena *arena, Plots *plots, const Plot *one);
 Plots plots_united(Arena *arena, const Plot *plots, int count); /* the same ground, with none over another */
 
 /* --- What's nearer hides what's behind it --- */
@@ -236,7 +237,7 @@ void green_build(Town *t, Plot block, int a, int b, int place);
 void put_loop(Town *t, int section, int level, Part part, const Vec *corners, int count);
 Poly in_picture(Town *t, const Vec *corners, int count); /* what's left of it there */
 void put_flat(Town *t, int section, int level, Part part, const Vec *plan, int count); /* on the plan, on the ground */
-void put_plot(Town *t, int section, int level, Part part, Plot plot);
+void put_plot(Town *t, int section, int level, Part part, const Plot *plot);
 bool put_seen(Town *t, Horizon *h, int section, int level, Part part, const Face *face);
 
 void city_build(Town *t);

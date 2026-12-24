@@ -116,7 +116,8 @@ static void drive_on(Traffic *all, const Road *road) {
 	for (int k = 0; k < lane_count; k++) {
 		const Leg *leg = &road->legs[k / 2];
 		bool on = k % 2 == 0;
-		lanes[k] = (Lane){leg, on, on ? leg->index : road->ends_after ? 2 * last + 1 - leg->index : road->ends_before ? 2 * first - 1 - leg->index : -leg->index};
+		lanes[k] = (Lane){leg, on, on ? leg->index : road->ends_after ? 2 * last + 1 - leg->index :
+			road->ends_before ? 2 * first - 1 - leg->index : -leg->index};
 	}
 	for (int k = 0; k < lane_count; k++) {
 		const Lane *here = &lanes[k], *before = NULL;
@@ -136,7 +137,8 @@ static void drive_on(Traffic *all, const Road *road) {
 				double is_in = rng_next(&rng), shade = rng_next(&rng), deal = rng_next(&rng), drives = (since - place * 0.03) / 0.41;
 				if (is_in >= share) continue;
 				if (before) drive(all, road, before, here, place, smoothly(0, 1, drives), shade, deal);
-				else if (drives >= 1) put_car(all, road, waits_at(t, road, here, place), lane_at(road, here->goes_on), here->goes_on ? 1 : -1, 0, shade, deal);
+				else if (drives >= 1) put_car(all, road, waits_at(t, road, here, place), lane_at(road, here->goes_on), here->goes_on ? 1 : -1,
+					0, shade, deal);
 			}
 		}
 	}
@@ -194,7 +196,8 @@ static int put_block(Town *t, Horizon *h, int level, Part light, Part shade, con
 		double left = at.x - next.x, right = next.y - at.y;
 		top[k] = view_at(&t->view, at.x, at.y, z1);
 		if (left + right <= 1e-6) continue;
-		faces[sides] = face_of((Vec[]){view_at(&t->view, at.x, at.y, z0), top[k], view_at(&t->view, next.x, next.y, z1), view_at(&t->view, next.x, next.y, z0)}, 4);
+		faces[sides] = face_of((Vec[]){view_at(&t->view, at.x, at.y, z0), top[k], view_at(&t->view, next.x, next.y, z1),
+			view_at(&t->view, next.x, next.y, z0)}, 4);
 		put_seen(t, h, MOVING, level, left > right ? light : shade, &faces[sides++]);
 	}
 	faces[sides] = face_of(top, count);
@@ -212,8 +215,10 @@ static void draw_car(Town *t, Horizon *h, const Mover *car) {
 	int at = sort_dealt(sorts, KIND(GOES_CARS) | KIND(GOES_BUSES), car->deal), shade = SHADES + 1 + (int)js_round(car->shade * (CAR_SHADES - 1));
 	if (at < 0) return;
 	Part painted[3];
-	for (int facing = UP; facing <= SHADE; facing++) painted[facing] = sorts->at[at].has_color ? PART(P_VEHICLE, at, facing, 0, 0) : FACE(shade, facing, 0, 0);
-	const double length = BODIES[sorts->at[at].kind].length, wide = BODIES[sorts->at[at].kind].width / 2, height = BODIES[sorts->at[at].kind].height;
+	for (int facing = UP; facing <= SHADE; facing++) painted[facing] = sorts->at[at].has_color ? PART(P_VEHICLE, at, facing, 0, 0) :
+		FACE(shade, facing, 0, 0);
+	const double length = BODIES[sorts->at[at].kind].length, wide = BODIES[sorts->at[at].kind].width / 2,
+		height = BODIES[sorts->at[at].kind].height;
 	const double back = length * BODIES[sorts->at[at].kind].cabin_from, front = length * BODIES[sorts->at[at].kind].cabin_to, half = length / 2;
 	Face body[6], cabin[6];
 	const Vec corners[4] = {along(car, -half, -wide), along(car, half, -wide), along(car, half, wide), along(car, -half, wide)};
@@ -222,7 +227,8 @@ static void draw_car(Town *t, Horizon *h, const Mover *car) {
 	if (BODIES[GOES_CARS].width * t->view.half_w > t->unit * 4) {
 		const double in = wide * 0.82;
 		const Vec over[4] = {along(car, back, -in), along(car, front, -in), along(car, front, in), along(car, back, in)};
-		int sides = put_block(t, h, ON_TRAFFIC + 50, PLAIN_PART(P_GLASS), PLAIN_PART(P_GLASS), over, 4, height, BODIES[sorts->at[at].kind].cabin_height, cabin);
+		int sides = put_block(t, h, ON_TRAFFIC + 50, PLAIN_PART(P_GLASS), PLAIN_PART(P_GLASS), over, 4, height,
+			BODIES[sorts->at[at].kind].cabin_height, cabin);
 		put_seen(t, h, MOVING, ON_TRAFFIC + 50, painted[UP], &cabin[sides - 1]);
 		cover_all(h, cabin, sides);
 	}
@@ -243,7 +249,8 @@ static void keep_room(Town *t) {
 		if (is_sort && (!sorts->at[i].has_color || sorts->at[i].kind == GOES_BOATS)) continue;
 		for (int k = 0; k < 4; k++) {
 			int facing = facings[k < 3 ? k : 2];
-			put_loop(t, MOVING, ON_TRAFFIC + (k == 3) * 50, is_sort ? PART(P_VEHICLE, i, facing, 0, 0) : FACE(SHADES + 1 + i - sorts->count, facing, 0, 0), NULL, 0);
+			put_loop(t, MOVING, ON_TRAFFIC + (k == 3) * 50, is_sort ? PART(P_VEHICLE, i, facing, 0, 0) :
+				FACE(SHADES + 1 + i - sorts->count, facing, 0, 0), NULL, 0);
 		}
 	}
 }
@@ -254,10 +261,10 @@ static void shade_car(Town *t, const Mover *car) {
 	double on = (width + more * fabs(car->hi)) / 2, down = (width + more * fabs(car->hj)) / 2;
 	const Plot whole = {car->i - on + fmin(reach, 0), car->j - down, car->i + on + fmax(reach, 0), car->j + down};
 	Plots left = {0}, near = {0};
-	ADD(t->arena, left.v, left.n, whole);
+	plot_add(t->arena, &left, &whole);
 	for (int k = 0; k < t->shades.n; k++) {
 		const Plot s = t->shades.v[k];
-		if (s.i0 < whole.i1 && s.i1 > whole.i0 && s.j0 < whole.j1 && s.j1 > whole.j0) ADD(t->arena, near.v, near.n, s);
+		if (s.i0 < whole.i1 && s.i1 > whole.i0 && s.j0 < whole.j1 && s.j1 > whole.j0) plot_add(t->arena, &near, &s);
 	}
 	/* What's left of it with those taken out, in the order of the squares of the plan they come to. */
 	for (double i = floor(whole.i0); i <= floor(whole.i1); i++) {
@@ -271,16 +278,18 @@ static void shade_car(Town *t, const Mover *car) {
 					const Plot one = left.v[n];
 					bool is_apart = s.i0 >= one.i1 || s.i1 <= one.i0 || s.j0 >= one.j1 || s.j1 <= one.j0;
 					double from = fmax(one.j0, s.j0), to = fmin(one.j1, s.j1);
-					const Plot parts[4] = {{one.i0, one.j0, one.i1, from}, {one.i0, to, one.i1, one.j1}, {one.i0, from, s.i0, to}, {s.i1, from, one.i1, to}};
+					const Plot parts[4] = {{one.i0, one.j0, one.i1, from}, {one.i0, to, one.i1, one.j1}, {one.i0, from, s.i0, to},
+						{s.i1, from, one.i1, to}};
 					for (int part = 0; part < 4 && !is_apart; part++)
-						if (parts[part].i1 - parts[part].i0 > 1e-3 && parts[part].j1 - parts[part].j0 > 1e-3) ADD(t->arena, kept.v, kept.n, parts[part]);
-					if (is_apart) ADD(t->arena, kept.v, kept.n, one);
+						if (parts[part].i1 - parts[part].i0 > 1e-3 && parts[part].j1 - parts[part].j0 > 1e-3) plot_add(t->arena, &kept,
+							&parts[part]);
+					if (is_apart) plot_add(t->arena, &kept, &one);
 				}
 				left = kept;
 			}
 		}
 	}
-	for (int n = 0; n < left.n; n++) put_plot(t, MOVING, ON_SHADOW, PLAIN_PART(P_SHADOW), left.v[n]);
+	for (int n = 0; n < left.n; n++) put_plot(t, MOVING, ON_SHADOW, PLAIN_PART(P_SHADOW), &left.v[n]);
 }
 
 static void lay_cars(Town *t) {
@@ -321,7 +330,8 @@ static void draw_boat(Town *t, const Mover *boat, int sort) {
 	if (!front) return;
 	Horizon h = again(front);
 	Face hull[6];
-	const Vec corners[5] = {along(boat, -0.27, -0.09), along(boat, 0.08, -0.11), along(boat, 0.33, 0), along(boat, 0.08, 0.11), along(boat, -0.27, 0.09)};
+	const Vec corners[5] = {along(boat, -0.27, -0.09), along(boat, 0.08, -0.11), along(boat, 0.33, 0), along(boat, 0.08, 0.11),
+		along(boat, -0.27, 0.09)};
 	int count = put_block(t, &h, ON_TRAFFIC, PLAIN_PART(P_HULL), PLAIN_PART(P_HULL), corners, 5, 0, 0.09, hull);
 	put_seen(t, &h, MOVING, ON_TRAFFIC, PART(P_VEHICLE, sort, SHADE, 0, 0), &hull[count - 1]);
 	const Vec mast = along(boat, 0.06, 0), boom = along(boat, -0.27, 0.13), bow = along(boat, 0.3, 0.01);

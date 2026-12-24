@@ -13,6 +13,9 @@ void *room_for_one(Arena *arena, void *items, int count, size_t size) {
 	return grown;
 }
 
+void plot_add(Arena *arena, Plots *plots, const Plot *one) { ADD(arena, plots->v, plots->n, *one); }
+__attribute__((noinline)) Plot inset(Plot p, double by) { return (Plot){p.i0 + by, p.j0 + by, p.i1 - by, p.j1 - by}; }
+
 static int by_key(const void *one, const void *other) {
 	const Ordered *a = one, *b = other;
 	return a->key != b->key ? (a->key < b->key ? -1 : 1) : (a->at > b->at) - (a->at < b->at);
@@ -60,7 +63,7 @@ Plots plots_united(Arena *arena, const Plot *plots, int count) {
 				goes_on[laid++] = open[at];
 			} else {
 				goes_on[laid++] = made.n;
-				ADD(arena, made.v, made.n, (Plot){from, j0, to, j1});
+				plot_add(arena, &made, &(Plot){from, j0, to, j1});
 			}
 		}
 		int *held_before = open;

@@ -38,14 +38,14 @@ static Plot part_of(Plot p, double i0, double j0, double i1, double j1) {
 
 /* --- Buildings --- */
 
-static Volume *volume(Town *t, Plot plot, double z0, double z1, double shade) {
+static Volume *volume(Town *t, const Plot *plot, double z0, double z1, double shade) {
 	Volume *one = arena_alloc(t->arena, sizeof *one);
-	*one = (Volume){.plot = plot, .z0 = z0, .z1 = z1, .shade = shade, .roof_shade = shade, .place = -1};
+	*one = (Volume){.plot = *plot, .z0 = z0, .z1 = z1, .shade = shade, .roof_shade = shade, .place = -1};
 	return one;
 }
 
 /* One with windows, by which its throws for them go as well. */
-static Volume *walled(Town *t, Plot plot, double z0, double z1, double shade, int windows, double salt) {
+static Volume *walled(Town *t, const Plot *plot, double z0, double z1, double shade, int windows, double salt) {
 	Volume *one = volume(t, plot, z0, z1, shade);
 	one->windows = (uint8_t)windows;
 	one->salt = salt;
@@ -54,7 +54,7 @@ static Volume *walled(Town *t, Plot plot, double z0, double z1, double shade, in
 
 static Volume *stand(Volume *on, Volume *one) { return on->on[on->on_count++] = one; }
 
-static Volume *garden(Town *t, Plot plot, double z, double tall, double shade) {
+static Volume *garden(Town *t, const Plot *plot, double z, double tall, double shade) {
 	Volume *one = volume(t, plot, z, z + tall, shade);
 	one->is_green = true;
 	return one;
@@ -65,7 +65,7 @@ static void roof_things(Town *t, Volume *on, Plot roof, double z, Brief *brief) 
 	double what = draw(brief), where = draw(brief), turn = draw(brief), is_in = draw(brief), shade = brief->shade;
 	if (side_of(roof) < 0.45 || is_in > 0.25 + brief->detail * 0.75) return;
 	if (what < 0.2) {
-		stand(on, garden(t, inset(roof, 0.14), z, 0.05, shade));
+		stand(on, garden(t, (Plot[]){inset(roof, 0.14)}, z, 0.05, shade));
 		return;
 	}
 	const Plot room = inset(roof, 0.12);
@@ -75,7 +75,7 @@ static void roof_things(Town *t, Volume *on, Plot roof, double z, Brief *brief) 
 	for (int k = 0; k < 1 + has_two; k++) {
 		double i0 = lerp(room.i0, fmax(room.i1 - wide, room.i0), what < 0.72 ? where : k ? 0.1 : 0.9);
 		double j0 = lerp(room.j0, fmax(room.j1 - deep, room.j0), turn);
-		Volume *one = stand(on, volume(t, (Plot){i0, j0, fmin(i0 + wide, room.i1), fmin(j0 + deep, room.j1)}, z,
+		Volume *one = stand(on, volume(t, &(Plot){i0, j0, fmin(i0 + wide, room.i1), fmin(j0 + deep, room.j1)}, z,
 			z + (what < 0.4 ? 0.34 : what < 0.72 ? 0.2 : 0.13), what < 0.4 ? held(shade + 0.18, 0, 1) : shade));
 		if (what < 0.4) one->kind = DRUM;
 	}
@@ -89,7 +89,7 @@ static Volume *tiered(Town *t, Plot plot, Brief *b) {
 	for (int at = 0; at < count; at++) {
 		/* Each tier takes so much of what's left, the last all of it. */
 		double to = at == count - 1 ? b->height : from + (b->height - from) * (at == 0 ? first : 0.55);
-		Volume *tier = walled(t, plot, from, to, held(b->shade + at * 0.03, 0, 1), b->windows, b->salt + at * 7);
+		Volume *tier = walled(t, &plot, from, to, held(b->shade + at * 0.03, 0, 1), b->windows, b->salt + at * 7);
 		if (under) stand(under, tier);
 		else lowest = tier;
 		under = tier;
@@ -102,8 +102,8 @@ static Volume *tiered(Town *t, Plot plot, Brief *b) {
 	}
 	/* A thin mast in the middle. */
 	Vec at = middle_of(inset(plot, step));
-	Volume *foot = stand(under, volume(t, (Plot){at.x - 0.1, at.y - 0.1, at.x + 0.1, at.y + 0.1}, from, from + 0.12, b->shade));
-	stand(foot, volume(t, (Plot){at.x - 0.028, at.y - 0.028, at.x + 0.028, at.y + 0.028}, from + 0.12, from + b->height * 0.18, 1));
+	Volume *foot = stand(under, volume(t, &(Plot){at.x - 0.1, at.y - 0.1, at.x + 0.1, at.y + 0.1}, from, from + 0.12, b->shade));
+	stand(foot, volume(t, &(Plot){at.x - 0.028, at.y - 0.028, at.x + 0.028, at.y + 0.028}, from + 0.12, from + b->height * 0.18, 1));
 	return lowest;
 }
 
@@ -113,29 +113,30 @@ static Volume *on_base(Town *t, Plot plot, Brief *b) {
 	const Plot inner = inset(plot, 0.08);
 	double i = side < 0.5 ? 0 : 1 - wide, j = side < 0.25 || side > 0.75 ? 0 : 1 - wide;
 	Plot place = part_of(inner, i, j, i + wide, j + wide);
-	Volume *base = walled(t, plot, 0, low, b->shade * 0.85, W_BANDS, b->salt + 3);
-	if (has_garden < 0.6 && i == 0 && length_of(plot) > 1.2) stand(base, garden(t, part_of(inner, wide + 0.06, 0.06, 1, 0.94), low, 0.05, b->shade));
-	Volume *tower = stand(base, walled(t, place, low, b->height, b->shade, b->windows, b->salt));
+	Volume *base = walled(t, &plot, 0, low, b->shade * 0.85, W_BANDS, b->salt + 3);
+	if (has_garden < 0.6 && i == 0 && length_of(plot) > 1.2)
+		stand(base, garden(t, (Plot[]){part_of(inner, wide + 0.06, 0.06, 1, 0.94)}, low, 0.05, b->shade));
+	Volume *tower = stand(base, walled(t, &place, low, b->height, b->shade, b->windows, b->salt));
 	roof_things(t, tower, place, b->height, b);
 	return base;
 }
 
 /* Steps down to one side, a garden on each. */
 static Volume *stepped(Town *t, Plot plot, Brief *b) {
-	bool along_i = length_of(plot) >= depth_of(plot), is_garden;
+	bool along_i = length_of(plot) >= depth_of(plot), is_garden = draw(b) < 0.55;
 	int count = (int)held(js_round(fmax(length_of(plot), depth_of(plot)) / 0.5), 2, 5);
-	is_garden = draw(b) < 0.55;
 	Volume *lowest = NULL, *under = NULL;
 	double z = 0;
 	for (int at = 0; at < count; at++) {
 		/* The low end faces the front, so every step shows. */
 		double share = 1 - (double)at / count, top = z + b->height / count, next = share - 1.0 / count;
-		Volume *step = walled(t, along_i ? part_of(plot, 0, 0, share, 1) : part_of(plot, 0, 0, 1, share), z, top, held(b->shade + at * 0.02, 0, 1),
-			b->windows, b->salt + at * 5);
+		Volume *step = walled(t, (Plot[]){along_i ? part_of(plot, 0, 0, share, 1) : part_of(plot, 0, 0, 1, share)}, z, top,
+			held(b->shade + at * 0.02, 0, 1), b->windows, b->salt + at * 5);
 		if (under) stand(under, step);
 		else lowest = step;
 		if (is_garden && at < count - 1)
-			stand(step, garden(t, inset(along_i ? part_of(plot, next, 0, share, 1) : part_of(plot, 0, next, 1, share), 0.08), top, 0.04, b->shade));
+			stand(step, garden(t, (Plot[]){inset(along_i ? part_of(plot, next, 0, share, 1) : part_of(plot, 0, next, 1, share), 0.08)}, top,
+				0.04, b->shade));
 		under = step;
 		z = top;
 	}
@@ -148,7 +149,7 @@ static Volume *house(Town *t, Plot plot, Brief *b, uint8_t along) {
 	double lengthwise = along_i ? length_of(plot) : depth_of(plot), deep = along_i ? depth_of(plot) : length_of(plot), pitch = deep * 0.42;
 	double first = draw(b), second = draw(b), at_end = draw(b);
 	const double thick = 0.075;
-	Volume *one = walled(t, plot, 0, b->height, b->shade, b->windows, b->salt);
+	Volume *one = walled(t, &plot, 0, b->height, b->shade, b->windows, b->salt);
 	one->roof_shade = b->roof_shade;
 	one->roof = along;
 	one->pitch = pitch;
@@ -157,8 +158,9 @@ static Volume *house(Town *t, Plot plot, Brief *b, uint8_t along) {
 		if (k ? first >= b->detail * 0.75 : second >= b->detail * 0.35) continue;
 		double share = k == 0 ? 0.82 : at_end < 0.5 ? 0.18 : 0.5;
 		/* Across the ridge; it starts where the slope before it is. */
-		Vec at = along_i ? (Vec){lerp(plot.i0, plot.i1, share), (plot.j0 + plot.j1) / 2} : (Vec){(plot.i0 + plot.i1) / 2, lerp(plot.j0, plot.j1, share)};
-		stand(one, volume(t, (Plot){at.x - thick, at.y - thick, at.x + thick, at.y + thick}, b->height + pitch * (1 - thick * 2 / deep),
+		Vec at = along_i ? (Vec){lerp(plot.i0, plot.i1, share), (plot.j0 + plot.j1) / 2} :
+			(Vec){(plot.i0 + plot.i1) / 2, lerp(plot.j0, plot.j1, share)};
+		stand(one, volume(t, &(Plot){at.x - thick, at.y - thick, at.x + thick, at.y + thick}, b->height + pitch * (1 - thick * 2 / deep),
 			b->height + pitch + 0.13, b->shade));
 	}
 	return one;
@@ -167,7 +169,7 @@ static Volume *house(Town *t, Plot plot, Brief *b, uint8_t along) {
 /* A low hall with a row of ridges, or a flat one with lights in its roof. */
 static Volume *hall(Town *t, Plot plot, Brief *b) {
 	bool is_saw = draw(b) < 0.6;
-	Volume *one = walled(t, plot, 0, b->height, b->shade, W_BANDS, b->salt);
+	Volume *one = walled(t, &plot, 0, b->height, b->shade, W_BANDS, b->salt);
 	if (is_saw) one->roof = SAW, one->pitch = 0.22;
 	else roof_things(t, one, plot, b->height, b);
 	return one;
@@ -180,15 +182,15 @@ static Volume *building(Town *t, Plot plot, Brief *b) {
 		if (what < 0.5) return tiered(t, plot, b);
 		if (what < 0.72 && side > 1.4) return on_base(t, plot, b);
 		if (what > 0.9 && fabs(length_of(plot) - depth_of(plot)) < 0.3) {
-			Volume *drum = walled(t, plot, 0, height, b->shade, b->windows, b->salt);
-			Volume *top = stand(drum, walled(t, inset(plot, 0.2), height, height + 0.25, b->shade, W_NONE, b->salt));
+			Volume *drum = walled(t, &plot, 0, height, b->shade, b->windows, b->salt);
+			Volume *top = stand(drum, walled(t, (Plot[]){inset(plot, 0.2)}, height, height + 0.25, b->shade, W_NONE, b->salt));
 			drum->kind = top->kind = DRUM;
 			return drum;
 		}
 	}
 	if (height > 0.8 && height < 4 && what > 0.6 && what < 0.78 && side > 0.8) return stepped(t, plot, b);
 	/* One plain house, its height all it has. */
-	Volume *one = walled(t, plot, 0, height, b->shade, b->windows, b->salt);
+	Volume *one = walled(t, &plot, 0, height, b->shade, b->windows, b->salt);
 	roof_things(t, one, plot, height, b);
 	return one;
 }
@@ -198,23 +200,25 @@ static Volume *landmark(Town *t, const TowerAt *tower, double salt) {
 	/* The stories over its base: how far in each is, and where it ends, as a share of its height. */
 	static const struct {
 		uint8_t in, to;
-	} stories[4][3] = {[TOP_SPIRE] = {{16, 62}, {30, 80}}, [TOP_CROWN] = {{16, 84}, {26, 93}, {40, 100}}, [TOP_DOME] = {{16, 45}, {34, 68}, {40, 100}}};
+	} stories[4][3] = {[TOP_SPIRE] = {{16, 62}, {30, 80}}, [TOP_CROWN] = {{16, 84}, {26, 93}, {40, 100}},
+		[TOP_DOME] = {{16, 45}, {34, 68}, {40, 100}}};
 	const CityPlace *place = &t->city->places[tower->place];
 	const Plot plot = inset(tower->plot, 0.1);
 	double height = tower_height(t, place->height, tower->y), z = place->top == TOP_DOME ? height * 0.18 : place->top == TOP_CROWN ? 0.35 : 0.4;
 	Volume *lowest = NULL, *under = NULL;
 	if (place->top == TOP_STEPS) {
 		for (int k = 0; k < 6; k++) {
-			Volume *step = walled(t, inset(plot, side_of(plot) * 0.4 / 6 * k), height * k / 6, height * (k + 1) / 6, 1, W_BANDS, salt + k);
+			Volume *step = walled(t, (Plot[]){inset(plot, side_of(plot) * 0.4 / 6 * k)}, height * k / 6, height * (k + 1) / 6, 1, W_BANDS,
+				salt + k);
 			if (under) stand(under, step);
 			else lowest = step;
 			under = step;
 		}
 	} else {
-		lowest = under = walled(t, plot, 0, z, 0.8, W_BANDS, salt + 1);
+		lowest = under = walled(t, &plot, 0, z, 0.8, W_BANDS, salt + 1);
 		for (int k = 0; k < 3 && stories[place->top][k].to; k++) {
 			double to = stories[place->top][k].to == 100 ? height : height * (stories[place->top][k].to / 100.0);
-			under = stand(under, walled(t, inset(plot, stories[place->top][k].in / 100.0), z, to, 1, k < 2 ? W_STRIPS : W_NONE, salt));
+			under = stand(under, walled(t, (Plot[]){inset(plot, stories[place->top][k].in / 100.0)}, z, to, 1, k < 2 ? W_STRIPS : W_NONE, salt));
 			if (place->top == TOP_DOME && k) under->kind = k == 1 ? DRUM : DOME;
 			z = to;
 		}
@@ -226,7 +230,8 @@ static Volume *landmark(Town *t, const TowerAt *tower, double salt) {
 
 /* --- Trees --- */
 
-static void put_volume(Town *t, Volume *one, double away) { ADD(t->arena, t->standing, t->standing_count, (Standing){.volume = one, .away = away}); }
+static void put_volume(Town *t, Volume *one, double away) { ADD(t->arena, t->standing, t->standing_count,
+	(Standing){.volume = one, .away = away}); }
 
 /* A tree of one of the city's sorts, or none where it has none: `large` is how large it's thrown. */
 static void put_tree(Town *t, int sort, double i, double j, double wide, double large) {
@@ -234,7 +239,8 @@ static void put_tree(Town *t, int sort, double i, double j, double wide, double 
 	if (sort < 0) return;
 	const CitySort *own = &t->city->sorts[CITY_TREES].at[sort];
 	const uint8_t *is = looks[own->kind];
-	ADD(t->arena, t->standing, t->standing_count, (Standing){NULL, i + j, i, j, wide * (is[0] / 100.0) * own->size, (is[1] / 100.0 + large * (is[2] / 100.0)) * own->size, sort});
+	ADD(t->arena, t->standing, t->standing_count, (Standing){NULL, i + j, i, j, wide * (is[0] / 100.0) * own->size,
+		(is[1] / 100.0 + large * (is[2] / 100.0)) * own->size, sort});
 }
 
 /* What stands from so far on in the list, from the front. */
@@ -273,7 +279,8 @@ static void trees_round(Block *b, Plot plot, double apart) {
 	for (int column = 0; column <= columns; column++)
 		for (int row = 0; row <= rows; row++)
 			if (column == 0 || row == 0 || column == columns || row == rows)
-				put_tree(t, b->tree_sort, lerp(plot.i0, plot.i1, (double)column / columns), lerp(plot.j0, plot.j1, (double)row / rows), apart * 0.32, 0.5);
+				put_tree(t, b->tree_sort, lerp(plot.i0, plot.i1, (double)column / columns), lerp(plot.j0, plot.j1, (double)row / rows),
+					apart * 0.32, 0.5);
 	front_first(t, from);
 }
 
@@ -322,7 +329,7 @@ static void fill_parts(Block *b, Plot plot, double most, enum Filling how) {
 		plot = inset(plot, how == AS_HALLS ? 0.12 : 0.07);
 		if (how == AS_HALLS) brief.height = 0.5 + brief.height * 0.12;
 		put_volume(b->t, how == AS_HALLS ? hall(b->t, plot, &brief) : how == AS_BUILDINGS ? building(b->t, plot, &brief) :
-			walled(b->t, plot, 0, brief.height, brief.shade, W_FEW, brief.salt), 0);
+			walled(b->t, &plot, 0, brief.height, brief.shade, W_FEW, brief.salt), 0);
 		return;
 	}
 	double cut = held(js_round(longer * (0.3 + share * 0.4)), 1, fmax(longer - 1, 1));
@@ -333,7 +340,7 @@ static void fill_parts(Block *b, Plot plot, double most, enum Filling how) {
 	fill_parts(b, back, most, how);
 }
 
-#define PATCH(b, list, ...) ADD((b)->t->arena, (b)->t->list.v, (b)->t->list.n, __VA_ARGS__)
+#define PATCH(b, list, ...) plot_add((b)->t->arena, &(b)->t->list, (Plot[]){__VA_ARGS__})
 
 /* Houses along all four sides, one height and one look, and a garden in the middle. */
 static void fill_yard(Block *b, Plot plot) {
@@ -389,7 +396,8 @@ static void fill_rows(Block *b, Plot plot) {
 			else if (along_i) part.j1 = plot.j0 + deep;
 			else if (front) part.i0 = plot.i1 - deep;
 			else part.i1 = plot.i0 + deep;
-			Brief brief = {.shade = shade, .detail = t->city->detail, .windows = W_FEW, .rng = own_random(t->seed, b->a * 31 + k, b->b * 37 + front, 7)};
+			Brief brief = {.shade = shade, .detail = t->city->detail, .windows = W_FEW,
+				.rng = own_random(t->seed, b->a * 31 + k, b->b * 37 + front, 7)};
 			brief.height = held(height * 0.7, 0.36, 0.8) + rng_next(&brief.rng) * 0.12 * t->p->stray;
 			brief.roof_shade = held(shade + 0.26 + rng_next(&brief.rng) * 0.12, 0, 1);
 			brief.salt = salt_of(&brief.rng);
@@ -487,7 +495,8 @@ static void fill(Block *b, Plot plot, uint32_t left) {
 		uint32_t inside = 0;
 		for (int i = at + 1; i < t->tower_count; i++) {
 			const Plot *one = &t->towers[i].plot, *part = &parts[k];
-			if ((left >> i & 1) && one->i0 >= part->i0 - 0.01 && one->i1 <= part->i1 + 0.01 && one->j0 >= part->j0 - 0.01 && one->j1 <= part->j1 + 0.01)
+			if ((left >> i & 1) && one->i0 >= part->i0 - 0.01 && one->i1 <= part->i1 + 0.01 && one->j0 >= part->j0 - 0.01 &&
+				one->j1 <= part->j1 + 0.01)
 				inside |= 1u << i;
 		}
 		fill(b, parts[k], inside);
