@@ -365,6 +365,17 @@ static void print_paint(const Paint *paint) {
 }
 
 /* `share` is the opacity of the layer it's in: Linjal has it on each shape. */
+/* Added up in the order that shape-lines.js does: an outline of a line with no width has no area, and there it's the last
+ * digits that say which way it runs. */
+static bool runs_back(Poly one) {
+	double twice = 0;
+	for (int i = 0; i < one.n; i++) {
+		Vec a = one.p[i], b = one.p[(i + 1) % one.n];
+		twice = twice + a.x * b.y - b.x * a.y;
+	}
+	return twice < 0;
+}
+
 static void print_item(const Item *item, double share) {
 	Sums sums = {0};
 	if (item->type == I_RADIAL) {
@@ -404,7 +415,7 @@ static void print_item(const Item *item, double share) {
 		for (int k = 0; k < item->shape.n; k++) {
 			Poly one = item->shape.v[k];
 			points += one.n;
-			hollows += poly_signed_area(one) < 0;
+			hollows += runs_back(one);
 			area += poly_area(one);
 			for (int at = 0; at < one.n; at++) add_to(&sums, one.p[at], one.p[(at + 1) % one.n]);
 		}
