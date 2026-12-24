@@ -139,11 +139,14 @@ static void join(Arena *arena, Edges *edges, Edge edge) {
 
 static void join_straight(Arena *arena, Edges *edges, Vec from, Vec to) { join(arena, edges, (Edge){.from = from, .to = to}); }
 
+/* How far down the slab's lines are bowed so far from its middle. */
+static double bow_at(const Slab *slab, double off) { return slab->bow * (off / slab->half) * (off / slab->half); }
+
 /* An edge of the slab from side to side, bowed as the lines are, over a stretch of its way. */
 static void join_across(Arena *arena, Edges *edges, const Slab *slab, Vec a, Vec b, double from, double to) {
 	double start = mixed(a.x, b.x, from) - slab->middle, end = mixed(a.x, b.x, to) - slab->middle, half = slab->half;
-	double flat = a.y - slab->bow * pow((a.x - slab->middle) / half, 2), bend = slab->bow / (half * half), third = (end - start) / 3;
-	join(arena, edges, (Edge){.from = {slab->middle + start, flat + bend * start * start}, .to = {slab->middle + end, flat + bend * end * end},
+	double flat = a.y - bow_at(slab, a.x - slab->middle), bend = slab->bow / (half * half), third = (end - start) / 3;
+	join(arena, edges, (Edge){.from = {slab->middle + start, flat + bow_at(slab, start)}, .to = {slab->middle + end, flat + bow_at(slab, end)},
 		.out = {to_hundredth(third), to_hundredth(2 * bend * start * third)}, .into = {to_hundredth(-third), to_hundredth(-2 * bend * end * third)},
 		.curved = slab->bow > 0});
 }
@@ -201,7 +204,7 @@ static void join_back(const Drawing *d, Edges *edges, const Slab *slab, bool hid
 	double from = -1;
 	for (int i = 0; i <= CHECKS; i++) {
 		double share = (double)i / CHECKS, x = mixed(left.x, right.x, share);
-		double y = left.y - slab->bow * (pow((left.x - slab->middle) / slab->half, 2) - pow((x - slab->middle) / slab->half, 2));
+		double y = left.y - bow_at(slab, left.x - slab->middle) + bow_at(slab, x - slab->middle);
 		double place = js_round((x - places->xs[0]) / places->step);
 		bool hidden = hides && place >= 0 && place <= d->last && d->skyline[(int)place * FINER] < y - 0.8;
 		if (!hidden && from < 0) from = share;

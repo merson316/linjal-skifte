@@ -404,7 +404,8 @@ static Ground *ground_make(Maker *m, int many, double moved) {
 	g->gain = 0.62 * pow(p->stray, 0.8);
 	g->soft = 0.09 * (1 - r->sharpness);
 	g->tallest = tallest_of(p);
-	g->own = p->height / g->tallest;
+	/* A link's land can be flat, with nothing on it. */
+	g->own = p->height > 0 ? p->height / g->tallest : 0;
 	/* Drifting, each layer goes round a circle of its own at a whole pace, back at a whole turn. */
 	double drift = wrapped(p->finish.field_shift, 1), reach = drift == 0 ? 0 : p->finish.field_reach;
 	for (int layer = 0; layer < ROUGH_LAYERS; layer++) {
