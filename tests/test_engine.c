@@ -77,7 +77,25 @@ static void joins_the_finest_dots(void) {
 	arena_free(arena);
 }
 
+static uint64_t bits(int count, const enum Kind *kinds) {
+	uint64_t all = 0;
+	for (int i = 0; i < count; i++) all |= (uint64_t)1 << kinds[i];
+	return all;
+}
+
+static void every_pattern_has_a_style(void) {
+	const uint64_t scenes = bits(2, (enum Kind[]){K_CITY, K_PIXEL_LAND});
+	const uint64_t graphic = bits(4, (enum Kind[]){K_OP_ART, K_DITHER, K_INDUSTRIAL, K_HEATMAP});
+	const uint64_t fabric = bits(9, (enum Kind[]){K_BRICKS, K_HERRINGBONE, K_CHEVRONS, K_QUILT, K_PLAID, K_SCALES,
+		K_ARCHES, K_WEAVE, K_SASHIKO});
+	CHECK(kinds_of_style(STYLE_SCENES) == scenes);
+	CHECK(kinds_of_style(STYLE_GRAPHIC) == graphic);
+	CHECK(kinds_of_style(STYLE_FABRIC) == fabric);
+	CHECK(kinds_of_style(STYLE_ABSTRACT) == (((uint64_t)1 << KIND_COUNT) - 1) - scenes - graphic - fabric);
+}
+
 int main(void) {
+	every_pattern_has_a_style();
 	rays_fill_the_picture();
 	keeps_chevrons_few();
 	joins_the_finest_dots();

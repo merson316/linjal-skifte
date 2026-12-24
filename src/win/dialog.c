@@ -109,9 +109,9 @@ _Static_assert(IDC_SETS + SET_NUMBERS <= IDC_OWN && IDC_TRY_SETS + SET_NUMBERS <
 	"each has a number of its own");
 _Static_assert(2 * (KIND_COUNT + SET_NUMBERS) + GALLERY_COUNT + 60 <= MOST_CONTROLS, "there's room for all controls");
 
-/* The headings over the tiles: the families of patterns, then Linjal's colours and the user's. */
-enum { GROUP_SETS = FAMILY_COUNT, GROUP_YOURS, GROUP_COUNT };
-static const wchar_t *const GROUP_NAMES[GROUP_COUNT] = {L"Mosaics", L"Layers", L"Scattered shapes", L"Lines",
+/* The headings over the tiles: the styles of patterns, then Linjal's colours and the user's. */
+enum { GROUP_SETS = STYLE_COUNT, GROUP_YOURS, GROUP_COUNT };
+static const wchar_t *const GROUP_NAMES[GROUP_COUNT] = {L"Scenes", L"Graphic", L"Fabric and tiles", L"Abstract",
 	L"Linjal's sets", L"Yours"};
 
 static const int HOTKEYS[HOTKEY_CHOICES] = {HOTKEY_NONE, HOTKEY_S, HOTKEY_P, HOTKEY_N};
@@ -1182,18 +1182,21 @@ static const wchar_t *use(const wchar_t *name, int number) {
 	return names[number];
 }
 
-/* A group's heading, with Select all and Clear; gives where its tiles start. */
-static int add_group(int group, int y) {
-	int page = group < GROUP_SETS ? P_PATTERNS : P_COLORS, right = LEFT + TILES * TILE_STEP - (TILE_STEP - TILE_W);
-	dialog.group_y[group] = y;
-	add(IDC_GROUP_ALL + group, T_LINK, page, right - 154, y, 84, 28, L"Select all", NULL);
-	add(IDC_GROUP_NONE + group, T_LINK, page, right - 64, y, 64, 28, L"Clear", NULL);
-	/* There's one for each group, so screen readers are told which. */
+/* There's one for each group, so screen readers are told which. */
+static void add_group_link(int id, int group, int x, int w, const wchar_t *text, const wchar_t *does) {
+	add(id + group, T_LINK, group < GROUP_SETS ? P_PATTERNS : P_COLORS, x, dialog.group_y[group], w, 28, text, NULL);
 	wchar_t name[48];
-	_snwprintf(name, ARRAYSIZE(name), L"Select all %ls", GROUP_NAMES[group]);
-	SetWindowTextW(control_of(IDC_GROUP_ALL + group)->window, name);
-	_snwprintf(name, ARRAYSIZE(name), L"Clear %ls", GROUP_NAMES[group]);
-	SetWindowTextW(control_of(IDC_GROUP_NONE + group)->window, name);
+	_snwprintf(name, ARRAYSIZE(name), L"%ls %ls", does, GROUP_NAMES[group]);
+	SetWindowTextW(control_of(id + group)->window, name);
+}
+
+/* A group's heading, with what chooses its tiles; gives where they start. */
+static int add_group(int group, int y) {
+	const int right = LEFT + TILES * TILE_STEP - (TILE_STEP - TILE_W);
+	dialog.group_y[group] = y;
+	if (group < GROUP_SETS) add_group_link(IDC_GROUP_ONLY, group, right - 254, 90, L"Only these", L"Only");
+	add_group_link(IDC_GROUP_ALL, group, right - 154, 84, L"Select all", L"Select all");
+	add_group_link(IDC_GROUP_NONE, group, right - 64, 64, L"Clear", L"Clear");
 	return y + 34;
 }
 
@@ -1228,15 +1231,15 @@ static void add_all(void) {
 	dialog.scroller = CreateWindowExW(WS_EX_CONTROLPARENT, SCROLL_CLASS, NULL, WS_CHILD | WS_CLIPCHILDREN,
 		0, 0, 0, 0, dialog.window, NULL, dialog.instance, NULL);
 	int y = VIEW_TOP + 4;
-	for (int family = 0; family < FAMILY_COUNT; family++) {
-		int top = add_group(family, y), at = 0;
+	for (int style = 0; style < STYLE_COUNT; style++) {
+		int top = add_group(style, y), at = 0;
 		for (int i = 0; i < KIND_COUNT; i++) {
 			enum Kind kind = KIND_ORDER[i];
-			if (KINDS[kind].family != (enum Family)family) continue;
+			if (KINDS[kind].style != (enum Style)style) continue;
 			add_tile(IDC_TRY_KINDS + kind, IDC_KINDS + kind, T_KIND, P_PATTERNS, at++, top, KIND_H,
 				wide(KINDS[kind].name, kind), kind);
 		}
-		dialog.group_count[family] = at;
+		dialog.group_count[style] = at;
 		y = top + (at + TILES - 1) / TILES * (KIND_H + 8) + 14;
 	}
 	dialog.tall[P_PATTERNS] = y - VIEW_TOP;
@@ -1888,8 +1891,8 @@ static void on_command(int id, int code) {
 static void choose_group(int group, bool on) {
 	Settings *s = &dialog.settings;
 	if (group < GROUP_SETS) {
-		for (int k = 0; k < KIND_COUNT; k++)
-			if (KINDS[k].family == (enum Family)group) set_bit(&s->kinds, k, on);
+		uint64_t kinds = kinds_of_style((enum Style)group);
+		s->kinds = on ? s->kinds | kinds : s->kinds & ~kinds;
 	} else if (group == GROUP_SETS) s->sets = on ? (1u << SET_COUNT) - 1 : 0;
 	else {
 		s->made_up = s->accent = on;
@@ -2075,6 +2078,11 @@ static void command(int id) {
 	}
 	if (id >= IDC_GROUP_NONE && id < IDC_GROUP_NONE + GROUP_COUNT) {
 		choose_group(id - IDC_GROUP_NONE, false);
+		return;
+	}
+	if (id >= IDC_GROUP_ONLY && id < IDC_GROUP_ONLY + STYLE_COUNT) {
+		s->kinds = kinds_of_style((enum Style)(id - IDC_GROUP_ONLY));
+		fill();
 		return;
 	}
 	if (id >= IDC_PAGES && id < IDC_PAGES + PAGE_COUNT) {

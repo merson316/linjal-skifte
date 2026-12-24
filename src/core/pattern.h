@@ -28,6 +28,8 @@ enum Kind {
 #define ALL_KINDS (((uint64_t)2 << (KIND_COUNT - 1)) - 1) /* a bit for each */
 
 enum Family { F_MESH, F_LAYERS, F_STREWN, F_LINES, FAMILY_COUNT };
+/* What a wallpaper looks like, as people choose them; a family is how it's drawn, and the seeds go by it. */
+enum Style { STYLE_SCENES, STYLE_GRAPHIC, STYLE_FABRIC, STYLE_ABSTRACT, STYLE_COUNT };
 enum Coloring { C_GRADIENT, C_PALETTE, C_FACETS, C_TILED };
 enum Shape { G_LINEAR, G_RADIAL, G_CONIC, G_SPIRAL };
 enum Line { L_SOLID, L_DASHED, L_DOTTED };
@@ -186,6 +188,7 @@ typedef struct {
 typedef struct {
 	const char *name, *id; /* for people, and in Linjal's links */
 	enum Family family;
+	enum Style style;
 	Span sizes, counts;
 	int variant_count;
 	const char *variants[14];
@@ -202,6 +205,7 @@ typedef struct {
 
 extern const KindInfo KINDS[KIND_COUNT];
 extern const enum Kind KIND_ORDER[KIND_COUNT]; /* a family at a time, as Linjal lists them */
+uint64_t kinds_of_style(enum Style style); /* a bit for each */
 extern const ColorSet SETS[SET_COUNT];
 extern const ColorSet WOODLAND;
 

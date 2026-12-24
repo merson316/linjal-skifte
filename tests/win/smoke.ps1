@@ -577,6 +577,27 @@ $null = [Native]::PostMessage((Dialog), 0x111, 2, 0)
 Check (Until { (Dialog) -eq 0 } 10) 'which Close closes, as there is nothing to save'
 function Seen { "$((Lines (Join-Path $data 'state.ini')) -match '^kinds-seen=')" }
 Check ((Seen) -eq 'kinds-seen=549755813887') 'all the patterns there are are seen at the first start'
+function Kinds { "$((Lines (Join-Path $data 'settings.ini')) -match '^kinds=')" }
+function Click-Settings([int[]]$ids) {
+    $null = Start-Process $exe
+    $null = Until { (Dialog) -ne 0 } 10
+    Start-Sleep 1
+    foreach ($id in $ids) { $null = [Native]::PostMessage((Dialog), 0x111, $id, 0); Start-Sleep -Milliseconds 300 }
+}
+Click-Settings 400, 720, 701 # Only Scenes, and all of Graphic
+Photo (Dialog) 'styles.png'
+$null = [Native]::PostMessage((Dialog), 0x111, 1, 0)
+Check (Until { (Kinds) -eq 'kinds=484794433536' } 5) "Only these leaves one style, and Select all adds another ($(Kinds))"
+$null = [Native]::PostMessage((Dialog), 0x111, 723, 0)
+Start-Sleep 1
+Photo (Dialog) 'only-abstract.png'
+$null = [Native]::PostMessage((Dialog), 0x111, 2, 0)
+Check ((Until { (Dialog) -eq 0 } 10) -and (Kinds) -eq 'kinds=484794433536') 'and Cancel takes Only these back'
+Click-Settings 700, 701, 702, 703, 1
+Check (Until { (Kinds) -eq 'kinds=549755813887' } 5) "the four styles are all the patterns ($(Kinds))"
+$null = [Native]::PostMessage((Dialog), 0x111, 2, 0)
+$null = Until { (Dialog) -eq 0 } 10
+Start-Sleep 5 # for the wallpapers that saving may have asked for
 # As if Penrose had come with an update.
 $null = [Native]::WritePrivateProfileString('state', 'kinds-seen', '549753716735', (Join-Path $data 'state.ini'))
 $null = Start-Process $exe

@@ -92,7 +92,7 @@ Wait until a round of changes in Linjal is finished, and take them together.
 5. If a seed gives something else now, raise `SEED_CHANGES` in `src/core/pattern.h`, move the marks
    above it one up, add one for the last release, and have `pattern_of` give its seeds what they gave.
    Wallpapers in use and Previous then stay as they are. Links name Linjal's version (`"v"`) as well.
-6. New kinds go at the end of `enum Kind`. `settings_more_kinds` turns them on for those who had all of
+6. New kinds go at the end of `enum Kind`, with a style in `KINDS`: the settings window groups the patterns by it. `settings_more_kinds` turns them on for those who had all of
    the kinds there were (`kinds-known` in settings.ini). Add new patterns and colours to the settings window, and compare by eye with `tests/look`.
 7. Put the new version in `src/win/app.h` and `src/win/app.manifest`. Wait for the checks on Windows, then release. Name the Linjal commit in the release notes, and
    close the issue.

@@ -56,6 +56,7 @@
 #define IDC_RECENT 1000 /* the pictures of the last few, and then of the favourites */
 #define IDC_GROUP_ALL 700 /* Select all, for each group of tiles */
 #define IDC_GROUP_NONE 710 /* and Clear */
+#define IDC_GROUP_ONLY 720 /* and Only these, for each style of pattern */
 
 /* What the program runs as, by how it was started (see main.c). Each gives its exit code. */
 enum { EXIT_DONE, EXIT_FAILED, EXIT_USAGE, EXIT_LINK_GONE, EXIT_OFFLINE, EXIT_LINK_NEWER, EXIT_LINK_OTHER };
