@@ -84,7 +84,19 @@ static const int LEAST_CELL[KIND_COUNT] = {
 	[K_BRICKS] = 26, [K_HERRINGBONE] = 24, [K_CHEVRONS] = 27, [K_QUILT] = 48, [K_PENROSE] = 45, [K_PLAID] = 24,
 };
 
+/* Straight lines side by side, fine and in strong contrast to what's behind them, flicker before the eyes. */
+#define LEAST_ROOM 26 /* from one to the next */
+#define STRONG 0.7    /* the difference in lightness */
+
+static bool flickers(const Pattern *p, int percent) {
+	if (p->kind != K_ONE_LINE || (p->variant != V_SWITCHBACK && p->variant != V_COILED) || p->color_count < 2) return false;
+	double most = 0;
+	for (int i = 1; i < p->color_count; i++) most = fmax(most, fabs(color_lightness(p->colors[i]) - color_lightness(p->colors[0])));
+	return p->size * percent / 100 < LEAST_ROOM && most > STRONG;
+}
+
 bool pattern_is_busy(const Pattern *p, int percent) {
+	if (flickers(p, percent)) return true;
 	/* A gradient or shading holds small cells together, and so do the wide stripes of a tartan. */
 	bool random = p->kind == K_PLAID ? p->variant == V_GINGHAM : p->coloring == C_PALETTE || p->coloring == C_TILED;
 	return random && p->size * percent / 100 < LEAST_CELL[p->kind];

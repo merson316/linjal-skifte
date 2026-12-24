@@ -151,7 +151,28 @@ static void passes_over_busy_ones(void) {
 	CHECK(before >= 30 && after == 0);
 }
 
+/* One line in black and cream, straight and fine, flickers: not with more room, less contrast or round about. */
+static void passes_over_flicker(void) {
+	Pattern p = pattern_random_of(3, K_ONE_LINE);
+	p.variant = V_SWITCHBACK, p.size = 16, p.color_count = 2;
+	p.colors[0] = (Rgba){0xf3, 0xee, 0xe2, 0xff}, p.colors[1] = (Rgba){0x12, 0x10, 0x10, 0xff};
+	CHECK(pattern_is_busy(&p, 100) && !pattern_is_busy(&p, 200));
+	p.variant = V_FOLDED;
+	CHECK(!pattern_is_busy(&p, 100));
+	p.variant = V_COILED;
+	CHECK(pattern_is_busy(&p, 100));
+	p.colors[1] = (Rgba){0xd9, 0x30, 0x25, 0xff};
+	CHECK(!pattern_is_busy(&p, 100));
+	Settings s = settings_default();
+	for (uint32_t i = 0; i < 200; i++) {
+		uint64_t used;
+		p = settings_try_good(&s, K_ONE_LINE, -1, i * 7919, 1920, 1080, &used);
+		CHECK(!pattern_is_busy(&p, 100));
+	}
+}
+
 int main(void) {
+	passes_over_flicker();
 	passes_over_busy_ones();
 	passes_over_seams();
 	goes_with_windows();
