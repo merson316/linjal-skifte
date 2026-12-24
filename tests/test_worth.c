@@ -178,23 +178,7 @@ static void passes_over_flicker(void) {
 	}
 }
 
-/* Pixel land in large pixels has little detail, however large the user has patterns. */
-static void passes_over_coarse_lands(void) {
-	Pattern p = pattern_random_of(3, K_PIXEL_LAND);
-	p.size = 4;
-	CHECK(!pattern_is_busy(&p, 100) && !pattern_is_busy(&p, 200));
-	p.size = 5;
-	CHECK(pattern_is_busy(&p, 100) && pattern_is_busy(&p, 50));
-	Settings s = settings_default();
-	for (uint32_t i = 0; i < 300; i++) {
-		uint64_t used;
-		p = settings_try_good(&s, K_PIXEL_LAND, -1, i * 7919, 1920, 1080, &used);
-		CHECK(!pattern_is_busy(&p, 100));
-	}
-}
-
 int main(void) {
-	passes_over_coarse_lands();
 	passes_over_flicker();
 	passes_over_busy_ones();
 	passes_over_seams();

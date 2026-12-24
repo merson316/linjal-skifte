@@ -98,11 +98,8 @@ static bool flickers(const Pattern *p, int percent) {
 	return p->size * (stripes ? 2 : 1) * percent / 100 < LEAST_ROOM && most > STRONG;
 }
 
-/* In larger pixels than this there's little detail left in a land. */
-#define LARGEST_PIXEL 4
-
 bool pattern_is_busy(const Pattern *p, int percent) {
-	if (flickers(p, percent) || (p->kind == K_PIXEL_LAND && p->size > LARGEST_PIXEL)) return true;
+	if (flickers(p, percent)) return true;
 	/* A gradient or shading holds small cells together, and so do the wide stripes of a tartan. */
 	bool random = p->kind == K_PLAID ? p->variant == V_GINGHAM : p->coloring == C_PALETTE || p->coloring == C_TILED;
 	return random && p->size * percent / 100 < LEAST_CELL[p->kind];
