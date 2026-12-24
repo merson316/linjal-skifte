@@ -163,10 +163,17 @@ static void passes_over_flicker(void) {
 	CHECK(pattern_is_busy(&p, 100));
 	p.colors[1] = (Rgba){0xd9, 0x30, 0x25, 0xff};
 	CHECK(!pattern_is_busy(&p, 100));
+	/* So do Op art's stripes, whose size is half the way from one to the next. */
+	p = pattern_random_of(3, K_OP_ART);
+	p.variant = OP_STRIPES, p.size = 12, p.color_count = 2;
+	p.colors[0] = (Rgba){0xf3, 0xee, 0xe2, 0xff}, p.colors[1] = (Rgba){0x12, 0x10, 0x10, 0xff};
+	CHECK(pattern_is_busy(&p, 100) && !pattern_is_busy(&p, 150));
+	p.variant = OP_DOTS;
+	CHECK(!pattern_is_busy(&p, 100));
 	Settings s = settings_default();
 	for (uint32_t i = 0; i < 200; i++) {
 		uint64_t used;
-		p = settings_try_good(&s, K_ONE_LINE, -1, i * 7919, 1920, 1080, &used);
+		p = settings_try_good(&s, i % 2 ? K_ONE_LINE : K_OP_ART, -1, i * 7919, 1920, 1080, &used);
 		CHECK(!pattern_is_busy(&p, 100));
 	}
 }

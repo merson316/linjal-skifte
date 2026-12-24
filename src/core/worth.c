@@ -89,10 +89,13 @@ static const int LEAST_CELL[KIND_COUNT] = {
 #define STRONG 0.7    /* the difference in lightness */
 
 static bool flickers(const Pattern *p, int percent) {
-	if (p->kind != K_ONE_LINE || (p->variant != V_SWITCHBACK && p->variant != V_COILED) || p->color_count < 2) return false;
+	const bool stripes = p->kind == K_OP_ART && p->variant == OP_STRIPES;
+	const bool lines = p->kind == K_ONE_LINE && (p->variant == V_SWITCHBACK || p->variant == V_COILED);
+	if ((!stripes && !lines) || p->color_count < 2) return false;
 	double most = 0;
 	for (int i = 1; i < p->color_count; i++) most = fmax(most, fabs(color_lightness(p->colors[i]) - color_lightness(p->colors[0])));
-	return p->size * percent / 100 < LEAST_ROOM && most > STRONG;
+	/* A stripe is as wide as its size, and so is the ground beside it. */
+	return p->size * (stripes ? 2 : 1) * percent / 100 < LEAST_ROOM && most > STRONG;
 }
 
 bool pattern_is_busy(const Pattern *p, int percent) {

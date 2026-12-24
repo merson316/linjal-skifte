@@ -61,8 +61,8 @@ Write-Host '--- time to draw and save 3840 x 2160'
 $kinds = 'Triangles', 'Shards', 'Splinters', 'Cells', 'Squares', 'Hexagons', 'Cubes', 'Bricks',
     'Herringbone', 'Chevrons', 'Quilt', 'Penrose', 'Stripes', 'Rays', 'Waves', 'Peaks', 'Steps', 'Rings', 'Plaid', 'Scales',
     'Arches', 'Colour wash', 'Bubbles', 'Dots', 'Blobs', 'Confetti', 'Contours', 'Truchet', 'Flow', 'Heat map', 'Dither', 'Nu Industrial',
-    'Sashiko', 'Ridgelines', 'Weave', 'One line'
-$seeds = 6, 13, 46, 4, 41, 16, 7, 19, 65, 89, 55, 47, 261, 63, 163, 1, 10, 12, 35, 72, 51, 36, 8, 0, 9, 27, 3, 45, 23, 114, 28, 5, 49, 21, 57, 24 # the first of each kind
+    'Sashiko', 'Ridgelines', 'Weave', 'One line', 'Op art'
+$seeds = 6, 13, 46, 4, 41, 16, 7, 19, 65, 89, 55, 47, 261, 63, 242, 1, 10, 40, 12, 58, 108, 51, 8, 0, 9, 27, 3, 45, 23, 114, 28, 5, 49, 21, 57, 24, 36 # the first of each kind
 for ($i = 0; $i -lt $kinds.Count; $i++) {
     # Cloth is drawn thread by thread, and ridges are fades over most of the picture, one on another.
     $most = switch ($kinds[$i]) { 'Sashiko' { 3 } 'Weave' { 3 } 'Ridgelines' { 2 } default { 1 } }
@@ -576,9 +576,9 @@ Check (-not [Native]::IsWindowVisible([Native]::GetDlgItem((Dialog), 135))) 'and
 $null = [Native]::PostMessage((Dialog), 0x111, 2, 0)
 Check (Until { (Dialog) -eq 0 } 10) 'which Close closes, as there is nothing to save'
 function Seen { "$((Lines (Join-Path $data 'state.ini')) -match '^kinds-seen=')" }
-Check ((Seen) -eq 'kinds-seen=68719476735') 'all the patterns there are are seen at the first start'
+Check ((Seen) -eq 'kinds-seen=137438953471') 'all the patterns there are are seen at the first start'
 # As if Penrose had come with an update.
-$null = [Native]::WritePrivateProfileString('state', 'kinds-seen', '68717379583', (Join-Path $data 'state.ini'))
+$null = [Native]::WritePrivateProfileString('state', 'kinds-seen', '137436856319', (Join-Path $data 'state.ini'))
 $null = Start-Process $exe
 Check (Until { (Dialog) -ne 0 } 10) 'a second start opens the settings'
 Start-Sleep 1
@@ -609,7 +609,7 @@ $null = [Native]::PostMessage((Dialog), 0x100, 0x26, 0)
 $null = [Native]::PostMessage((Dialog), 0x100, 0x0d, 0)
 $copied = Until { "$(Get-Clipboard)" -like 'https://linjal.app/*' } 10
 Check ($menu -and $copied -and (Link-Json) -like '*"kind":"penrose"*') "a right click on the preview copies a link to it ($menu, $copied)"
-Check ((Seen) -eq 'kinds-seen=68719476735') 'a new pattern is marked until it is tried'
+Check ((Seen) -eq 'kinds-seen=137438953471') 'a new pattern is marked until it is tried'
 $null = [Native]::PostMessage((Dialog), 0x111, 401, 0)
 Start-Sleep 1
 1..20 | ForEach-Object { $null = [Native]::PostMessage((Dialog), 0x20a, -7864320, 0) }

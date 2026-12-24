@@ -31,4 +31,9 @@ void one_line_throw(Pattern *pattern, uint32_t thrown, Rng *rng, bool in_set);
 enum LinkRead one_line_from(const Members *top, Pattern *pattern);
 void one_line_put(Writer *w, const Pattern *pattern);
 
+OpArt op_art_default(void);
+void op_art_throw(Pattern *pattern, Rng *rng, bool in_set); /* all of it at once */
+enum LinkRead op_art_from(const Members *top, Pattern *pattern);
+void op_art_put(Writer *w, const Pattern *pattern);
+
 #endif

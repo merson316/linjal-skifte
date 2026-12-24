@@ -61,6 +61,7 @@ void add_sashiko(Maker *m);
 void add_ridgelines(Maker *m);
 void add_weave(Maker *m);
 void add_one_line(Maker *m);
+void add_op_art(Maker *m);
 
 /* The colour of lines a pattern draws of its own: the one chosen, if there is one. */
 static inline Rgba own_line(const Pattern *p, Rgba otherwise) {

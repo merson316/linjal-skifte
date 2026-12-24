@@ -107,6 +107,8 @@ export const linesOf = (shapes, w, h) => {
 	const lines = [], isWoven = shapes[1]?.name === "Edge";
 	for (const shape of shapes) {
 		if (shape.isHidden) continue;
+		// Op art keeps its colors that nothing is in, so that none comes and goes as it moves.
+		if (/^(Ink|Accent)( |$)/.test(shape.name) && shape.edges.length === 0) continue;
 		const { fill, stroke, opacity, dots, glow } = shape;
 		if (glow.enabled) lines.push(["glow", glow.radius, glow.strength]);
 		if (dots.enabled) {

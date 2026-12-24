@@ -421,7 +421,7 @@ static enum LinkRead pattern_from(const Members *m, int version, Pattern *p) {
 		.colors = {{0x1d, 0x1b, 0x4b, 255}, {0x7a, 0x3c, 0xff, 255}, {0xff, 0x3d, 0x81, 255}, {0xff, 0xc5, 0x3d, 255}},
 		.finish = USUAL_FINISH, .dither = dither_default(), .heat = heat_default(),
 		.industrial = industrial_default(), .sashiko = sashiko_default(), .ridgelines = ridgelines_default(),
-		.weave = weave_default(), .one_line = one_line_default()};
+		.weave = weave_default(), .one_line = one_line_default(), .op_art = op_art_default()};
 	int kind = 0, coloring = 0, shape = 0, line = 0, mark = 0;
 	const char *kinds[KIND_COUNT];
 	for (int i = 0; i < KIND_COUNT; i++) kinds[i] = KINDS[i].id;
@@ -501,6 +501,7 @@ static enum LinkRead pattern_from(const Members *m, int version, Pattern *p) {
 	case K_RIDGELINES: return ridgelines_from(m, p);
 	case K_WEAVE: return weave_from(m, p);
 	case K_ONE_LINE: return one_line_from(m, p);
+	case K_OP_ART: return op_art_from(m, p);
 	default: return LINK_READ;
 	}
 }
@@ -716,6 +717,7 @@ bool link_make(const Pattern *pattern, int percent, int screen_w, int screen_h, 
 	if (p.kind == K_RIDGELINES) ridgelines_put(&w, &p);
 	if (p.kind == K_WEAVE) weave_put(&w, &p);
 	if (p.kind == K_ONE_LINE) one_line_put(&w, &p);
+	if (p.kind == K_OP_ART) op_art_put(&w, &p);
 	put(&w, "},\"width\":%.0f,\"height\":%.0f}", js_round(width * fit), js_round(height * fit));
 	if (w.full) return false;
 	strcpy(link, PAGE);

@@ -276,6 +276,7 @@ void own_throw(Pattern *p, Rng *rng, bool in_set) {
 	p->ridgelines = ridgelines_default();
 	p->weave = weave_default();
 	p->one_line = one_line_default();
+	p->op_art = op_art_default();
 	if (p->kind < K_HEATMAP) return;
 	uint32_t thrown = (uint32_t)(rng_next(rng) * MOST_SEED);
 	switch (p->kind) {
@@ -283,6 +284,7 @@ void own_throw(Pattern *p, Rng *rng, bool in_set) {
 	case K_RIDGELINES: ridgelines_throw(p, thrown, rng, in_set); return;
 	case K_WEAVE: weave_throw(p, thrown, rng, in_set); return;
 	case K_ONE_LINE: one_line_throw(p, thrown, rng, in_set); return;
+	case K_OP_ART: op_art_throw(p, rng, in_set); return;
 	default: break;
 	}
 	if (p->kind == K_INDUSTRIAL) {

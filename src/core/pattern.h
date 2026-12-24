@@ -5,6 +5,7 @@
 
 #include "basics.h"
 #include "oneline.h"
+#include "opart.h"
 #include "ridgelines.h"
 #include "sashiko.h"
 #include "weave.h"
@@ -15,7 +16,7 @@ enum Kind {
 	K_WAVES, K_PEAKS, K_STEPS, K_BUBBLES, K_RINGS, K_DOTS, K_BLOBS, K_WASH,
 	K_CELLS, K_CUBES, K_BRICKS, K_HERRINGBONE, K_CHEVRONS, K_QUILT, K_PENROSE,
 	K_PLAID, K_SCALES, K_ARCHES, K_CONFETTI, K_CONTOURS, K_TRUCHET, K_FLOW,
-	K_HEATMAP, K_DITHER, K_INDUSTRIAL, K_SASHIKO, K_RIDGELINES, K_WEAVE, K_ONE_LINE, KIND_COUNT
+	K_HEATMAP, K_DITHER, K_INDUSTRIAL, K_SASHIKO, K_RIDGELINES, K_WEAVE, K_ONE_LINE, K_OP_ART, KIND_COUNT
 };
 #define OLD_KIND_COUNT (K_WASH + 1)
 #define V13_KIND_COUNT (K_FLOW + 1) /* in Skifte 1.1 to 1.3 */
@@ -170,6 +171,7 @@ typedef struct {
 	Ridgelines ridgelines;
 	Weave weave;
 	OneLine one_line;
+	OpArt op_art;
 } Pattern;
 
 typedef struct {
