@@ -35,6 +35,8 @@ enum LinkRead name_of(const Members *m, const char *name, const char *const *nam
 bool own_of(const Members *m, const OwnGroup *group, void *held);
 bool color_of(const char *text, Rgba *color);
 
+bool id_is_one(const char *id); /* whether one of a list can have it for its name */
+
 /* The next object of a list, with its name: true if it could be read, `*more` false at the end. */
 bool next_item(Reader *r, bool first, Members *m, char id[ID_ROOM], bool *more);
 
