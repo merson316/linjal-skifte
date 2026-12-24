@@ -32,10 +32,10 @@ for name in ("options", "shapes", "link-read"):
     right, first = 0, ""
     for number, (a, b) in enumerate(zip(want, ours)):
         for side, lines in (("want", a), ("got", b)):
-            folder = root / "build/kind" / side
+            folder = root / "build/kind" / kind / side
             folder.mkdir(parents=True, exist_ok=True)
             (folder / f"{name}.txt").write_text("\n".join(lines) + "\n")
-        done = subprocess.run([sys.executable, root / "tests/compare.py", root / f"build/kind/want/{name}.txt", root / f"build/kind/got/{name}.txt"], capture_output=True, text=True)
+        done = subprocess.run([sys.executable, root / "tests/compare.py", root / f"build/kind/{kind}/want/{name}.txt", root / f"build/kind/{kind}/got/{name}.txt"], capture_output=True, text=True)
         right += done.returncode == 0
         first = first or (done.returncode and f"part {number} ({a[0][:60]}): {done.stderr.strip()}")
     print(f"{name}: {right} of {len(want)} right" + (f", {len(ours)} made" if len(ours) != len(want) else ""))

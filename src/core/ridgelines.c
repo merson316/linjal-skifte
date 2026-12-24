@@ -5,8 +5,6 @@
 /* Ridgelines: a land seen from the side, drawn in level lines one in front of the other, each rising
  * where the land does and hiding what's behind it. */
 
-#define FINER 4 /* what hides what is asked at this many places for every one a line is measured at */
-#define LONGEST_CURVE 32
 #define PIECE_CHECKS 6 /* in how many places a crossing piece is asked whether nearer land hides it */
 #define MOST_INK 0.6 /* how much of the room to the next line one can take, where the land is flat */
 #define MIST_STEPS 24
@@ -79,49 +77,12 @@ static double curve_at(double a, double lean_a, double b, double lean_b, double 
 	return a * (2 * t3 - 3 * t2 + 1) + lean_a * (t3 - 2 * t2 + t) + b * (3 * t2 - 2 * t3) + lean_b * (t3 - t2);
 }
 
-static double y_between(const double *ys, int last, int i, double t) {
+double y_between(const double *ys, int last, int i, double t) {
 	int next = i + 1 < last ? i + 1 : last;
 	return curve_at(ys[i], lean_at(ys, last, i), ys[next], lean_at(ys, last, next), t);
 }
 
 /* --- What shows --- */
-
-/* A part of a line that shows, as places along it: 3.5 is halfway from the 4th to the 5th. */
-typedef struct {
-	double from, to;
-} Stretch;
-
-/* A straight piece of a line that crosses the others. */
-typedef struct {
-	Vec from, to;
-} Piece;
-
-typedef struct {
-	Stretch *stretches;
-	int stretch_count;
-	Piece *net; /* what crosses the land from this line to the next */
-	int net_count;
-} Shown;
-
-/* A colour some of the way along a line, or down the land under it. */
-typedef struct {
-	double share;
-	Tint color;
-} Spot;
-
-typedef struct {
-	Maker *m;
-	const Land *land;
-	const Looks *looks;
-	int last;          /* of the places */
-	uint8_t **joined;  /* of each line: which runs of places one curve can take */
-	Shown *shown;      /* of each line */
-	double *skyline;   /* where the land ends in the sky, at the finer places */
-	Spot *spots;       /* room for a line's colours */
-	bool *kept;
-	double breaks[MOST_LOTS]; /* heights where a peak's own colours begin, the lowest first */
-	int break_count;
-} Drawing;
 
 static double line_y(const Drawing *d, const Ridge *line, double x) {
 	const Places *places = &d->land->places;
@@ -130,12 +91,21 @@ static double line_y(const Drawing *d, const Ridge *line, double x) {
 	return y_between(line->ys, d->last, i, at - i);
 }
 
+/* How much of the way from `a` to `b` a crossing line meets a side, that's at these places on the two lines. */
+static double cut_at(double a, double b, const double side[2]) {
+	double nears = b - a - (side[1] - side[0]);
+	return fabs(nears) < 1e-9 ? 0 : (side[0] - a) / nears;
+}
+
 /* The lines that cross the land between a line and the next, from the one to the other. */
 static void find_net(const Drawing *d, int one) {
 	if (one + 1 >= d->land->count) return;
 	const Ridge *line = &d->land->lines[one], *next = line + 1;
 	Shown *shown = &d->shown[one];
-	double left = d->land->places.xs[0], right = d->land->places.xs[d->last];
+	const Places *places = &d->land->places;
+	double left = places->xs[0], right = places->xs[d->last];
+	const double lefts[2] = {place_x(places, line->span.from), place_x(places, next->span.from)};
+	const double rights[2] = {place_x(places, line->span.to), place_x(places, next->span.to)};
 	double from = fmin(ceil((left - line->crossing) / line->apart), ceil((left - next->crossing) / next->apart));
 	double to = fmax(floor((right - line->crossing) / line->apart), floor((right - next->crossing) / next->apart));
 	if (to < from) return;
@@ -143,9 +113,8 @@ static void find_net(const Drawing *d, int one) {
 	for (double k = from; k <= to; k++) {
 		double a = line->crossing + k * line->apart, b = next->crossing + k * next->apart;
 		/* Cut at the land's sides, where one of its ends is past them. */
-		double in_a = clamped(a, left, right), in_b = clamped(b, left, right);
-		bool level = fabs(b - a) < 1e-9;
-		double start = a == in_a || level ? 0 : (in_a - a) / (b - a), end = b == in_b ? 1 : level ? 0 : (in_b - a) / (b - a);
+		double start = a >= lefts[0] && a <= rights[0] ? 0 : cut_at(a, b, a < lefts[0] ? lefts : rights);
+		double end = b >= lefts[1] && b <= rights[1] ? 1 : cut_at(a, b, b < lefts[1] ? lefts : rights);
 		if (end - start <= 1e-6) continue;
 		double ya = line_y(d, line, a), yb = line_y(d, next, b);
 		shown->net[shown->net_count++] = (Piece){{mixed(a, b, start), mixed(ya, yb, start)}, {mixed(a, b, end), mixed(ya, yb, end)}};
@@ -187,6 +156,15 @@ static bool piece_cut(const Drawing *d, Piece *piece) {
 	return true;
 }
 
+static int pieces_cut(const Drawing *d, Piece *pieces, int count) {
+	int left = 0;
+	for (int i = 0; i < count; i++) {
+		Piece piece = pieces[i];
+		if (piece_cut(d, &piece)) pieces[left++] = piece;
+	}
+	return left;
+}
+
 /* What shows of each line, hidden by all that's nearer, and where the land ends in the sky. */
 static void find_shown(Drawing *d) {
 	int count = d->last * FINER;
@@ -195,18 +173,16 @@ static void find_shown(Drawing *d) {
 	for (int i = 0; i <= count; i++) d->skyline[i] = d->m->h;
 	for (int one = d->land->count - 1; one >= 0; one--) {
 		const double *ys = d->land->lines[one].ys;
+		const Stretch span = d->land->lines[one].span;
 		Shown *shown = &d->shown[one];
-		int left = 0, stretches = 0;
-		for (int i = 0; i < shown->net_count; i++) {
-			Piece piece = shown->net[i];
-			if (piece_cut(d, &piece)) shown->net[left++] = piece;
-		}
-		shown->net_count = left;
-		for (int i = 0; i < count; i++) fine[i] = y_between(ys, d->last, i / FINER, (double)(i % FINER) / FINER);
+		int stretches = 0, first = (int)ceil(span.from * FINER), last = (int)floor(span.to * FINER);
+		shown->net_count = pieces_cut(d, shown->net, shown->net_count);
+		shown->side_count = pieces_cut(d, shown->sides, shown->side_count);
+		for (int i = first; i <= last && i < count; i++) fine[i] = y_between(ys, d->last, i / FINER, (double)(i % FINER) / FINER);
 		fine[count] = ys[d->last];
 		/* How far in sight each place is: over the nearer land, and under the picture's top. */
-		double before = fmin(d->skyline[0] - fine[0], fine[0]), from = before > 0 ? 0 : -1;
-		for (int i = 1; i <= count; i++) {
+		double before = fmin(d->skyline[first] - fine[first], fine[first]), from = before > 0 ? span.from * FINER : -1;
+		for (int i = first + 1; i <= last; i++) {
 			double clear = fmin(d->skyline[i] - fine[i], fine[i]);
 			if (clear > 0 && from < 0) {
 				from = i - 1 + before / (before - clear);
@@ -217,11 +193,11 @@ static void find_shown(Drawing *d) {
 			}
 			before = clear;
 		}
-		if (from >= 0) found[stretches++] = (Stretch){from / FINER, d->last};
+		if (from >= 0) found[stretches++] = (Stretch){from / FINER, span.to};
 		shown->stretches = arena_alloc(d->m->arena, ((size_t)stretches + 1) * sizeof(Stretch));
 		memcpy(shown->stretches, found, (size_t)stretches * sizeof(Stretch));
 		shown->stretch_count = stretches;
-		for (int i = 0; i <= count; i++) d->skyline[i] = fmin(d->skyline[i], fine[i]);
+		for (int i = first; i <= last; i++) d->skyline[i] = fmin(d->skyline[i], fine[i]);
 	}
 }
 
@@ -229,7 +205,7 @@ static void find_shown(Drawing *d) {
 
 /* Which runs of a line's places one curve can take without being seen to differ, joined two by two:
  * 1 is the whole line, and each has its halves at twice its number and one more. */
-static uint8_t *join_runs(Arena *arena, const double *ys, int count, double tolerance, int longest) {
+uint8_t *join_runs(Arena *arena, const double *ys, int count, double tolerance, int longest) {
 	uint8_t *joined = arena_alloc(arena, (size_t)count * 2);
 	memset(joined + count, 1, (size_t)count);
 	for (int length = 2; length <= longest && length <= count; length *= 2) {
@@ -295,9 +271,9 @@ static void walk_run(Walk *walk, int node, int start, int length) {
 	walk->starts = false;
 }
 
-static void add_curves(const Drawing *d, int one, const Stretch *stretches, int count, Edges *edges) {
+void add_curves(const Drawing *d, const double *ys, const uint8_t *joined, const Stretch *stretches, int count, Edges *edges) {
 	for (int i = 0; i < count; i++) {
-		Walk walk = {.d = d, .ys = d->land->lines[one].ys, .joined = d->joined[one], .stretch = stretches[i],
+		Walk walk = {.d = d, .ys = ys, .joined = joined, .stretch = stretches[i],
 			.at = stretches[i].from, .starts = true, .edges = edges};
 		walk.point = point_at(&walk, walk.at);
 		walk_run(&walk, 1, 0, d->last);
@@ -430,7 +406,7 @@ static Coat land_coat(const Drawing *d, const Ridge *line, double top, double fl
 	if (r->land_fill == LAND_UNFILLED) return (Coat){.color = d->m->p->colors[0]};
 	if (r->land_fill == LAND_FLAT) {
 		if (d->looks->land_plain) return (Coat){.color = tint_color(land_color(d->looks, line, 0))};
-		return coat_along(d, &(Asked){line, 1, true}, 0, d->last, false);
+		return coat_along(d, &(Asked){line, 1, true}, line->span.from, line->span.to, false);
 	}
 	/* It sinks into the air at the back of what's in front. */
 	Tint air = air_at(d->looks, line);
@@ -475,28 +451,34 @@ static Item *add_stroke(Maker *m, const Edges *edges, double width) {
 static void add_area(const Drawing *d, int one, bool has_line) {
 	Maker *m = d->m;
 	const Ridge *line = &d->land->lines[one], *next = one + 1 < d->land->count ? line + 1 : NULL;
-	const double *xs = d->land->places.xs;
+	const Places *places = &d->land->places;
 	Edges edges = {0};
-	add_curves(d, one, &(Stretch){0, d->last}, 1, &edges);
+	add_curves(d, line->ys, d->joined[one], &line->span, 1, &edges);
 	double gap = next ? next->base - line->base : one > 0 ? line->base - line[-1].base : fmin(m->w, m->h) * 0.05, lowest = -INFINITY;
 	for (int i = 0; i <= d->last; i++) lowest = fmax(lowest, next ? fmax(line->ys[i], next->ys[i]) : line->ys[i]);
 	double floor = to_hundredth(lowest + fmax(gap, 0) * (next ? 0.2 : 1) + 1);
 	Path path = {0};
 	for (int i = 0; i < edges.count; i++) edge_path(m, &path, &edges.v[i]);
 	path_add(m, &path, edges.v[edges.count - 1].to);
-	path_add(m, &path, (Vec){xs[d->last], floor});
-	path_add(m, &path, (Vec){xs[0], floor});
+	/* The nearest ends where the front of the slab begins, if it has one. */
+	Edge below = {.from = {to_hundredth(place_x(places, line->span.to)), floor}, .to = {to_hundredth(place_x(places, line->span.from)), floor}};
+	if (!next && d->front.has) below = d->front.top;
+	edge_path(m, &path, &below);
+	path_add(m, &path, below.to);
 	if (has_line) add_net(d, one, &edges);
-	Extent box = extent_with(extent_with(edges_extent(&edges), (Vec){xs[d->last], floor}), (Vec){xs[0], floor});
+	double top = fmin(edges_extent(&edges).top, floor);
+	edges_add(m->arena, &edges, below);
+	Extent box = edges_extent(&edges);
+	edges.count--;
 	/* One that comes in at the back or goes out at the front fades with its line. */
 	bool fades = line->shown < 1;
 	if (fades) add_layer(m)->opacity = fmax(line->shown, 0);
 	Item *item = add_item(m, I_FILL, m->p->colors[0]);
 	add_outline(m, item, &path);
-	Coat coat = land_coat(d, line, box.top, floor);
+	Coat coat = land_coat(d, line, top, floor);
 	lay_coat(m, item, &coat, box, 1);
 	if (has_line) {
-		coat = line_coat(d, line, 0, d->last, 1);
+		coat = line_coat(d, line, line->span.from, line->span.to, 1);
 		lay_coat(m, add_stroke(m, &edges, width_of(m->p, line)), &coat, box, m->p->finish.line_opacity);
 	}
 	if (fades) end_layer(m);
@@ -505,7 +487,7 @@ static void add_area(const Drawing *d, int one, bool has_line) {
 /* What shows of a line, and of those that cross the land from it to the next. */
 static Edges parts_of(const Drawing *d, int one) {
 	Edges edges = {0};
-	add_curves(d, one, d->shown[one].stretches, d->shown[one].stretch_count, &edges);
+	add_curves(d, d->land->lines[one].ys, d->joined[one], d->shown[one].stretches, d->shown[one].stretch_count, &edges);
 	add_net(d, one, &edges);
 	return edges;
 }
@@ -521,9 +503,9 @@ static void add_ridge(const Drawing *d, int one) {
 		left = fmin(left, fmin(edges.v[i].from.x, edges.v[i].to.x));
 		right = fmax(right, fmax(edges.v[i].from.x, edges.v[i].to.x));
 	}
-	double from = clamped((left - places->xs[0]) / places->step, 0, d->last);
-	double to = clamped((right - places->xs[0]) / places->step, 0, d->last);
-	Coat coat = line_coat(d, line, to > from ? from : 0, to > from ? to : d->last, line->shown);
+	double from = clamped((left - places->xs[0]) / places->step, line->span.from, line->span.to);
+	double to = clamped((right - places->xs[0]) / places->step, line->span.from, line->span.to);
+	Coat coat = line_coat(d, line, to > from ? from : line->span.from, to > from ? to : line->span.to, line->shown);
 	Item *item = add_stroke(d->m, &edges, width_of(d->m->p, line));
 	lay_coat(d->m, item, &coat, edges_extent(&edges), d->m->p->finish.line_opacity);
 }
@@ -651,21 +633,21 @@ static void add_land(Maker *m) {
 		d.joined[i] = join_runs(m->arena, land.lines[i].ys, last, fmin(m->w, m->h) * 0.00025, longest);
 		if (r->cross_line_count > 0) find_net(&d, i);
 	}
+	if (r->rim_count > 0) find_sides(&d);
+	if (is_filled) find_front(&d);
 	/* Filled land hides what's behind it by itself. */
 	bool covers = !glows && (r->hidden_lines == HIDDEN_COVERED || (is_filled && r->hidden_lines == HIDDEN_CUT));
 	for (int i = 0; i < count && (covers || is_filled); i++) add_area(&d, i, covers);
-	if (covers) return;
-	if (r->hidden_lines == HIDDEN_SHOWN) {
-		Stretch *whole = arena_alloc(m->arena, sizeof *whole);
-		*whole = (Stretch){0, last};
-		for (int i = 0; i < count; i++) d.shown[i].stretches = whole, d.shown[i].stretch_count = 1;
-	} else {
+	bool hides = covers || r->hidden_lines != HIDDEN_SHOWN;
+	if (!hides) {
+		for (int i = 0; i < count; i++) d.shown[i].stretches = &land.lines[i].span, d.shown[i].stretch_count = 1;
+	} else if (!covers || r->rim_count > 0) {
 		find_shown(&d);
-		if (!is_filled && (has_sky_light(p) || r->orb_count > 0)) add_silhouette(&d);
+		if (!covers && !is_filled && (has_sky_light(p) || r->orb_count > 0)) add_silhouette(&d);
 	}
 	if (glows) add_glowing(&d);
-	else
-		for (int i = 0; i < count; i++) add_ridge(&d, i);
+	for (int i = 0; i < count && !glows && !covers; i++) add_ridge(&d, i);
+	add_rims(&d, hides);
 }
 
 void add_ridgelines(Maker *m) {

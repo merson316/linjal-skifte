@@ -259,6 +259,38 @@ bool next_item(Reader *r, bool first, Members *m, char id[ID_ROOM], bool *more) 
 	return *more;
 }
 
+static enum LinkRead list_from(const Members *m, const OwnList *list, void *holder) {
+	Reader r;
+	Members item;
+	if (!member(m, list->name, &r)) return LINK_READ;
+	if (!next_is(&r, '[')) return LINK_NOT;
+	char id[ID_ROOM], *items = (char *)holder + list->items;
+	int count = 0;
+	bool more, read = next_item(&r, true, &item, id, &more);
+	for (; read && more; read = next_item(&r, false, &item, id, &more)) {
+		if (count == list->most) return LINK_NOT;
+		for (int i = 0; i < count; i++)
+			if (strcmp(items + (size_t)i * list->each, id) == 0) return LINK_NOT;
+		char *held = items + (size_t)count++ * list->each;
+		memcpy(held, list->usual, list->each);
+		strcpy(held, id);
+		if (list->choice) {
+			enum LinkRead known = name_of(&item, list->choice, list->names, list->name_count, (int *)(held + list->choice_at));
+			if (known != LINK_READ) return known;
+		}
+		if (!own_of(&item, &list->numbers, held)) return LINK_NOT;
+		if (list->placed_at && !flag_of(&item, "isPlaced", (bool *)(held + list->placed_at))) return LINK_NOT;
+	}
+	*(int *)((char *)holder + list->count) = count;
+	return read ? LINK_READ : LINK_NOT;
+}
+
+enum LinkRead lists_from(const Members *m, const OwnList *lists, int count, void *held) {
+	enum LinkRead read = LINK_READ;
+	for (int i = 0; i < count && read == LINK_READ; i++) read = list_from(m, &lists[i], held);
+	return read;
+}
+
 /* What only a heat map has. Skifte refuses what Linjal would. */
 static enum LinkRead heat_from(const Members *top, Heat *heat) {
 	Reader r;
@@ -427,7 +459,8 @@ static enum LinkRead pattern_from(const Members *m, int version, Pattern *p) {
 		.finish = USUAL_FINISH, .dither = dither_default(), .heat = heat_default(),
 		.industrial = industrial_default(), .sashiko = sashiko_default(), .ridgelines = ridgelines_default(),
 		.weave = weave_default(), .one_line = one_line_default(), .op_art = op_art_default(),
-		.city = city_default(), .pixel_land = pixel_land_default()};
+		.city = city_default(), .pixel_land = pixel_land_default(),
+		.guilloche = guilloche_default(), .engraving = engraving_default()};
 	int kind = 0, coloring = 0, shape = 0, line = 0, mark = 0;
 	const char *kinds[KIND_COUNT];
 	for (int i = 0; i < KIND_COUNT; i++) kinds[i] = KINDS[i].id;
@@ -494,7 +527,7 @@ static enum LinkRead pattern_from(const Members *m, int version, Pattern *p) {
 		p->finish.has_line_color = false;
 	/* Finer or more than this would take too long to draw: Linjal's own tiles stop at 6. A dither's
 	 * specks are held to a number of their own, and so are a weave's crossings. */
-	if (kind != K_DITHER && kind != K_WEAVE && kind != K_PIXEL_LAND) p->size = p->size < 6 ? 6 : p->size;
+	if (kind != K_DITHER && kind != K_WEAVE && kind != K_PIXEL_LAND) p->size = fmax(p->size, kind == K_ENGRAVING ? 4 : 6);
 	/* And much larger than the picture there's nothing to see, but all the way there to work out. */
 	if (p->size > SIDE_MOST) p->size = SIDE_MOST;
 	p->count = count > COUNT_MOST ? COUNT_MOST : (int)count;
@@ -510,6 +543,8 @@ static enum LinkRead pattern_from(const Members *m, int version, Pattern *p) {
 	case K_OP_ART: return op_art_from(m, p);
 	case K_CITY: return city_from(m, p);
 	case K_PIXEL_LAND: return pixel_land_from(m, p);
+	case K_GUILLOCHE: return guilloche_from(m, p);
+	case K_ENGRAVING: return engraving_from(m, p);
 	default: return LINK_READ;
 	}
 }
@@ -563,6 +598,7 @@ enum LinkRead link_read_how(const char *link, Pattern *pattern) {
 	number_of(&inner, "margin", 0, 1e9, &margin);
 	if (margin > 0 || (member(&inner, "borders", &p) && next_is(&p, '[') && !next_is(&p, ']')))
 		pattern->left_out |= LEFT_MARGIN;
+	if (member(&inner, "finishes", &p) && next_is(&p, '[') && !next_is(&p, ']')) pattern->left_out |= LEFT_FINISH;
 	Members motion;
 	if (member(&top, "motion", &p) && read_object(&p, &motion) && member(&motion, "tracks", &p) && next_is(&p, '[') &&
 		!next_is(&p, ']'))
@@ -611,6 +647,23 @@ void put(Writer *w, const char *format, ...) {
 void put_own(Writer *w, const OwnGroup *group, const void *held, const char *before) {
 	for (int i = 0; i < group->count; i++)
 		put(w, "%s\"%s\":%.10g", i ? "," : before, group->own[i].name, *own_at((void *)held, &group->own[i]) + 0.0);
+}
+
+void put_lists(Writer *w, const OwnList *lists, int list_count, const void *holder, const char *before) {
+	for (int k = 0; k < list_count; k++) {
+		const OwnList *list = &lists[k];
+		int count = *(const int *)((const char *)holder + list->count);
+		put(w, "%s\"%s\":[", k ? "," : before, list->name);
+		for (int i = 0; i < count; i++) {
+			const char *held = (const char *)holder + list->items + (size_t)i * list->each;
+			put(w, "%s{\"id\":\"%s\"", i ? "," : "", held);
+			if (list->choice) put(w, ",\"%s\":\"%s\"", list->choice, list->names[*(const int *)(held + list->choice_at)]);
+			put_own(w, &list->numbers, held, ",");
+			if (list->placed_at) put(w, ",\"isPlaced\":%s", *(const bool *)(held + list->placed_at) ? "true" : "false");
+			put(w, "}");
+		}
+		put(w, "]");
+	}
 }
 
 static void put_heat(Writer *w, const Heat *heat) {
@@ -728,6 +781,8 @@ bool link_make(const Pattern *pattern, int percent, int screen_w, int screen_h, 
 	if (p.kind == K_OP_ART) op_art_put(&w, &p);
 	if (p.kind == K_CITY) city_put(&w, &p);
 	if (p.kind == K_PIXEL_LAND) pixel_land_put(&w, &p);
+	if (p.kind == K_GUILLOCHE) guilloche_put(&w, &p);
+	if (p.kind == K_ENGRAVING) engraving_put(&w, &p);
 	put(&w, "},\"width\":%.0f,\"height\":%.0f}", js_round(width * fit), js_round(height * fit));
 	if (w.full) return false;
 	strcpy(link, PAGE);

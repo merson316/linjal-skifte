@@ -18,15 +18,15 @@ Linjal's links say which version of its patterns they were made for (`"v"`), and
 as that version did, by taking it up one version at a time. Skifte draws as the Linjal in `PIN`
 does (`LINK_VERSION_FOLLOWED` in `src/core/link.h`), writes that version in its own links, and
 reads links up to `LINK_VERSION_READ`, taking each newer version's change back in `pattern_from`.
-Versions 5 to 11 only added kinds.
+Versions 5 to 13 only added kinds.
 A link that's newer than that, or names a kind, style or other name Skifte doesn't know, is refused
 with a message that a newer Skifte will open it, never drawn as a guess.
 
 Skifte's own Contours keep the names from before version 2: its `V_CONTOUR_MAP` is Linjal's Bands with
 contour lines, and its bands with outlines are Linjal's Outlined (`pattern_linjal_variant`). Every
 setting that only Heat map, Dither or Nu Industrial has is in the lists in `src/core/own.c`, which throws,
-reads and writes them. Sashiko, Ridgelines, Weave, One line, Op art, Isometric city and Pixel land each have files of their own (`src/core/kinds.h`). Letters in Nu Industrial are Linjal's outlines: `tools/make_lettering.mjs` writes
-`src/core/lettering.c`. A pattern that moves is opened as it is when still, and margins and borders are left out.
+reads and writes them. Sashiko, Ridgelines, Weave, One line, Op art, Isometric city, Pixel land, Guilloche and Engraving each have files of their own (`src/core/kinds.h`). Letters in Nu Industrial are Linjal's outlines: `tools/make_lettering.mjs` writes
+`src/core/lettering.c`. A pattern that moves is opened as it is when still, and margins, borders and finishes (grain, folds, light over the picture) are left out, which it says.
 
 `tests/ref/link-cases.txt` holds links of each version. `link-read.mjs` has Linjal read and draw
 them, and `make test` has Skifte do the same. Its first line is the newest version Linjal makes, so
@@ -42,7 +42,7 @@ when Linjal adds one, the weekly check says so (`link-read`: other output). Then
 
 ### Exceptions
 
-**Colours of their own.** Most seeds give Nu Industrial, Sashiko, Ridgelines, Weave, One line, Op art, Isometric city and Pixel land colours made for them, as in
+**Colours of their own.** Most seeds give Nu Industrial, Sashiko, Ridgelines, Weave, One line, Op art, Isometric city, Pixel land and Engraving colours made for them, as in
 Linjal. Skifte uses those only while all colour sets are chosen; otherwise it takes one of the chosen sets.
 
 **Rays.** In Linjal a twisted ray whose outline comes by the same corner twice is left out or drawn across the
@@ -50,10 +50,17 @@ others, and straight rays wider than half a turn leave a hole. Skifte fills both
 with a twist, and only larger sizes or links without; all others are the same.
 
 **Links that ask for too much.** Dots or dashes less than a unit apart are drawn as a fainter line, Chevrons have at most
-about 20,000 pieces, and Dither with very many glows has softer ones. No seed gives any of these.
+about 20,000 pieces, and Dither with very many glows has softer ones. An Engraving's lines are
+never closer than size 4, and one that would take minutes loses its shadows first and then its last lines (`MOST_SHADED` and
+`MOST_WORK` in `src/core/engraving_parts.h`): only chains or shells by the dozen, large and under many lights, come to that. Guilloche leaves out the weaves past 250,000 points and
+draws curves past 8 million pieces as straight ones, and lines whole that would have more than 4 million dashes, or 600,000 where
+their width changes; a ribbon's lines go no further past its ends than its own length; and a link with more than 24 rings, 32
+weaves or 1,100 numbers of its own is refused. No seed gives any of these.
 
 **Dashes that a line's end cuts short** are flat in Sashiko, Ridgelines, Weave and One line, as in Linjal, and rounded in the
 older ones, which keep the pictures they've had.
+
+**Ridgelines' Waves and rims** are only in links: no seed throws them, in Linjal or in Skifte.
 
 **Glow** reaches a little further than in a browser.
 
@@ -102,7 +109,7 @@ Wait until a round of changes in Linjal is finished, and take them together.
 The program is to stay as small as it can, and each new pattern adds 30 to 60 KB, or up to 140 KB for one that draws whole scenes. `tests/check_imports.sh` holds the
 limit. Before raising it for a new pattern, look for what the pattern has of its own that others have already, store
 tables as small whole numbers and not as text or doubles, and format text with whole numbers only (`%f` and `%g` aren't
-used, and `strtod` only behind `number_at`). `-Wl,-Map=map` shows what each file takes.
+used, nor is `strtod`: `number_at` reads numbers). `-Wl,-Map=map` shows what each file takes.
 
 A `Pattern` holds the options of every kind, so each new kind makes all of them larger. Windows gives the program a stack of
 2 MB: don't keep lists of patterns on it. The build fails if one function takes more than 500 KB of it.

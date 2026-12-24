@@ -46,6 +46,8 @@ const outlinesOf = (shape) => {
 // A sun with nearer ones cut out of it has its sides in any order and either way round: strung together
 // again, as Skifte has them.
 const isCutSun = ({ name }) => /^Sun or moon \d/.test(name);
+// So has the ground under a Guilloche's ribbon, whose two sides are joined at their ends.
+const isRibbon = ({ name }) => /^Ribbon( \d+)? ground$/.test(name);
 const ringsOf = (shape) => {
 	const left = partsOf(shape), rings = [];
 	while (left.length > 0) {
@@ -63,7 +65,7 @@ const ringsOf = (shape) => {
 	return rings;
 };
 // Land is closed by sides without a line, and what's drawn across it encloses nothing.
-const filledOf = (shape) => isCutSun(shape) ? ringsOf(shape) :
+const filledOf = (shape) => isCutSun(shape) || isRibbon(shape) ? ringsOf(shape) :
 	outlinesOf({ ...shape, edges: shape.edges.map((edge) => ({ ...edge, isHidden: false })) }).filter((outline) => outline.length > 1);
 // Sums over sides, which don't depend on their order or on which way they run.
 const sums = (sides) => sides.reduce(([length, x, y], [a, b]) => {
@@ -85,15 +87,17 @@ const areaOf = (o) => o.reduce((s, a, i) => s + a[0] * o[(i + 1) % o.length][1] 
 const taperingOf = (shape) => {
 	const { stroke, opacity } = shape, index = indexShape(shape), lines = [];
 	for (const edges of Map.groupBy(shape.edges, (edge) => edge.color).values()) {
-		const color = full(edges[0].color ?? stroke.paint.color), chains = chainsOf(edges, index);
-		const outlines = profiledPolygons(chains.filter((chain) => chain.shares), { width: stroke.width, stops: [], cap: stroke.cap, join: stroke.join });
+		// In one color, or a paint of its own.
+		const color = edges[0].color || stroke.paint.kind === "solid" ? [full(edges[0].color ?? stroke.paint.color)] : paintOf(shape, stroke.paint), chains = chainsOf(edges, index);
+		const outlines = profiledPolygons(chains.filter((chain) => chain.shares), { width: stroke.width, stops: [], cap: stroke.cap, join: stroke.join },
+			stroke.dashLength > 0 ? { length: stroke.dashLength, gap: stroke.dashGap || stroke.dashLength, offset: stroke.dashOffset } : null);
 		const even = chains.filter((chain) => !chain.shares);
 		if (outlines.length) {
-			lines.push(["fill", color, opacity, outlines.length, outlines.flat().length, outlines.filter((o) => areaOf(o) < 0).length,
+			lines.push(["fill", ...color, opacity, outlines.length, outlines.flat().length, outlines.filter((o) => areaOf(o) < 0).length,
 				outlines.reduce((s, o) => s + Math.abs(areaOf(o)), 0), ...sums(outlines.flatMap((o) => o.map((a, i) => [a, o[(i + 1) % o.length]])))]);
 		}
 		if (even.length) {
-			lines.push(["line", opacity, stroke.width, stroke.cap, stroke.dashLength, stroke.dashGap, 0, color, ...sums(even.flatMap(({ curves }) =>
+			lines.push(["line", opacity, stroke.width, stroke.cap, stroke.dashLength, stroke.dashGap, 0, ...color, ...sums(even.flatMap(({ curves }) =>
 				curves.flatMap((curve) => {
 					const isStraight = String(curve[0]) === String(curve[1]) && String(curve[2]) === String(curve[3]);
 					const spots = isStraight ? [curve[0]] : flat(...curve);

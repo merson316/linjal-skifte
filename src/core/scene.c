@@ -562,7 +562,7 @@ static Pattern with_its_own(Pattern p) {
 	if (!has_mark) p.mark = kind->marks[0];
 	if (p.variant < 0 || p.variant >= kind->variant_count) p.variant = 0;
 	/* These turn their colours themselves. */
-	if (p.kind != K_INDUSTRIAL && p.kind != K_SASHIKO && p.kind != K_WEAVE && p.kind != K_ONE_LINE) turn_colors(&p);
+	if (p.kind != K_INDUSTRIAL && p.kind != K_SASHIKO && p.kind != K_WEAVE && p.kind != K_ONE_LINE && p.kind != K_GUILLOCHE) turn_colors(&p);
 	return p;
 }
 
@@ -596,6 +596,8 @@ Scene scene_make(Arena *arena, const Pattern *pattern, double w, double h) {
 	case K_OP_ART: add_op_art(&m); break;
 	case K_CITY: add_city(&m); break;
 	case K_PIXEL_LAND: add_pixel_land(&m); break;
+	case K_GUILLOCHE: add_guilloche(&m); break;
+	case K_ENGRAVING: add_engraving(&m); break;
 	default: add_mesh(&m);
 	}
 	if (own.has_lines && pattern_takes_outlines(&own)) add_outlines(&m);

@@ -85,7 +85,7 @@ static uint64_t bits(int count, const enum Kind *kinds) {
 
 static void every_pattern_has_a_style(void) {
 	const uint64_t scenes = bits(2, (enum Kind[]){K_CITY, K_PIXEL_LAND});
-	const uint64_t graphic = bits(4, (enum Kind[]){K_OP_ART, K_DITHER, K_INDUSTRIAL, K_HEATMAP});
+	const uint64_t graphic = bits(5, (enum Kind[]){K_OP_ART, K_DITHER, K_INDUSTRIAL, K_HEATMAP, K_ENGRAVING});
 	const uint64_t fabric = bits(9, (enum Kind[]){K_BRICKS, K_HERRINGBONE, K_CHEVRONS, K_QUILT, K_PLAID, K_SCALES,
 		K_ARCHES, K_WEAVE, K_SASHIKO});
 	CHECK(kinds_of_style(STYLE_SCENES) == scenes);

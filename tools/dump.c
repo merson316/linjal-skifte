@@ -99,6 +99,8 @@ static void print_options(uint32_t seed, const Pattern *p, enum Age age) {
 		if (p->kind == K_OP_ART) op_art_put(&w, p);
 		if (p->kind == K_CITY) city_put(&w, p);
 		if (p->kind == K_PIXEL_LAND) pixel_land_put(&w, p);
+		if (p->kind == K_GUILLOCHE) guilloche_put(&w, p);
+		if (p->kind == K_ENGRAVING) engraving_put(&w, p);
 		for (char *at = text; *at; at++)
 			if (strchr("{}[],:\"", *at)) *at = ' ';
 		/* A link has it under a shorter name than the kind's. */
@@ -111,7 +113,7 @@ static void print_options(uint32_t seed, const Pattern *p, enum Age age) {
 /* Linjal lists its newer kinds after the first ones, whatever family they're of. */
 static enum Kind listed_kind(int i, enum Age age) {
 	static const enum Kind LATER[] = {K_HEATMAP, K_RIDGELINES, K_DITHER, K_INDUSTRIAL, K_SASHIKO, K_CITY, K_WEAVE, K_ONE_LINE,
-		K_PIXEL_LAND};
+		K_PIXEL_LAND, K_GUILLOCHE, K_ENGRAVING};
 	_Static_assert(sizeof LATER / sizeof *LATER == KIND_COUNT - V13_KIND_COUNT - 1, "all of them are listed");
 	/* Op art is in among the older ones. */
 	enum { OP_ART_AT = 22 };
@@ -362,8 +364,19 @@ static void print_paint(const Paint *paint) {
 	}
 }
 
+/* Added up in the order that shape-lines.js does: an outline of a line with no width has no area, and there it's the last
+ * digits that say which way it runs. */
+static bool runs_back(Poly one) {
+	double twice = 0;
+	for (int i = 0; i < one.n; i++) {
+		Vec a = one.p[i], b = one.p[(i + 1) % one.n];
+		twice = twice + a.x * b.y - b.x * a.y;
+	}
+	return twice < 0;
+}
+
 /* `share` is the opacity of the layer it's in: Linjal has it on each shape. */
-static void print_item(const Item *item, double share) {
+static void print_item(const Item *item, double share, bool is_land) {
 	Sums sums = {0};
 	if (item->type == I_RADIAL) {
 		printf("radial");
@@ -402,7 +415,8 @@ static void print_item(const Item *item, double share) {
 		for (int k = 0; k < item->shape.n; k++) {
 			Poly one = item->shape.v[k];
 			points += one.n;
-			hollows += poly_signed_area(one) < 0;
+			/* Land by itself is no hollow in anything, though a line that bends under its own foot turns it round. */
+			hollows += !(is_land && item->shape.n == 1) && runs_back(one);
 			area += poly_area(one);
 			for (int at = 0; at < one.n; at++) add_to(&sums, one.p[at], one.p[(at + 1) % one.n]);
 		}
@@ -485,7 +499,7 @@ static void print_pixels(const PixelGrid *g, double w, int before, int lines) {
 
 /* How many lines, and those but for what's between the first 16 and the last 6. A glow has one of its
  * own, before what glows. */
-static void print_scene(const Scene *scene) {
+static void print_scene(const Scene *scene, enum Kind kind) {
 	int lines = 0, at = 0;
 	for (int k = 0; k < scene->count; k++)
 		lines += scene->items[k].type == I_PIXELS ? scene->items[k].grid->color_count : glow_before(scene, k) ? 2 : 1;
@@ -499,7 +513,7 @@ static void print_scene(const Scene *scene) {
 		}
 		if (glow && (at < 16 || at >= lines - 6)) printf("glow %.17g %.17g\n", glow->glow_radius, glow->glow_strength);
 		at += glow != NULL;
-		if (at < 16 || at >= lines - 6) print_item(&scene->items[k], layer_opacity(scene, k));
+		if (at < 16 || at >= lines - 6) print_item(&scene->items[k], layer_opacity(scene, k), kind == K_RIDGELINES);
 		at++;
 	}
 }
@@ -517,7 +531,7 @@ static void dump_shapes(void) {
 		if (pattern_takes_outlines(&p) && !bands) p.has_lines = seed % 3 == 0;
 		Scene scene = scene_make(arena, &p, tall ? 1080 : 1920, tall ? 1920 : 1080);
 		printf("%s %g %g %u", KINDS[kind].id, scene.w, scene.h, seed);
-		print_scene(&scene);
+		print_scene(&scene, kind);
 		arena_free(arena);
 	}
 }
@@ -601,7 +615,7 @@ static void dump_link_read(void) {
 		Arena *arena = arena_new();
 		Scene scene = scene_make(arena, &p, 1920, 1080);
 		printf("%d %s", i++, kind->id);
-		print_scene(&scene);
+		print_scene(&scene, p.kind);
 		arena_free(arena);
 	}
 	fclose(file);

@@ -195,8 +195,12 @@ static void reads_each_version(void) {
 	CHECK(read_json("{\"v\":3,\"pattern\":{\"kind\":\"waves\",\"margin\":20,\"borders\":[]},\"motion\":{\"tracks\":[]}}", &p) == LINK_READ &&
 		p.left_out == LEFT_MARGIN);
 	CHECK(read_json("{\"v\":3,\"pattern\":{\"kind\":\"waves\",\"margin\":0,\"borders\":[]}}", &p) == LINK_READ && p.left_out == 0);
+	/* What's done to the picture afterwards, printed or worn, isn't drawn. */
+	CHECK(read_json("{\"v\":13,\"pattern\":{\"kind\":\"waves\",\"finishes\":[{\"id\":\"f1\",\"kind\":\"grain\"}]}}", &p) == LINK_READ &&
+		p.left_out == LEFT_FINISH);
+	CHECK(read_json("{\"v\":13,\"pattern\":{\"kind\":\"waves\",\"finishes\":[]}}", &p) == LINK_READ && p.left_out == 0);
 	/* Newer than Skifte knows: a version, a kind, a style or another name it hasn't met. */
-	CHECK(read_json("{\"v\":12,\"pattern\":{\"kind\":\"waves\",\"colors\":[\"#000000\"]}}", &p) == LINK_NEWER);
+	CHECK(read_json("{\"v\":14,\"pattern\":{\"kind\":\"waves\",\"colors\":[\"#000000\"]}}", &p) == LINK_NEWER);
 	/* Version 4 only added Nu Industrial: the others are as they were. */
 	CHECK(read_json("{\"v\":4,\"pattern\":{\"kind\":\"nuIndustrial\",\"variant\":\"sheet\",\"colors\":[\"#000000\"]}}", &p) == LINK_READ &&
 		p.kind == K_INDUSTRIAL && p.industrial.hero_count == 1 && p.industrial.composition == COMPOSED_AUTO);

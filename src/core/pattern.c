@@ -62,7 +62,7 @@ const KindInfo KINDS[KIND_COUNT] = {
 	[K_SASHIKO] = {"Sashiko", "sashiko", F_LINES, STYLE_FABRIC, {90, 180}, USUAL_COUNTS, 14, {"hemp", "circles", "waves", "tortoiseshell",
 		"nested", "feathers", "persimmon", "steps", "mountains", "net", "squares", "crosses", "fence", "rice"}, NO_MARKS, .since = 17},
 	[K_RIDGELINES] = {"Ridgelines", "ridgelines", F_LINES, STYLE_ABSTRACT, {90, 260}, {18, 70},
-		6, {"massif", "range", "islands", "dunes", "crater", "valley"}, NO_MARKS, .since = 17},
+		7, {"massif", "range", "islands", "dunes", "crater", "valley", "waves"}, NO_MARKS, .since = 17},
 	[K_WEAVE] = {"Weave", "weave", F_LAYERS, STYLE_FABRIC, {12, 116}, USUAL_COUNTS,
 		9, {"twill", "plain", "herringbone", "diamond", "satin", "basket", "cane", "hexagonal", "own"}, NO_MARKS, .since = 17},
 	[K_ONE_LINE] = {"One line", "oneLine", F_LINES, STYLE_ABSTRACT, {16, 60}, {2, 9},
@@ -73,13 +73,17 @@ const KindInfo KINDS[KIND_COUNT] = {
 		3, {"metropolis", "blocks", "oldTown"}, NO_MARKS, .since = 17},
 	[K_PIXEL_LAND] = {"Pixel land", "pixelLand", F_LAYERS, STYLE_SCENES, {3, 8}, {2, 4},
 		7, {"lake", "islands", "desert", "forest", "city", "alpine", "shore"}, NO_MARKS, .since = 17},
+	[K_GUILLOCHE] = {"Guilloche", "guilloche", F_LINES, STYLE_ABSTRACT, {6, 9}, USUAL_COUNTS,
+		8, {"banknote", "medallion", "certificate", "dial", "waves", "lace", "friezes", "corona"}, NO_MARKS, .since = 17},
+	[K_ENGRAVING] = {"Engraving", "engraving", F_LINES, STYLE_GRAPHIC, {7, 11}, USUAL_COUNTS,
+		7, {"spheres", "drapery", "shells", "knots", "rings", "clouds", "sea"}, NO_MARKS, .since = 17},
 };
 
 const enum Kind KIND_ORDER[KIND_COUNT] = {K_TRIANGLES, K_SHARDS, K_SPLINTERS, K_CELLS, K_SQUARES,
 	K_HEXAGONS, K_CUBES, K_BRICKS, K_HERRINGBONE, K_CHEVRONS, K_QUILT, K_PENROSE, K_STRIPES, K_RAYS,
 	K_WAVES, K_PEAKS, K_STEPS, K_RINGS, K_PLAID, K_SCALES, K_ARCHES, K_WASH, K_OP_ART, K_CITY, K_WEAVE, K_PIXEL_LAND,
 	K_BUBBLES, K_DOTS, K_BLOBS, K_CONFETTI, K_DITHER, K_INDUSTRIAL, K_CONTOURS, K_TRUCHET, K_FLOW, K_HEATMAP, K_RIDGELINES,
-	K_SASHIKO, K_ONE_LINE};
+	K_SASHIKO, K_ONE_LINE, K_GUILLOCHE, K_ENGRAVING};
 
 uint64_t kinds_of_style(enum Style style) {
 	uint64_t kinds = 0;
@@ -133,7 +137,7 @@ static void take_colors(Pattern *p, const ColorSet *set, bool reversed, bool few
 
 bool pattern_is_lines(const Pattern *p) {
 	switch (p->kind) {
-	case K_FLOW: case K_HEATMAP: case K_SASHIKO: case K_RIDGELINES: case K_ONE_LINE: return true;
+	case K_FLOW: case K_HEATMAP: case K_SASHIKO: case K_RIDGELINES: case K_ONE_LINE: case K_GUILLOCHE: return true;
 	case K_TRUCHET: return p->variant != V_HALVES;
 	case K_CONTOURS: return p->variant == V_CONTOUR_LINES;
 	case K_WAVES: case K_PEAKS: case K_STEPS: return p->variant == V_LINES;
@@ -143,7 +147,7 @@ bool pattern_is_lines(const Pattern *p) {
 
 bool pattern_takes_outlines(const Pattern *p) {
 	return KINDS[p->kind].family != F_MESH && p->kind != K_WASH && p->kind != K_DITHER && p->kind != K_INDUSTRIAL &&
-		p->kind != K_WEAVE && p->kind != K_OP_ART && p->kind != K_PIXEL_LAND && !pattern_is_lines(p);
+		p->kind != K_WEAVE && p->kind != K_OP_ART && p->kind != K_PIXEL_LAND && p->kind != K_ENGRAVING && !pattern_is_lines(p);
 }
 
 const char *pattern_linjal_variant(const Pattern *p, bool *lines) {

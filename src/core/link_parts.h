@@ -40,6 +40,24 @@ bool id_is_one(const char *id); /* whether one of a list can have it for its nam
 /* The next object of a list, with its name: true if it could be read, `*more` false at the end. */
 bool next_item(Reader *r, bool first, Members *m, char id[ID_ROOM], bool *more);
 
+/* A list, whose items each start with their name: then what they choose of, if anything, their numbers, and
+ * whether someone put them there, for those that say so. */
+typedef struct {
+	const char *name;
+	size_t items, count, each; /* where the first is and how many there are, in what holds the list, and how large one is */
+	int most;
+	const void *usual;
+	OwnGroup numbers;
+	const char *choice;
+	size_t choice_at;
+	const char *const *names;
+	int name_count;
+	size_t placed_at;
+} OwnList;
+
+/* Every list that a link says something of; the others stay as they are. */
+enum LinkRead lists_from(const Members *m, const OwnList *lists, int count, void *held);
+
 typedef struct {
 	char *text;
 	size_t at, room;
@@ -49,5 +67,6 @@ typedef struct {
 __attribute__((format(printf, 2, 3))) void put(Writer *w, const char *format, ...);
 /* Every setting of a group by its name, `before` the first and commas between. */
 void put_own(Writer *w, const OwnGroup *group, const void *held, const char *before);
+void put_lists(Writer *w, const OwnList *lists, int count, const void *held, const char *before);
 
 #endif

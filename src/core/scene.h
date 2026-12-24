@@ -60,6 +60,7 @@ typedef struct {
 	int ramp_count;
 	double ramp_angle;
 	const Paint *paint;      /* of an I_FILL or an I_LINE, in place of its colour, if there's one */
+	bool overlays;           /* an I_FILL whose paint is white: it brightens what's bright under it, as a canvas's overlay does */
 	enum Cap cap;
 	bool miters;             /* sharp where it turns, not round */
 	bool cuts_dashes;        /* a dash that the line's end cuts short ends as others do, as on a canvas; else it's round */

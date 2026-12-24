@@ -164,7 +164,7 @@ static void told(int what, int count) {
 			L"Choose Next wallpaper to replace it.");
 	if (what == TOLD_LEFT_OUT)
 		tell(L"Link opened", count & LEFT_MOTION ? L"Shown without its animation." :
-			L"Shown without its margin or borders.");
+			count & LEFT_FINISH ? L"Shown without its finish." : L"Shown without its margin or borders.");
 	if (what == TOLD_PICTURE) tell(L"Picture copied", L"You can paste it in other apps.");
 	if (what == TOLD_REMOVED) tell(L"Removed from favourites", L"It won't be shown again.");
 	if (what == TOLD_NO_FAVOURITE) tell(L"Nothing to add", L"The wallpaper isn't from Skifte.");

@@ -5,6 +5,8 @@
 
 #include "basics.h"
 #include "city.h"
+#include "engraving.h"
+#include "guilloche.h"
 #include "oneline.h"
 #include "opart.h"
 #include "pixelland.h"
@@ -19,7 +21,7 @@ enum Kind {
 	K_CELLS, K_CUBES, K_BRICKS, K_HERRINGBONE, K_CHEVRONS, K_QUILT, K_PENROSE,
 	K_PLAID, K_SCALES, K_ARCHES, K_CONFETTI, K_CONTOURS, K_TRUCHET, K_FLOW,
 	K_HEATMAP, K_DITHER, K_INDUSTRIAL, K_SASHIKO, K_RIDGELINES, K_WEAVE, K_ONE_LINE, K_OP_ART, K_CITY, K_PIXEL_LAND,
-	KIND_COUNT
+	K_GUILLOCHE, K_ENGRAVING, KIND_COUNT
 };
 #define OLD_KIND_COUNT (K_WASH + 1)
 #define V13_KIND_COUNT (K_FLOW + 1) /* in Skifte 1.1 to 1.3 */
@@ -145,7 +147,7 @@ typedef struct {
 } Finish;
 extern const Finish USUAL_FINISH;
 
-enum { LEFT_MOTION = 1, LEFT_MARGIN = 2 };
+enum { LEFT_MOTION = 1, LEFT_MARGIN = 2, LEFT_FINISH = 4 };
 
 typedef struct {
 	enum Kind kind;
@@ -179,6 +181,8 @@ typedef struct {
 	OpArt op_art;
 	City city;
 	PixelLand pixel_land;
+	Guilloche guilloche;
+	Engraving engraving;
 } Pattern;
 
 typedef struct {

@@ -32,8 +32,10 @@ double number_at(const char *text, char **end) {
 		}
 		if (*c < '0' || *c > '9') break;
 		any = true;
-		if (count == 19) fits = fits && *c == '0' && !whole;
-		else {
+		if (count == 19) {
+			fits = fits && *c == '0';
+			power += whole;
+		} else {
 			digits = digits * 10 + (uint64_t)(*c - '0');
 			count += digits != 0;
 			power -= !whole;
@@ -50,18 +52,21 @@ double number_at(const char *text, char **end) {
 			if (end) *end = (char *)e;
 		}
 	}
-	if (!fits || power > 0 || power < -18) return strtod(text, NULL);
 	/* Long division, on until there are more bits than a double holds. The last says whether anything is left. */
-	uint64_t by = 1;
-	for (; power < 0; power++) by *= 10;
-	uint64_t quotient = digits / by, rest = digits % by;
+	unsigned __int128 over = digits, by = 1;
+	for (int i = 0; i < 19 && power > 0; i++, power--) over *= 10;
+	for (int i = 0; i < 37 && power < 0; i++, power++) by *= 10;
+	unsigned __int128 quotient = over / by, rest = over % by;
 	int halved = 0;
 	for (; digits && quotient >> 54 == 0; halved++) {
 		rest *= 2;
 		quotient = quotient * 2 + (rest >= by);
 		if (rest >= by) rest -= by;
 	}
-	double value = ldexp((double)(quotient | (rest != 0)), -halved);
+	double value = ldexp((double)(quotient | (rest != 0 || !fits)), -halved);
+	/* So large or small that it's no size of anything: near enough will do. */
+	for (; power > 0 && value != 0 && isfinite(value); power--) value *= 10;
+	for (; power < 0 && value != 0; power++) value /= 10;
 	return *text == '-' ? -value : value;
 }
 

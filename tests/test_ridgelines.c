@@ -41,9 +41,9 @@ static bool draws(const Pattern *p, int w, int h) {
 int main(void) {
 	static Pattern p, again;
 	/* Lists as long as they may be, and longer. */
-	const char *const lists[] = {"landforms", "orbs", "peakBands", "lights"};
-	const int mosts[] = {MOST_LANDFORMS, MOST_ORBS, MOST_LOTS, MOST_LOTS};
-	for (int i = 0; i < 4; i++) {
+	const char *const lists[] = {"landforms", "orbs", "peakBands", "lights", "waves", "rims"};
+	const int mosts[] = {MOST_LANDFORMS, MOST_ORBS, MOST_LOTS, MOST_LOTS, MOST_LINE_WAVES, MOST_RIMS};
+	for (int i = 0; i < 6; i++) {
 		char before[40];
 		sprintf(before, "\"%s\":[", lists[i]);
 		CHECK(with("", before, "{\"id\":\"a%d\"}", mosts[i], "]", &p) == LINK_READ);
@@ -56,7 +56,9 @@ int main(void) {
 	/* Out of range, not what they should be, or newer than Skifte. */
 	const char *const wrong[] = {"\"spread\":1.1", "\"landShift\":-3.1", "\"roomBelow\":-0.5", "\"crossLineCount\":81", "\"crossLineCount\":1.5",
 		"\"peakLine\":0", "\"haze\":\"1\"", "\"orbs\":{}", "\"orbs\":[{\"id\":\"a\",\"size\":0}]", "\"orbs\":[{\"id\":\"a\",\"isPlaced\":1}]",
-		"\"lights\":null", "\"landforms\":[{\"id\":\"a\",\"height\":-2}]"};
+		"\"lights\":null", "\"waves\":[{\"id\":\"a\",\"turns\":0.5}]", "\"waves\":[{\"id\":\"a\",\"length\":0}]",
+		"\"rims\":[{\"id\":\"a\",\"width\":13}]", "\"rims\":[{\"id\":\"a\",\"offset\":0.4}]", "\"backWidth\":0", "\"inStepAt\":2",
+		"\"landforms\":[{\"id\":\"a\",\"height\":-2}]"};
 	for (size_t i = 0; i < sizeof wrong / sizeof *wrong; i++) CHECK(of(wrong[i], &p) == LINK_NOT);
 	const char *const newer[] = {"\"hiddenLines\":\"half\"", "\"colorsBy\":\"tide\"", "\"landFill\":\"lava\"",
 		"\"orbs\":[{\"id\":\"a\",\"style\":\"square\"}]", "\"landforms\":[{\"id\":\"a\",\"shape\":\"cone\"}]"};
@@ -73,6 +75,16 @@ int main(void) {
 		CHECK(again.ridgelines.orb_count == p.ridgelines.orb_count && again.ridgelines.landform_count == p.ridgelines.landform_count);
 		CHECK_NEAR(again.ridgelines.room_above, p.ridgelines.room_above, 1e-9);
 	}
+	/* No seed gives Waves or rims, of any age, but a link of them says all there is to them. */
+	for (uint32_t seed = 0; seed < 3000; seed++) {
+		p = pattern_random_of(seed, K_RIDGELINES);
+		again = pattern_random_v16(seed, &(enum Kind){K_RIDGELINES});
+		CHECK(p.variant != LAND_WAVES && p.ridgelines.rim_count == 0 && p.ridgelines.wave_count == 3 && again.variant != LAND_WAVES);
+	}
+	CHECK(with("\"variant\":\"waves\",", "\"backWidth\":0.4,\"inStepAt\":0.7,\"landforms\":[{\"id\":\"v\",\"waveShare\":0.25}],\"waves\":[{\"id\":\"a\"}],\"rims\":[",
+		"{\"id\":\"r%d\",\"width\":2,\"offset\":0.1,\"drop\":0.3,\"tone\":0.5,\"opacity\":0.6,\"isPlaced\":true}", 6, "]", &p) == LINK_READ);
+	CHECK(link_make(&p, 100, 1920, 1080, link) && link_read_how(link, &again) == LINK_READ && again.variant == LAND_WAVES);
+	CHECK(memcmp(&again.ridgelines, &p.ridgelines, sizeof p.ridgelines) == 0);
 	/* As much as there can be, in every way of drawing it. */
 	const char *const fills[] = {"none", "flat", "mist"}, *const hidden[] = {"cut", "covered", "shown"};
 	for (int i = 0; i < 18; i++) {
@@ -84,6 +96,32 @@ int main(void) {
 		CHECK(with("\"size\":4096,\"count\":800,\"stray\":1,\"flowShift\":0.503,\"variant\":\"range\",", "\"orbs\":[",
 			"{\"id\":\"o%d\",\"style\":\"lines\",\"fillOpacity\":0.5,\"halo\":1,\"slopeLight\":1}", 12, after, &p) == LINK_READ);
 		CHECK(draws(&p, 200, 120));
+	}
+	/* Waves and rims at both ends of all they can be, filled and not, and in pictures of any shape. */
+	const int sizes[][2] = {{1, 1}, {2, 700}, {700, 2}, {90, 400}, {200, 120}};
+	for (int i = 0; i < 48; i++) {
+		bool most = i & 1;
+		char top[200], before[900];
+		sprintf(top, "\"variant\":\"%s\",\"count\":%d,\"size\":%d,\"stray\":%d,\"height\":%d,\"flowShift\":%s,", i % 3 ? "waves" : "range",
+			i % 12 == 7 ? 800 : i % 5 + 1, most ? 4096 : 1, most, i % 5 > 0, most ? "-99.7" : "0.3");
+		sprintf(before, "\"landFill\":\"%s\",\"hiddenLines\":\"%s\",\"glowStrength\":%d,\"backWidth\":%s,\"horizonCurve\":%d,\"depth\":%d,"
+			"\"roomBeside\":%s,\"roomAbove\":%s,\"roomBelow\":%s,\"crossLineCount\":%d,\"waveDrift\":%d,\"spread\":%d,"
+			"\"waves\":[{\"id\":\"a\",\"length\":%s,\"turns\":%d,\"height\":%d},{\"id\":\"b\"}],"
+			"\"landforms\":[{\"id\":\"p\",\"height\":-1,\"waveShare\":%d},{\"id\":\"q\",\"waveShare\":%d}],\"rims\":[",
+			fills[i / 4 % 3], hidden[i / 12 % 3], i / 6 % 2 * 3, i / 3 % 2 ? "0.1" : "1", most, most, most ? "0.45" : "0", most ? "0.9" : "0",
+			most ? "0.9" : "-0.4", i % 4 * 26, most, most, most ? "4" : "0.05", most ? 120 : -120, most, most, !most);
+		char rim[160];
+		sprintf(rim, "{\"id\":\"r%%d\",\"width\":%s,\"offset\":%s,\"drop\":%d,\"opacity\":%s}", most ? "12" : "0.1", i / 8 % 2 ? "0.3" : "0", most, most ? "1" : "0.5");
+		CHECK(with(top, before, rim, 6, "]", &p) == LINK_READ);
+		CHECK(draws(&p, sizes[i % 5][0], sizes[i % 5][1]) && draws(&p, 200, 120));
+		if (i == 19) CHECK(draws(&p, 7680, 4320) && draws(&p, 1080, 1920));
+	}
+	/* Flat land with nothing on it, whatever its style, and peaks that all but aren't there, all in one place. */
+	for (int i = 0; i < 7; i++) {
+		char top[60];
+		sprintf(top, "\"height\":0,\"variant\":\"%s\",", KINDS[K_RIDGELINES].variants[i]);
+		CHECK(with(top, "\"landforms\":[],\"rims\":[{\"id\":\"a\",\"drop\":1e-300}]", "", 0, "", &p) == LINK_READ && draws(&p, 160, 90));
+		CHECK(with(top, "\"landforms\":[", "{\"id\":\"a%d\",\"height\":1e-300,\"width\":0.03}", 12, "]", &p) == LINK_READ && draws(&p, 160, 90));
 	}
 	/* Suns in the same place, and one all behind another. */
 	const char *const styles[] = {"full", "fading", "ring", "lines"};

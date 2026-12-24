@@ -17,6 +17,7 @@ typedef struct {
 	double w, h;
 	Scene scene;
 	int room, layer_room;
+	double dashes;     /* that lines of changing width have been cut into: a link's could have no end of them */
 	bool has_backdrop; /* the first item is what the others lie on */
 } Maker;
 
@@ -64,6 +65,8 @@ void add_one_line(Maker *m);
 void add_op_art(Maker *m);
 void add_city(Maker *m);
 void add_pixel_land(Maker *m);
+void add_guilloche(Maker *m);
+void add_engraving(Maker *m);
 
 /* The colour of lines a pattern draws of its own: the one chosen, if there is one. */
 static inline Rgba own_line(const Pattern *p, Rgba otherwise) {

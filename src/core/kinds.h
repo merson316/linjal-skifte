@@ -46,4 +46,14 @@ void pixel_land_throw(Pattern *pattern, uint32_t thrown, Rng *rng, bool in_set);
 enum LinkRead pixel_land_from(const Members *top, Pattern *pattern);
 void pixel_land_put(Writer *w, const Pattern *pattern);
 
+Guilloche guilloche_default(void);
+void guilloche_throw(Pattern *pattern, uint32_t thrown, Rng *rng, bool in_set);
+enum LinkRead guilloche_from(const Members *top, Pattern *pattern);
+void guilloche_put(Writer *w, const Pattern *pattern);
+
+Engraving engraving_default(void);
+void engraving_throw(Pattern *pattern, uint32_t thrown, Rng *rng, bool in_set);
+enum LinkRead engraving_from(const Members *top, Pattern *pattern);
+void engraving_put(Writer *w, const Pattern *pattern);
+
 #endif

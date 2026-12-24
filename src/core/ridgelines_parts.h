@@ -3,7 +3,8 @@
 #include "scene_parts.h"
 
 /* What the files of Ridgelines share: its land (ridgelines_land.c), its colours (ridgelines_colors.c),
- * the sky and the suns behind it (ridgelines_sky.c), and what draws them (ridgelines.c). */
+ * the sky and the suns behind it (ridgelines_sky.c), what draws them (ridgelines.c), and the rims round it
+ * (ridgelines_rims.c). */
 
 static inline double clamped(double x, double low, double high) { return fmin(fmax(x, low), high); }
 static inline double mixed(double a, double b, double t) { return a + (b - a) * t; }
@@ -27,6 +28,11 @@ typedef struct {
 	double finest; /* the finest thing worth drawing: a finer one would only look like noise */
 } Places;
 
+/* A part of a line, as places along it: 3.5 is halfway from the 4th to the 5th. */
+typedef struct {
+	double from, to;
+} Stretch;
+
 typedef struct {
 	double along;    /* from the farthest that's whole, 0, to the nearest, 1 */
 	double shown;    /* how much of it: a line comes in at the back and goes out at the front */
@@ -34,6 +40,7 @@ typedef struct {
 	double gap;      /* how far it is there to the next */
 	double *heights; /* over the flat at each place, as shares of `rise` */
 	double *ys;      /* and where that puts it */
+	Stretch span;    /* where it begins and ends: the back of the land may be narrower */
 	double crossing, apart; /* where the lines across it do: the middle one, and from one to the next */
 } Ridge;
 
@@ -41,8 +48,12 @@ typedef struct {
 	Places places;
 	Ridge *lines; /* the farthest first */
 	int count;
+	double left, right, top, bottom; /* where the land lies: its sides at the front, its horizon, and its nearest line */
 } Land;
 Land land_make(Maker *m);
+static inline double place_x(const Places *places, double at) {
+	return at == floor(at) ? places->xs[(int)at] : places->xs[0] + at * places->step;
+}
 
 /* --- Its colours --- */
 
@@ -131,6 +142,64 @@ static inline Rgba see_through(Rgba color, double share) {
 	color.a = share < 0.999 ? (uint8_t)js_round(clamped(share, 0, 1) * 255) : 255;
 	return color;
 }
+
+/* --- What shows of the land --- */
+
+#define FINER 4 /* what hides what is asked at this many places for every one a line is measured at */
+#define LONGEST_CURVE 32
+
+/* A straight piece of a line that crosses the others, or of the land's sides. */
+typedef struct {
+	Vec from, to;
+} Piece;
+
+typedef struct {
+	Stretch *stretches;
+	int stretch_count;
+	Piece *net; /* what crosses the land from this line to the next */
+	int net_count;
+	Piece sides[4]; /* the land's own, from this line to the next, and from the back's corners to the first */
+	int side_count;
+} Shown;
+
+/* The front of filled land cut out as a slab. */
+typedef struct {
+	bool has;
+	Edge top, foot; /* both from right to left */
+} Front;
+
+/* A colour some of the way along a line, or down the land under it. */
+typedef struct {
+	double share;
+	Tint color;
+} Spot;
+
+typedef struct {
+	Maker *m;
+	const Land *land;
+	const Looks *looks;
+	int last;          /* of the places */
+	uint8_t **joined;  /* of each line: which runs of places one curve can take */
+	Shown *shown;      /* of each line */
+	double *skyline;   /* where the land ends in the sky, at the finer places */
+	Spot *spots;       /* room for a line's colours */
+	bool *kept;
+	double breaks[MOST_LOTS]; /* heights where a peak's own colours begin, the lowest first */
+	int break_count;
+	Front front;
+} Drawing;
+
+/* Where a line lies between a place and the next. */
+double y_between(const double *ys, int last, int i, double t);
+uint8_t *join_runs(Arena *arena, const double *ys, int count, double tolerance, int longest);
+void add_curves(const Drawing *d, const double *ys, const uint8_t *joined, const Stretch *stretches, int count, Edges *edges);
+
+/* --- The rims round it --- */
+
+void find_sides(Drawing *d);
+void find_front(Drawing *d);
+/* `hides` is whether nearer land hides them, as far as it does the lines. */
+void add_rims(const Drawing *d, bool hides);
 
 /* --- Behind the land --- */
 

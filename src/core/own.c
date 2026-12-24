@@ -279,6 +279,8 @@ void own_throw(Pattern *p, Rng *rng, bool in_set) {
 	p->op_art = op_art_default();
 	p->city = city_default();
 	p->pixel_land = pixel_land_default();
+	p->guilloche = guilloche_default();
+	p->engraving = engraving_default();
 	if (p->kind < K_HEATMAP) return;
 	uint32_t thrown = (uint32_t)(rng_next(rng) * MOST_SEED);
 	switch (p->kind) {
@@ -289,6 +291,8 @@ void own_throw(Pattern *p, Rng *rng, bool in_set) {
 	case K_OP_ART: op_art_throw(p, rng, in_set); return;
 	case K_CITY: city_throw(p, thrown, rng, in_set); return;
 	case K_PIXEL_LAND: pixel_land_throw(p, thrown, rng, in_set); return;
+	case K_GUILLOCHE: guilloche_throw(p, thrown, rng, in_set); return;
+	case K_ENGRAVING: engraving_throw(p, thrown, rng, in_set); return;
 	default: break;
 	}
 	if (p->kind == K_INDUSTRIAL) {
