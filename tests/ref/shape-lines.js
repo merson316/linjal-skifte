@@ -72,7 +72,9 @@ export const linesOf = (shapes, w, h) => {
 			lines.push(...specksOf(shape));
 			continue;
 		}
-		if (shape.edges[0]?.color || shape.edges[0]?.width) {
+		// Of Sashiko's stitches any can be a dot with a width of its own, not only the first.
+		const hasDots = /^(Thread|Fine thread) /.test(shape.name) && shape.edges.some((edge) => edge.width);
+		if (shape.edges[0]?.color || shape.edges[0]?.width || hasDots) {
 			// A colour and width of their own: as many lines, the coolest first.
 			const styles = Map.groupBy(shape.edges, (edge) => `${edge.color}|${edge.width}`);
 			for (const edges of styles.values()) {
