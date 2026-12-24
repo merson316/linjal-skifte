@@ -17,7 +17,7 @@ The Patterns page groups its tiles as Linjal does, by how they're drawn. So Laye
   - Graphic (4): Op art, Dither, Nu Industrial, Heat map.
   - Fabric and tiles (9): Bricks, Herringbone, Chevrons, Quilt, Plaid, Scales, Arches, Weave, Sashiko.
   - Abstract (24): the rest.
-- **Each heading has Only these, Select all and Clear.** Only these ticks the patterns of that style and unticks all others. Nothing is kept until Save, as with every other choice, so Cancel takes it back.
+- **Each heading has Only these, Select all and Clear.** Only these ticks the patterns of that style and unticks all others. Nothing is kept until Save, as with every other choice, so closing and answering No to "Save your changes?" takes it back.
 - **More than one style:** Only these on the first, then Select all on the next.
 - The Colours page stays as it is [call].
 
@@ -32,5 +32,5 @@ The Patterns page groups its tiles as Linjal does, by how they're drawn. So Laye
 - `KINDS` gets a `style` beside its `family`; the page goes through the styles and `choose_group` goes by them. Within a style the tiles are in `KIND_ORDER`.
 - A pattern added later must be given a style. `docs/following-linjal.md` says so. Botanical would go in Scenes.
 - Screen readers are told which style each link is for: "Only Scenes", as with "Select all Scenes".
-- Tests: a unit test that each style has the patterns above; in `tests/win/smoke.ps1`, Only these ticks just that style, Select all adds another, and Cancel keeps what was saved.
+- Tests: a unit test that each style has the patterns above; in `tests/win/smoke.ps1`, Only these ticks just that style, Select all adds another, and closing without saving keeps what was saved.
 - The picture of the settings window in the README is taken again before the next release.

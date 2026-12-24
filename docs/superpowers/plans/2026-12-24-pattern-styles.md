@@ -14,7 +14,7 @@
 
 ## Task 2: the page (`src/win/dialog.c`, `src/win/app.h`, `tests/win/smoke.ps1`, `docs/following-linjal.md`)
 
-- [ ] `tests/win/smoke.ps1`: Only Scenes then Select all Graphic, saved, leaves `kinds=` those six; Only Abstract then Cancel leaves it so; all four Select all, saved, give all 39.
+- [ ] `tests/win/smoke.ps1`: Only Scenes then Select all Graphic, saved, leaves `kinds=` those six; Only Abstract then Close and No leaves it so; all four Select all, saved, give all 39.
 - [ ] `IDC_GROUP_ONLY 720`; the headings go by `STYLE_COUNT` and are named Scenes, Graphic, Fabric and tiles, Abstract; the link is "Only these", and "Only Scenes" and so on to screen readers. The Colours page doesn't have it.
 - [ ] `docs/following-linjal.md` step 6: give a new kind a style.
 - [ ] Build, check the size, look at the page on Windows at 100 and 200 percent, commit, push.

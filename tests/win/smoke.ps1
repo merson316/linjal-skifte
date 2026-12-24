@@ -592,7 +592,10 @@ $null = [Native]::PostMessage((Dialog), 0x111, 723, 0)
 Start-Sleep 1
 Photo (Dialog) 'only-abstract.png'
 $null = [Native]::PostMessage((Dialog), 0x111, 2, 0)
-Check ((Until { (Dialog) -eq 0 } 10) -and (Kinds) -eq 'kinds=484794433536') 'and Cancel takes Only these back'
+function Question { [Native]::FindWindow('#32770', 'Linjal: Skifte') }
+$asked = Until { (Question) -ne 0 } 5
+$null = [Native]::PostMessage((Question), 0x111, 7, 0) # No
+Check ($asked -and (Until { (Dialog) -eq 0 } 10) -and (Kinds) -eq 'kinds=484794433536') 'and closing without saving takes Only these back'
 Click-Settings 700, 701, 702, 703, 1
 Check (Until { (Kinds) -eq 'kinds=549755813887' } 5) "the four styles are all the patterns ($(Kinds))"
 $null = [Native]::PostMessage((Dialog), 0x111, 2, 0)
