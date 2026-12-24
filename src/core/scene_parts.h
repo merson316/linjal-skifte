@@ -17,6 +17,7 @@ typedef struct {
 	double w, h;
 	Scene scene;
 	int room, layer_room;
+	double dashes;     /* that lines of changing width have been cut into: a link's could have no end of them */
 	bool has_backdrop; /* the first item is what the others lie on */
 } Maker;
 

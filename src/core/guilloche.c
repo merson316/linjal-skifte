@@ -9,7 +9,11 @@
 /* The most points it's drawn with: past that its lines are laid further apart. */
 #define MOST_POINTS 60000
 /* And where a link's still have more, for lines that swing hundreds of times: the last weaves are left out. */
-#define MOST_DRAWN 400000
+#define MOST_DRAWN 250000
+/* A link's lines can swing thousands of times as wide as the picture too: past so many straight pieces, curves are drawn
+ * as one each. And past so many dashes, lines are drawn whole. */
+#define MOST_PIECES 8000000
+#define MOST_DASHES 4000000
 
 /* --- Where parts lie --- */
 
@@ -167,7 +171,9 @@ static Vec ribbon_at(const Lay *lay, double u, double v) {
 		double room = lay->lengths[high] - lay->lengths[low], s = (wanted - lay->lengths[low]) / room, r = 1 - s;
 		t = (low + s * s * (3 - 2 * s)) / steps + (r * r * s * (room / lay->speeds[low]) - r * s * s * (room / lay->speeds[high]));
 	}
-	Vec way, at = spline_at(lay, t, &way);
+	/* Where it hardly moves, a little way past an end or between two places is no end of its own speed: never further than
+	 * its length again, which is more than any line of a usual one goes. */
+	Vec way, at = spline_at(lay, clamp(t, -1, 2), &way);
 	double speed = sqrt(way.x * way.x + way.y * way.y), off = speed < STILL ? 0 : (v - 0.5) * lay->width / speed;
 	return (Vec){at.x + way.y * off, at.y - way.x * off};
 }
@@ -280,6 +286,7 @@ struct Printed {
 	double width;
 	Item even, swelling; /* lines as wide all along, and the outlines of others */
 	int room;
+	double length; /* of the even ones, about */
 	Reach points, whole; /* its points, and with two thirds of its handles */
 	Printed *next;
 };
@@ -288,6 +295,8 @@ typedef struct {
 	Maker *m;
 	Arena *arena; /* for what's worked out on the way to one part */
 	Printed *first;
+	double *pieces; /* that the whole picture's curves have been cut into */
+	double *dashes;
 } Printing;
 
 /* In thousandths, a hair more than it is: a place on a round page falls on the very middle between two of them. */
@@ -295,18 +304,26 @@ static double kept(double x) { return js_round(x * 1000 + 1e-6) / 1000 + 0.0; }
 static Vec kept_at(Vec at) { return (Vec){kept(at.x), kept(at.y)}; }
 
 /* From one of a line's points to the next, as it's kept. */
-static Curve curve_from(const LaceLine *line, int i) {
+static Curve curve_from(const Printing *to, const LaceLine *line, int i) {
 	const LacePoint *a = &line->points[i], *b = &line->points[(i + 1) % line->count];
-	Vec from = kept_at(a->at), to = kept_at(b->at);
-	if (line->straight) return (Curve){{from, from, to, to}};
+	Vec from = kept_at(a->at), end = kept_at(b->at);
+	const Curve straight = {{from, from, end, end}};
+	if (line->straight) return straight;
 	Vec out = kept_at(a->out), into = kept_at(b->into);
-	return (Curve){{from, {from.x + out.x, from.y + out.y}, {to.x + into.x, to.y + into.y}, to}};
+	const Curve curve = {{from, {from.x + out.x, from.y + out.y}, {end.x + into.x, end.y + into.y}, end}};
+	/* As many as path_curve cuts it into. */
+	const Vec *p = curve.p;
+	*to->pieces += 1 + sqrt(15 * fmax(hypot(p[0].x - 2 * p[1].x + p[2].x, p[0].y - 2 * p[1].y + p[2].y),
+		hypot(p[1].x - 2 * p[2].x + p[3].x, p[1].y - 2 * p[2].y + p[3].y)));
+	return *to->pieces > MOST_PIECES ? straight : curve;
 }
 
-static void path_curves(Maker *m, Path *path, const LaceLine *line, const Curve *curves, int count) {
+static bool is_straight(const Vec *p) { return p[0].x == p[1].x && p[0].y == p[1].y && p[2].x == p[3].x && p[2].y == p[3].y; }
+
+static void path_curves(Maker *m, Path *path, const Curve *curves, int count) {
 	for (int i = 0; i < count; i++) {
 		const Vec *p = curves[i].p;
-		if (line->straight) path_add(m, path, p[0]);
+		if (is_straight(p)) path_add(m, path, p[0]);
 		else path_curve(m, path, p[0], p[1], p[2], p[3]);
 	}
 }
@@ -329,7 +346,7 @@ static void add_stretch(Printing *to, Printed *ink, const LaceLine *line, int fr
 		shares[i] = line->has_shares ? kept(line->points[(from + i) % line->count].share) : 1;
 		is_even &= shares[i] == 1;
 		if (i == count) break;
-		curves[i] = curve_from(line, (from + i) % line->count);
+		curves[i] = curve_from(to, line, (from + i) % line->count);
 		const Vec *p = curves[i].p;
 		for (int k = 0; k < 4; k += 3) reach_to(&ink->points, p[k].x, p[k].y), reach_to(&ink->whole, p[k].x, p[k].y);
 		if (line->straight) continue;
@@ -341,8 +358,12 @@ static void add_stretch(Printing *to, Printed *ink, const LaceLine *line, int fr
 		add_strand(to->m, to->arena, &ink->swelling, &(Strand){curves, shares, count, closed, as->dash, as->gap, as->dash_from}, ink->width / 2, as->cap, false);
 		return;
 	}
+	for (int i = 0; i < count; i++) {
+		const Vec *p = curves[i].p;
+		ink->length += distance(p[0], p[1]) + distance(p[1], p[2]) + distance(p[2], p[3]);
+	}
 	Path path = {0};
-	path_curves(to->m, &path, line, curves, count);
+	path_curves(to->m, &path, curves, count);
 	if (!closed) path_add(to->m, &path, curves[count - 1].p[3]);
 	if (ink->even.chain_count == ink->room) {
 		Chain *grown = arena_alloc(to->m->arena, (size_t)(ink->room = ink->room ? ink->room * 2 : 32) * sizeof *grown);
@@ -427,13 +448,14 @@ static void add_loop(Maker *m, Item *item, Path *path, bool is_hole) {
 	add_outline(m, item, path);
 }
 
-static void path_line(Maker *m, Path *path, const LaceLine *line) {
+static void path_line(const Printing *to, Path *path, const LaceLine *line) {
+	Maker own = {.arena = to->arena};
 	const int count = line->closed ? line->count : line->count - 1;
 	for (int i = 0; i < count; i++) {
-		Curve curve = curve_from(line, i);
-		path_curves(m, path, line, &curve, 1);
+		Curve curve = curve_from(to, line, i);
+		path_curves(&own, path, &curve, 1);
 	}
-	if (!line->closed) path_add(m, path, kept_at(line->points[count].at));
+	if (!line->closed) path_add(&own, path, kept_at(line->points[count].at));
 }
 
 /* The ground under a part, a little larger than its lines. */
@@ -456,7 +478,7 @@ static void add_ground(Printing *to, const Laid *laid) {
 		for (int i = laid->woven_count - 1; i >= 0; i--)
 			if (laid->woven[i].ring == ring) gone = laid->woven[i].gone;
 		LaceLine line = edge_line(to->arena, laid->laces, ring, which[k], &laid->lay, gone, p->guilloche.relief, k ? -grown : grown);
-		path_line(&own, &paths[k], &line);
+		path_line(to, &paths[k], &line);
 	}
 	Item *item = add_item(to->m, I_FILL, p->colors[0]);
 	if (laid->lay.on == ON_RIBBON) {
@@ -468,8 +490,9 @@ static void add_ground(Printing *to, const Laid *laid) {
 }
 
 /* What covers what's under a part, and then its lines. */
-static void add_laid(Maker *m, const Laid *laid, const Inks *inks) {
-	Printing to = {m, arena_new(), NULL};
+static void add_laid(Printing *whole, const Laid *laid, const Inks *inks) {
+	Maker *m = whole->m;
+	Printing to = {m, arena_new(), NULL, whole->pieces, whole->dashes};
 	const LacePart *part = laid->part;
 	const Pattern *p = m->p;
 	if (part->is_backed && laid->lay.on != ON_FIELD && laid->rings.count) add_ground(&to, laid);
@@ -499,7 +522,8 @@ static void add_laid(Maker *m, const Laid *laid, const Inks *inks) {
 			add_seen(&to, ink, &line);
 		}
 	}
-	for (const Printed *ink = to.first; ink; ink = ink->next) {
+	for (Printed *ink = to.first; ink; ink = ink->next) {
+		if (ink->even.dash > 0 && (*to.dashes += ink->length / (ink->even.dash + ink->even.gap)) > MOST_DASHES) ink->even.dash = ink->even.gap = 0;
 		const Paint *paint = ink->stop_count > 1 && !p->finish.has_line_color && (ink->swelling.shape.n || ink->even.chain_count) ? paint_of(m, ink, laid) : NULL;
 		const Item *const drawn[] = {&ink->swelling, &ink->even};
 		for (int i = 0; i < 2; i++) {
@@ -517,20 +541,18 @@ static void add_laid(Maker *m, const Laid *laid, const Inks *inks) {
 }
 
 /* The ground over what's outside a border, up to the picture's edge and a little past it. */
-static void add_outside(Maker *m, const LacePart *border, const Frame *f) {
+static void add_outside(Printing *to, const LacePart *border, const Frame *f) {
 	static const LineRing WHOLE = {.at = {0.5, 1}, .pace = 1};
-	Arena *arena = arena_new();
-	Maker own = {.arena = arena};
+	Maker *m = to->m, own = {.arena = to->arena};
 	Lay lay = lay_border(border, f);
 	/* Half as far out as the border's own ground, so the two overlap and no hairline shows between them. */
-	LaceLine side = edge_line(arena, &m->p->guilloche.laces, &WHOLE, 1, &lay, 0, 1, m->p->size / 2 / lay.width);
+	LaceLine side = edge_line(to->arena, &m->p->guilloche.laces, &WHOLE, 1, &lay, 0, 1, m->p->size / 2 / lay.width);
 	Path box = {0}, hole = {0};
 	for (int i = 0; i < 4; i++) path_add(&own, &box, (Vec){i == 1 || i == 2 ? m->w + 2 : -2, i > 1 ? m->h + 2 : -2});
-	path_line(&own, &hole, &side);
+	path_line(to, &hole, &side);
 	Item *item = add_item(m, I_FILL, m->p->colors[0]);
 	add_loop(m, item, &box, false);
 	add_loop(m, item, &hole, true);
-	arena_free(arena);
 }
 
 /* A light across the picture. On a dark ground it's white that brightens what's bright and leaves the dark nearly as it
@@ -645,17 +667,18 @@ void add_guilloche(Maker *m) {
 			}
 		}
 	}
-	double points = 0, drawn = 0;
+	double points = 0, drawn = 0, pieces = 0, dashes = 0;
+	Printing to = {m, arena, NULL, &pieces, &dashes};
 	for (int i = 0; i < count; i++) points += weave_part(arena, p, &laid[i], flow, 1);
 	for (int i = 0; i < count && points > MOST_POINTS; i++) weave_part(arena, p, &laid[i], flow, points / MOST_POINTS);
 	const Inks inks = {p, &g->laces, light < 0.5, mod(p->finish.color_offset, 1)};
 	for (int i = 0; i < count; i++) {
 		if (i == under_borders)
 			for (int k = 0; k < g->counts[BORDERS]; k++)
-				if (g->parts[firsts[BORDERS] + k].is_behind) add_outside(m, &g->parts[firsts[BORDERS] + k], &frame);
+				if (g->parts[firsts[BORDERS] + k].is_behind) add_outside(&to, &g->parts[firsts[BORDERS] + k], &frame);
 		for (int k = 0; k < laid[i].woven_count; k++)
 			if ((drawn += laid[i].woven[k].points) > MOST_DRAWN) laid[i].woven[k].count = 0;
-		add_laid(m, &laid[i], &inks);
+		add_laid(&to, &laid[i], &inks);
 	}
 	arena_free(arena);
 	for (int i = 0; i < g->shine_count; i++)

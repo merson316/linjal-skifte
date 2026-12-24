@@ -50,7 +50,10 @@ others, and straight rays wider than half a turn leave a hole. Skifte fills both
 with a twist, and only larger sizes or links without; all others are the same.
 
 **Links that ask for too much.** Dots or dashes less than a unit apart are drawn as a fainter line, Chevrons have at most
-about 20,000 pieces, and Dither with very many glows has softer ones. No seed gives any of these.
+about 20,000 pieces, and Dither with very many glows has softer ones. Guilloche leaves out the weaves past 250,000 points and
+draws curves past 8 million pieces as straight ones, and lines whole that would have more than 4 million dashes, or 600,000 where
+their width changes; a ribbon's lines go no further past its ends than its own length; and a link with more than 24 rings, 32
+weaves or 1,100 numbers of its own is refused. No seed gives any of these.
 
 **Dashes that a line's end cuts short** are flat in Sashiko, Ridgelines, Weave and One line, as in Linjal, and rounded in the
 older ones, which keep the pictures they've had.
