@@ -259,6 +259,38 @@ bool next_item(Reader *r, bool first, Members *m, char id[ID_ROOM], bool *more) 
 	return *more;
 }
 
+static enum LinkRead list_from(const Members *m, const OwnList *list, void *holder) {
+	Reader r;
+	Members item;
+	if (!member(m, list->name, &r)) return LINK_READ;
+	if (!next_is(&r, '[')) return LINK_NOT;
+	char id[ID_ROOM], *items = (char *)holder + list->items;
+	int count = 0;
+	bool more, read = next_item(&r, true, &item, id, &more);
+	for (; read && more; read = next_item(&r, false, &item, id, &more)) {
+		if (count == list->most) return LINK_NOT;
+		for (int i = 0; i < count; i++)
+			if (strcmp(items + (size_t)i * list->each, id) == 0) return LINK_NOT;
+		char *held = items + (size_t)count++ * list->each;
+		memcpy(held, list->usual, list->each);
+		strcpy(held, id);
+		if (list->choice) {
+			enum LinkRead known = name_of(&item, list->choice, list->names, list->name_count, (int *)(held + list->choice_at));
+			if (known != LINK_READ) return known;
+		}
+		if (!own_of(&item, &list->numbers, held)) return LINK_NOT;
+		if (list->placed_at && !flag_of(&item, "isPlaced", (bool *)(held + list->placed_at))) return LINK_NOT;
+	}
+	*(int *)((char *)holder + list->count) = count;
+	return read ? LINK_READ : LINK_NOT;
+}
+
+enum LinkRead lists_from(const Members *m, const OwnList *lists, int count, void *held) {
+	enum LinkRead read = LINK_READ;
+	for (int i = 0; i < count && read == LINK_READ; i++) read = list_from(m, &lists[i], held);
+	return read;
+}
+
 /* What only a heat map has. Skifte refuses what Linjal would. */
 static enum LinkRead heat_from(const Members *top, Heat *heat) {
 	Reader r;
@@ -615,6 +647,23 @@ void put(Writer *w, const char *format, ...) {
 void put_own(Writer *w, const OwnGroup *group, const void *held, const char *before) {
 	for (int i = 0; i < group->count; i++)
 		put(w, "%s\"%s\":%.10g", i ? "," : before, group->own[i].name, *own_at((void *)held, &group->own[i]) + 0.0);
+}
+
+void put_lists(Writer *w, const OwnList *lists, int list_count, const void *holder, const char *before) {
+	for (int k = 0; k < list_count; k++) {
+		const OwnList *list = &lists[k];
+		int count = *(const int *)((const char *)holder + list->count);
+		put(w, "%s\"%s\":[", k ? "," : before, list->name);
+		for (int i = 0; i < count; i++) {
+			const char *held = (const char *)holder + list->items + (size_t)i * list->each;
+			put(w, "%s{\"id\":\"%s\"", i ? "," : "", held);
+			if (list->choice) put(w, ",\"%s\":\"%s\"", list->choice, list->names[*(const int *)(held + list->choice_at)]);
+			put_own(w, &list->numbers, held, ",");
+			if (list->placed_at) put(w, ",\"isPlaced\":%s", *(const bool *)(held + list->placed_at) ? "true" : "false");
+			put(w, "}");
+		}
+		put(w, "]");
+	}
 }
 
 static void put_heat(Writer *w, const Heat *heat) {
