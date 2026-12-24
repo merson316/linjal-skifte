@@ -39,7 +39,7 @@ typedef struct {
 
 typedef struct {
 	enum ItemType type;
-	Rgba color;
+	Rgba color; /* `a` counts in an I_LINE */
 	double opacity;
 	Polys shape;
 	const Chain *chains;

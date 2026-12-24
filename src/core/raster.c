@@ -316,8 +316,10 @@ static void draw_chain(Band *b, const Item *item, const Chain *chain) {
 					from.y + (to.y - from.y) * next / length};
 				Vec start = started && square ? squared(a, to, pen.width) : a;
 				if (ends && square) c = squared(c, from, pen.width);
-				/* Round where the line turns a corner mid-dash, whatever its ends are. */
-				draw_span(b, &pen, start, c, along + at, round || !started, round || !ends);
+				/* Round where the line turns a corner mid-dash, whatever its ends are, but for a dash that's shorter
+				 * than it's wide: that would reach out past its ends. */
+				bool turns = item->dash >= item->width;
+				draw_span(b, &pen, start, c, along + at, round || (!started && turns), round || (!ends && turns));
 				started = false;
 			}
 			left -= next - at;
@@ -364,6 +366,8 @@ static void draw_line(Band *b, const Item *item, double w, double h) {
 	double angle = item->ramp_angle * M_PI / 180, c = cos(angle), s = sin(angle);
 	double reach = fabs(c) * w + fabs(s) * h, step = reach > 0 ? c / b->scale_x / reach : 0;
 	Ink ink = {item->color.r, item->color.g, item->color.b, 255};
+	/* One colour can be see-through itself; those of a ramp or a paint are in their place. */
+	float opacity = (float)(item->ramp_count > 1 || item->paint ? item->opacity : item->opacity * item->color.a / 255);
 	for (int row = 0; row < b->rows; row++) {
 		int low = b->line_low[row], high = b->line_high[row];
 		if (high < low) continue;
@@ -373,7 +377,7 @@ static void draw_line(Band *b, const Item *item, double w, double h) {
 		double first = reach > 0 ? (y * s + (0.5 / b->scale_x - w / 2) * c) / reach + 0.5 : 0;
 		for (int x = low; x <= high; x++) {
 			if (cover[x] <= 0) continue;
-			float share = cover[x] * (float)item->opacity;
+			float share = cover[x] * opacity;
 			if (item->ramp_count > 1) ink = ramp_at(item, first + x * step);
 			if (item->paint) {
 				ink = paint_at(b, item->paint, x, row);
