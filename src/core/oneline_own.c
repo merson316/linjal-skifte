@@ -75,24 +75,9 @@ static const LineEndDot USUAL_DOT = {.id = "d1", .size = 1};
 static const LineFocus USUAL_FOCUS = {.id = "f1", .x = 0.5, .y = 0.5, .size = 0.72, .detail = 2, .swell = 0.8};
 static const LineCompanion USUAL_COMPANION = {.id = "c1", .width = 0.25, .strength = 1};
 
-/* A list, whose items each start with their name: then what they choose of, if anything, their numbers, and
- * whether someone put them there, for those that say so. */
-typedef struct {
-	const char *name;
-	size_t items, count, each;
-	int most;
-	const void *usual;
-	OwnGroup numbers;
-	const char *choice;
-	size_t choice_at;
-	const char *const *names;
-	int name_count;
-	size_t placed_at;
-} List;
-
 #define LISTED(name, items, count, type, most, usual, numbers) \
 	name, offsetof(OneLine, items), offsetof(OneLine, count), sizeof(type), most, &usual, GROUP(numbers)
-static const List LISTS[] = {
+static const OwnList LISTS[] = {
 	{LISTED("pulses", pulses, pulse_count, LinePulse, MOST_PULSES, USUAL_PULSE, PULSE), NULL, 0, NULL, 0, 0},
 	{LISTED("sways", sways, sway_count, LineSway, MOST_OF_LINE, USUAL_SWAY, SWAY), NULL, 0, NULL, 0, 0},
 	{LISTED("swells", swells, swell_count, LineSwell, MOST_OF_LINE, USUAL_SWELL, SWELL), NULL, 0, NULL, 0, 0},
@@ -371,32 +356,6 @@ void one_line_throw(Pattern *p, uint32_t thrown, Rng *rng, bool in_set) {
 
 /* --- In links --- */
 
-static enum LinkRead list_from(const Members *m, const List *list, OneLine *line) {
-	Reader r;
-	Members item;
-	if (!member(m, list->name, &r)) return LINK_READ;
-	if (!next_is(&r, '[')) return LINK_NOT;
-	char id[ID_ROOM], *items = (char *)line + list->items;
-	int count = 0;
-	bool more, read = next_item(&r, true, &item, id, &more);
-	for (; read && more; read = next_item(&r, false, &item, id, &more)) {
-		if (count == list->most) return LINK_NOT;
-		for (int i = 0; i < count; i++)
-			if (strcmp(items + (size_t)i * list->each, id) == 0) return LINK_NOT;
-		char *held = items + (size_t)count++ * list->each;
-		memcpy(held, list->usual, list->each);
-		strcpy(held, id);
-		if (list->choice) {
-			enum LinkRead known = name_of(&item, list->choice, list->names, list->name_count, (int *)(held + list->choice_at));
-			if (known != LINK_READ) return known;
-		}
-		if (!own_of(&item, &list->numbers, held)) return LINK_NOT;
-		if (list->placed_at && !flag_of(&item, "isPlaced", (bool *)(held + list->placed_at))) return LINK_NOT;
-	}
-	*(int *)((char *)line + list->count) = count;
-	return read ? LINK_READ : LINK_NOT;
-}
-
 enum LinkRead one_line_from(const Members *top, Pattern *p) {
 	Reader r;
 	Members m;
@@ -406,8 +365,7 @@ enum LinkRead one_line_from(const Members *top, Pattern *p) {
 	int coloring = (int)line->coloring;
 	enum LinkRead read = name_of(&m, "coloring", ALONG_NAMES, ALONGS, &coloring);
 	line->coloring = (enum Along)coloring;
-	for (int i = 0; i < LIST_COUNT && read == LINK_READ; i++) read = list_from(&m, &LISTS[i], line);
-	return read;
+	return read != LINK_READ ? read : lists_from(&m, LISTS, LIST_COUNT, line);
 }
 
 /* In the order that Linjal's schema has them in. */
@@ -420,19 +378,6 @@ void one_line_put(Writer *w, const Pattern *p) {
 		if (strcmp(name, "colorRuns") == 0) put(w, ",\"coloring\":\"%s\"", ALONG_NAMES[line->coloring]);
 		put(w, "%s\"%s\":%.10g", i ? "," : "", name, *own_at((void *)line, &OWN_LINE.own[i]) + 0.0);
 	}
-	for (int k = 0; k < LIST_COUNT; k++) {
-		const List *list = &LISTS[k];
-		int count = *(const int *)((const char *)line + list->count);
-		put(w, ",\"%s\":[", list->name);
-		for (int i = 0; i < count; i++) {
-			const char *held = (const char *)line + list->items + (size_t)i * list->each;
-			put(w, "%s{\"id\":\"%s\"", i ? "," : "", held);
-			if (list->choice) put(w, ",\"%s\":\"%s\"", list->choice, list->names[*(const int *)(held + list->choice_at)]);
-			put_own(w, &list->numbers, held, ",");
-			if (list->placed_at) put(w, ",\"isPlaced\":%s", *(const bool *)(held + list->placed_at) ? "true" : "false");
-			put(w, "}");
-		}
-		put(w, "]");
-	}
+	put_lists(w, LISTS, LIST_COUNT, line, ",");
 	put(w, "}");
 }

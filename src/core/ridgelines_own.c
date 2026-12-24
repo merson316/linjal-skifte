@@ -519,65 +519,19 @@ void ridgelines_throw(Pattern *p, uint32_t thrown, Rng *rng, bool in_set) {
 
 /* --- In a link --- */
 
-/* A list of things that each start with their name: what they're called, where they and how many there are
- * of them are kept, and what one is made of. */
-typedef struct {
-	const char *name;
-	size_t at, count, size;
-	int most;
-	const OwnGroup *own;
-	const void *usual;
-	/* One of some names that it has before the rest, if there are any, and whether someone put it there, if that's kept. */
-	const char *choice;
-	const char *const *choices;
-	int choice_count;
-	size_t choice_at, placed_at;
-} List;
-
 #define LIST(name, field, number, type, most, own, usual, ...) \
-	{name, offsetof(Ridgelines, field), offsetof(Ridgelines, number), sizeof(type), most, &own, &usual, __VA_ARGS__}
+	{name, offsetof(Ridgelines, field), offsetof(Ridgelines, number), sizeof(type), most, &usual, own, __VA_ARGS__}
 enum { FORMS, WAVES, RIMS, BANDS, LIGHTS, ORBS, LISTS };
-static const List THINGS[LISTS] = {
+static const OwnList THINGS[LISTS] = {
 	LIST("landforms", landforms, landform_count, Landform, MOST_LANDFORMS, OWN_LANDFORM, USUAL_FORM,
-		"shape", SHAPE_NAMES, 2, offsetof(Landform, shape), offsetof(Landform, is_placed)),
-	LIST("waves", waves, wave_count, LineWave, MOST_LINE_WAVES, OWN_WAVE, USUAL_WAVE, NULL, NULL, 0, 0, offsetof(LineWave, is_placed)),
-	LIST("rims", rims, rim_count, Rim, MOST_RIMS, OWN_RIM, USUAL_RIM, NULL, NULL, 0, 0, offsetof(Rim, is_placed)),
-	LIST("peakBands", peak_bands, band_count, PeakBand, MOST_LOTS, OWN_BAND, USUAL_BAND, NULL, NULL, 0, 0, 0),
-	LIST("lights", lights, light_count, SideLight, MOST_LOTS, OWN_LIGHT, USUAL_LIGHT, NULL, NULL, 0, 0, 0),
+		"shape", offsetof(Landform, shape), SHAPE_NAMES, 2, offsetof(Landform, is_placed)),
+	LIST("waves", waves, wave_count, LineWave, MOST_LINE_WAVES, OWN_WAVE, USUAL_WAVE, NULL, 0, NULL, 0, offsetof(LineWave, is_placed)),
+	LIST("rims", rims, rim_count, Rim, MOST_RIMS, OWN_RIM, USUAL_RIM, NULL, 0, NULL, 0, offsetof(Rim, is_placed)),
+	LIST("peakBands", peak_bands, band_count, PeakBand, MOST_LOTS, OWN_BAND, USUAL_BAND, NULL, 0, NULL, 0, 0),
+	LIST("lights", lights, light_count, SideLight, MOST_LOTS, OWN_LIGHT, USUAL_LIGHT, NULL, 0, NULL, 0, 0),
 	LIST("orbs", orbs, orb_count, Orb, MOST_ORBS, OWN_ORB, USUAL_ORB,
-		"style", ORB_NAMES, 4, offsetof(Orb, style), offsetof(Orb, is_placed)),
+		"style", offsetof(Orb, style), ORB_NAMES, 4, offsetof(Orb, is_placed)),
 };
-
-/* One of a list, whose id was read before. */
-static enum LinkRead item_from(const Members *m, const List *list, char *item) {
-	if (list->choice) {
-		int named = 0;
-		enum LinkRead read = name_of(m, list->choice, list->choices, list->choice_count, &named);
-		if (read != LINK_READ) return read;
-		*(unsigned *)(void *)(item + list->choice_at) = (unsigned)named;
-	}
-	return own_of(m, list->own, item) && (!list->placed_at || flag_of(m, "isPlaced", (bool *)(item + list->placed_at))) ? LINK_READ : LINK_NOT;
-}
-
-static enum LinkRead list_from(Reader *from, Ridgelines *r, const List *list) {
-	char *items = (char *)r + list->at, id[ID_ROOM];
-	Members item;
-	if (!next_is(from, '[')) return LINK_NOT;
-	int count = 0;
-	bool more, read = next_item(from, true, &item, id, &more);
-	for (; read && more; read = next_item(from, false, &item, id, &more)) {
-		if (count == list->most) return LINK_NOT;
-		for (int i = 0; i < count; i++)
-			if (strcmp(items + (size_t)i * list->size, id) == 0) return LINK_NOT;
-		char *one = items + (size_t)count++ * list->size;
-		memcpy(one, list->usual, list->size);
-		strcpy(one, id);
-		enum LinkRead known = item_from(&item, list, one);
-		if (known != LINK_READ) return known;
-	}
-	*(int *)(void *)((char *)r + list->count) = count;
-	return read ? LINK_READ : LINK_NOT;
-}
 
 enum LinkRead ridgelines_from(const Members *top, Pattern *p) {
 	static const OwnGroup *const groups[] = {&OWN_LAND, &OWN_WIDTHS, &OWN_PEAK_LINE, &OWN_HAZE, &OWN_LIT};
@@ -599,27 +553,14 @@ enum LinkRead ridgelines_from(const Members *top, Pattern *p) {
 	r->colors_by = (enum LandColors)colors;
 	r->land_fill = (enum LandFill)fill;
 	for (int list = 0; list < LISTS; list++) {
-		if (!member(&m, THINGS[list].name, &from) || (list == FORMS && read_word(&from, "null"))) continue;
-		enum LinkRead read = list_from(&from, r, &THINGS[list]);
+		if (list == FORMS && member(&m, THINGS[FORMS].name, &from) && read_word(&from, "null")) continue;
+		enum LinkRead read = lists_from(&m, &THINGS[list], 1, r);
 		if (read != LINK_READ) return read;
 	}
 	return LINK_READ;
 }
 
-static void put_list(Writer *w, const Ridgelines *r, int which) {
-	const List *list = &THINGS[which];
-	const char *item = (const char *)r + list->at;
-	int count = *(const int *)(const void *)((const char *)r + list->count);
-	put(w, "\"%s\":[", list->name);
-	for (int i = 0; i < count; i++, item += list->size) {
-		put(w, "%s{\"id\":\"%s\"", i ? "," : "", item);
-		if (list->choice) put(w, ",\"%s\":\"%s\"", list->choice, list->choices[*(const unsigned *)(const void *)(item + list->choice_at)]);
-		put_own(w, list->own, item, ",");
-		if (list->placed_at) put(w, ",\"isPlaced\":%s", *(const bool *)(item + list->placed_at) ? "true" : "false");
-		put(w, "}");
-	}
-	put(w, "]");
-}
+static void put_list(Writer *w, const Ridgelines *r, int which) { put_lists(w, &THINGS[which], 1, r, ""); }
 
 /* In the order that Linjal's schema has them in. */
 void ridgelines_put(Writer *w, const Pattern *p) {
