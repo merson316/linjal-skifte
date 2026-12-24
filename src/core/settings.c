@@ -172,10 +172,16 @@ void recent_add(Recent *recent, uint64_t seed) {
 
 Pattern settings_pick_unlike(const Settings *s, uint64_t seed, const uint64_t *others, int count,
 	uint64_t *used) {
-	Pattern other[OTHERS_MOST], best = {0};
+	/* Not the patterns themselves: so many are more than Windows has a stack for. */
+	struct { int kind, set; } other[OTHERS_MOST];
+	Pattern best = {0};
 	if (count > OTHERS_MOST) count = OTHERS_MOST;
 	uint64_t unused;
-	for (int i = 0; i < count; i++) other[i] = settings_pick(s, others[i], &unused);
+	for (int i = 0; i < count; i++) {
+		best = settings_pick(s, others[i], &unused);
+		other[i].kind = (int)best.kind;
+		other[i].set = best.set;
+	}
 	Rng rng = rng_make((double)(uint32_t)seed * 31 + 11);
 	int least = -1;
 	for (int i = 0; i < TRIES && least != 0; i++) {
@@ -184,7 +190,7 @@ Pattern settings_pick_unlike(const Settings *s, uint64_t seed, const uint64_t *o
 		int alike = 0;
 		/* The kind shows more than the colours do. */
 		for (int k = 0; k < count; k++)
-			alike += (count - k) * (2 * (p.kind == other[k].kind) + (p.set == other[k].set));
+			alike += (count - k) * (2 * ((int)p.kind == other[k].kind) + (p.set == other[k].set));
 		if (least < 0 || alike < least) {
 			least = alike;
 			best = p;

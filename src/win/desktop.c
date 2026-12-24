@@ -783,7 +783,7 @@ static int one_shown(Shown shown[], uint64_t seed, int shape) {
 }
 
 /* The patterns that the monitors show now, each once for a size. */
-static int shown_now(Shown shown[MOST_MONITORS], int shape) {
+static int all_shown(Shown shown[MOST_MONITORS], int shape) {
 	IDesktopWallpaper *desktop = open_desktop();
 	if (!desktop) return 0;
 	Settings settings = store_load();
@@ -818,6 +818,13 @@ static int shown_now(Shown shown[MOST_MONITORS], int shape) {
 	return count;
 }
 
+/* One, or what the monitors show now; to be freed. So many are too large for a stack. */
+static Shown *shown_now(const uint64_t *seed, int shape, int *count) {
+	Shown *shown = calloc(seed ? 1 : MOST_MONITORS, sizeof *shown);
+	*count = !shown ? 0 : seed ? one_shown(shown, *seed, shape) : all_shown(shown, shape);
+	return shown;
+}
+
 /* Draws one large into a new file in a folder. */
 static bool save_large(const Shown *shown, const wchar_t *folder, wchar_t path[PATH_ROOM]) {
 	int longer = shown->w > shown->h ? shown->w : shown->h;
@@ -850,11 +857,12 @@ bool desktop_save_pictures(const uint64_t *seed) {
 	int length = _snwprintf(folder, PATH_ROOM, L"%ls\\" APP_NAME, found);
 	com_free(found);
 	if (length < 0 || length >= PATH_ROOM) return false;
-	Shown shown[MOST_MONITORS];
-	int shape = (seed ? store_shared() : store_load()).save_shape, count = seed ? one_shown(shown, *seed, shape) : shown_now(shown, shape);
+	int count;
+	Shown *shown = shown_now(seed, (seed ? store_shared() : store_load()).save_shape, &count);
 	if (count) CreateDirectoryW(folder, NULL);
 	bool all = count > 0;
 	for (int i = 0; i < count && all; i++) all = save_large(&shown[i], folder, path);
+	free(shown);
 	if (all) show_file(path);
 	return all;
 }
@@ -888,9 +896,12 @@ static bool copy_text(const char *text) {
 }
 
 bool desktop_copy_picture(const uint64_t *seed) {
-	Shown shown[MOST_MONITORS];
-	int count = seed ? one_shown(shown, *seed, SAVE_AS_MONITOR) : shown_now(shown, SAVE_AS_MONITOR), at = 0;
-	if (!count) return false;
+	int count, at = 0;
+	Shown *shown = shown_now(seed, SAVE_AS_MONITOR, &count);
+	if (!count) {
+		free(shown);
+		return false;
+	}
 	/* There's room for one: the main monitor's. */
 	for (int i = 0; i < count; i++)
 		if (shown[i].main) at = i;
@@ -913,6 +924,7 @@ bool desktop_copy_picture(const uint64_t *seed) {
 		}
 	}
 	free(pixels);
+	free(shown);
 	if (header) GlobalUnlock(memory);
 	if (drawn) return copy(CF_DIB, memory);
 	if (memory) GlobalFree(memory);
@@ -920,8 +932,8 @@ bool desktop_copy_picture(const uint64_t *seed) {
 }
 
 int desktop_copy_links(const uint64_t *seed) {
-	Shown shown[MOST_MONITORS];
-	int count = seed ? one_shown(shown, *seed, SAVE_AS_MONITOR) : shown_now(shown, SAVE_AS_MONITOR);
+	int count;
+	Shown *shown = shown_now(seed, SAVE_AS_MONITOR, &count);
 	char *text = calloc((size_t)count + 1, LINK_ROOM + 2);
 	bool done = text && count > 0;
 	for (int i = 0; i < count && done; i++) {
@@ -931,6 +943,7 @@ int desktop_copy_links(const uint64_t *seed) {
 		if (done) strcat(text, link);
 	}
 	done = done && copy_text(text);
+	free(shown);
 	free(text);
 	return done ? count : 0;
 }
