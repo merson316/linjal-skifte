@@ -116,7 +116,7 @@ export const linesOf = (shapes, w, h) => {
 		const { fill, stroke, opacity, dots, glow } = shape;
 		if (glow.enabled) lines.push(["glow", glow.radius, glow.strength]);
 		if (dots.enabled) {
-			lines.push(["dots", full(dots.color), dots.shape, dots.size, shape.points.length,
+			lines.push(["dots", full(dots.color), dots.shape, dots.size, ...(dots.shape === "pill" ? [dots.stretch, shape.blend] : []), shape.points.length,
 				...["x", "y"].map((k) => shape.points.reduce((sum, p, i) => sum + p[k] * ((i % 7) + 1), 0) / 1000)]);
 			continue;
 		}

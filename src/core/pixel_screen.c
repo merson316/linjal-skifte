@@ -230,12 +230,6 @@ int ramp_of(const Land *l, int paint, int haze) {
 
 /* --- The screen --- */
 
-static int bayer(int side, int x, int y) {
-	static const uint8_t add[2][2] = {{0, 2}, {3, 1}};
-	int half = side / 2;
-	return half ? bayer(half, x % half, y % half) * 4 + add[y / half][x / half] : 0;
-}
-
 void set_thresholds(Land *l) {
 	int grid = l->land->grid, side = grid == GRID_CHECKS ? 2 : grid == GRID_FINE ? 4 : 8;
 	for (int y = 0; y < 8; y++)

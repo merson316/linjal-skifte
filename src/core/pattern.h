@@ -38,7 +38,8 @@ enum Style { STYLE_SCENES, STYLE_GRAPHIC, STYLE_FABRIC, STYLE_ABSTRACT, STYLE_CO
 enum Coloring { C_GRADIENT, C_PALETTE, C_FACETS, C_TILED };
 enum Shape { G_LINEAR, G_RADIAL, G_CONIC, G_SPIRAL };
 enum Line { L_SOLID, L_DASHED, L_DOTTED };
-enum Mark { M_MIXED, M_STRIP, M_CIRCLE, M_SQUARE, M_DIAMOND, M_TRIANGLE, M_HEXAGON, M_STAR, M_CROSS, M_RING };
+enum Mark { M_MIXED, M_STRIP, M_CIRCLE, M_SQUARE, M_DIAMOND, M_TRIANGLE, M_HEXAGON, M_STAR, M_CROSS, M_RING,
+	M_PILL /* a stroke of light, of Scanlines alone: a link can't ask for one */ };
 enum Ends { E_AUTO, E_ROUND, E_SQUARE, E_FLAT };
 enum Side { S_CENTER, S_INSIDE, S_OUTSIDE };
 
