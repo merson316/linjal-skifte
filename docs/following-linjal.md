@@ -43,9 +43,9 @@ when Linjal adds one, the weekly check says so (`link-read`: other output). Then
 
 ### Exceptions
 
-**Colours of their own.** Most seeds give Nu Industrial, Sashiko, Ridgelines, Weave, One line, Op art, Isometric city, Pixel land, Engraving and Spectrogram colours made for them, as in
+**Colours of their own.** Most seeds give Nu Industrial, Sashiko, Ridgelines, Weave, One line, Op art, Isometric city, Pixel land, Engraving, Spectrogram and Scanlines colours made for them, as in
 Linjal. Skifte uses those only while all colour sets are chosen; otherwise it takes one of the chosen sets. A Spectrogram goes from quiet to loud through its colours, so a chosen set's are put in
-order after the ground, those most like it first.
+order after the ground, those most like it first. Scanlines puts it in the order a screen needs, as Linjal does (`takesColors`).
 
 **Rays.** In Linjal a twisted ray whose outline comes by the same corner twice is left out or drawn across the
 others, and straight rays wider than half a turn leave a hole. Skifte fills both. That's about 1 seed in 400

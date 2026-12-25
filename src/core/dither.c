@@ -15,8 +15,7 @@ static double wrap(double x) { return fmod(fmod(x, 1) + 1, 1); }
 
 /* --- When a speck goes on as the tone at its place rises --- */
 
-/* An ordered square of thresholds, each twice as fine as the last. */
-static int bayer(int side, int x, int y) {
+int bayer(int side, int x, int y) {
 	static const int add[2][2] = {{0, 2}, {3, 1}};
 	if (side == 1) return 0;
 	int half = side / 2;

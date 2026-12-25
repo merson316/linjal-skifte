@@ -478,8 +478,89 @@ static Vec turned_by(Vec at, Vec turned) {
 	return (Vec){at.x * turned.x - at.y * turned.y, at.x * turned.y + at.y * turned.x};
 }
 
+/* Pills are small and there can be a hundred lots of them, so only the blocks they're in are gone through. */
+static void sweep_pills(Band *b, const Item *item) {
+	const Ink ink = {item->color.r, item->color.g, item->color.b, 255};
+	const float whole = (float)(item->opacity * item->color.a / 255);
+	const int blocks = b->width / BLOCK + 1;
+	for (int row = 0; row < b->rows; row++) {
+		float *change = &b->change[(size_t)row * (b->width + 2)], sum = 0;
+		Ink *line = &b->ink[(size_t)row * b->width];
+		bool *touched = &b->touched[row * blocks];
+		if (b->high[row] < 0) continue;
+		for (int k = b->low[row] / BLOCK; k <= b->high[row] / BLOCK; k++) {
+			if (!touched[k]) {
+				sum = 0;
+				continue;
+			}
+			touched[k] = false;
+			for (int x = k * BLOCK, end = x + BLOCK < b->width ? x + BLOCK : b->width; x < end; x++) {
+				sum += change[x];
+				change[x] = 0;
+				float share = fabsf(sum);
+				if (share < 1e-5f) continue;
+				if (share > 1) share = 1;
+				share *= whole;
+				if (item->blend == BLEND_OVER) {
+					lay(&line[x], ink, share);
+					continue;
+				}
+				const Ink under = line[x];
+				Ink laid = {under.r * ink.r / 255, under.g * ink.g / 255, under.b * ink.b / 255, 255};
+				if (item->blend == BLEND_SCREEN)
+					laid = (Ink){under.r + ink.r - laid.r, under.g + ink.g - laid.g, under.b + ink.b - laid.b, 255};
+				lay(&line[x], laid, share);
+			}
+		}
+		change[b->width] = change[b->width + 1] = 0;
+	}
+}
+
+/* Strokes whose sides are all but straight and whose ends taper. */
+static void draw_pills(Band *b, const Item *item) {
+	enum { MOST_STEPS = 16 };
+	const double near = hypot(item->turned.x, item->turned.y), grown = near > 0 ? near : 1;
+	double rx = item->size / 2 * b->scale_x * grown, ry = item->size * item->stretch / 2 * b->scale_y * grown;
+	const int steps = (int)fmin(fmax(ceil(sqrt(fmin(rx, ry) * 7.5)), 2), MOST_STEPS), n = steps * 4, blocks = b->width / BLOCK + 1;
+	Vec outline[4 * MOST_STEPS], spot[4 * MOST_STEPS];
+	for (int i = 0; i < steps; i++) {
+		/* A quarter, from the top to the widest, and the same the other ways. */
+		const double t = (double)i / steps, u = 1 - t;
+		const double x = rx * (3 * u * u * t * 0.7 + 3 * u * t * t + t * t * t), y = ry * (u * u * u + 3 * u * u * t + 3 * u * t * t * 0.9);
+		outline[i] = (Vec){x, -y};
+		outline[2 * steps + i] = (Vec){-x, y};
+		if (!i) continue;
+		outline[2 * steps - i] = (Vec){x, y};
+		outline[4 * steps - i] = (Vec){-x, -y};
+	}
+	outline[steps] = (Vec){rx, 0};
+	outline[3 * steps] = (Vec){-rx, 0};
+	if (near > 0) {
+		/* Turned as well, by a crop, they reach as far as the corners of the box they're in. */
+		const Vec way = {item->turned.x / near, item->turned.y / near};
+		for (int k = 0; k < n; k++) outline[k] = turned_by(outline[k], way);
+		const double across = fabs(rx * way.x) + fabs(ry * way.y), down = fabs(rx * way.y) + fabs(ry * way.x);
+		rx = across, ry = down;
+	}
+	clear_rows(b);
+	for (int i = 0; i < item->spot_count; i++) {
+		const Vec at = {item->spots[i].x * b->scale_x, item->spots[i].y * b->scale_y - b->top};
+		if (at.y + ry <= 0 || at.y - ry >= b->rows || at.x + rx <= 0 || at.x - rx >= b->width) continue;
+		for (int k = 0; k < n; k++) spot[k] = (Vec){at.x + outline[k].x, at.y + outline[k].y};
+		for (int k = 0; k < n; k++) add_side(b, spot[k], spot[k + 1 < n ? k + 1 : 0]);
+		const int low = (int)fmax(at.x - rx, 0) / BLOCK, high = (int)fmin(at.x + rx + 1, b->width) / BLOCK;
+		for (int row = (int)fmax(at.y - ry, 0); row < b->rows && row < at.y + ry; row++)
+			for (int k = low; k <= high; k++) b->touched[row * blocks + k] = true;
+	}
+	sweep_pills(b, item);
+}
+
 /* Marks alike, all together: where two meet there's no seam. */
 static void draw_dots(Band *b, const Item *item) {
+	if (item->mark == M_PILL) {
+		draw_pills(b, item);
+		return;
+	}
 	double size = item->size, half = size / 2, line = fmax(size * 0.22, 0.5), near = hypot(item->turned.x, item->turned.y);
 	const Vec turned = near > 0 ? item->turned : (Vec){1, 0};
 	double scale = sqrt(b->scale_x * b->scale_y) * (near > 0 ? near : 1);

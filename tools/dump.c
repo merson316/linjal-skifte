@@ -20,7 +20,7 @@ static const char *const COLORINGS[] = {"gradient", "palette", "facets", "tiled"
 static const char *const SHAPES[] = {"linear", "radial", "conic", "spiral"};
 static const char *const LINES[] = {"solid", "dashed", "dotted"};
 static const char *const MARKS[] = {"mixed", "strip", "circle", "square", "diamond", "triangle",
-	"hexagon", "star", "cross", "ring"};
+	"hexagon", "star", "cross", "ring", "pill"};
 static const char *const CAPS[] = {"butt", "round", "square"};
 
 static void print_color(Rgba c) { printf(" #%02x%02x%02x%02x", c.r, c.g, c.b, c.a); }
@@ -397,7 +397,9 @@ static void print_item(const Item *item, double share, enum Kind kind) {
 		printf("dots");
 		print_color(item->color);
 		double near = hypot(item->turned.x, item->turned.y);
-		printf(" %s %.17g %d %.17g %.17g\n", MARKS[item->mark], item->size * (near > 0 ? near : 1), item->spot_count, sums.x, sums.y);
+		printf(" %s %.17g", MARKS[item->mark], item->size * (near > 0 ? near : 1));
+		if (item->mark == M_PILL) printf(" %.17g %s", item->stretch, (const char *[]){"normal", "screen", "multiply"}[item->blend]);
+		printf(" %d %.17g %.17g\n", item->spot_count, sums.x, sums.y);
 		return;
 	}
 	if (item->type == I_SPECKS && kind == K_SPECTROGRAM) {

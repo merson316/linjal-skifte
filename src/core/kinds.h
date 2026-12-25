@@ -70,5 +70,8 @@ Scanlines scanlines_default(void);
 void scanlines_throw(Pattern *pattern, uint32_t thrown, Rng *rng, bool in_set);
 enum LinkRead scanlines_from(const Members *top, Pattern *pattern);
 void scanlines_put(Writer *w, const Pattern *pattern);
+/* Puts colours that weren't made for it in the order a screen takes them in: the one that stands out most against the
+ * ground is its light, and the one that does least hangs under that. */
+void scanlines_take_colors(Pattern *pattern);
 
 #endif

@@ -17,6 +17,9 @@ enum ItemType {
 	I_PIXELS,    /* squares side by side in rows, each in one of a few colours */
 };
 
+/* How a colour is laid over what's under it: covering it, or adding light to it or taking some away. */
+enum Blend { BLEND_OVER, BLEND_SCREEN, BLEND_MULTIPLY };
+
 enum Cap { CAP_BUTT, CAP_ROUND, CAP_SQUARE };
 
 typedef struct {
@@ -67,6 +70,8 @@ typedef struct {
 	const Polys *within;     /* a line only shows inside these outlines, if there are any */
 	enum Mark mark;
 	double size; /* of dots, across */
+	double stretch; /* how many times as tall as that a pill is */
+	enum Blend blend; /* of pills */
 	const Vec *spots;
 	const Speck *specks;
 	int spot_count; /* of either */

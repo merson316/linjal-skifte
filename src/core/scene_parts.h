@@ -93,6 +93,9 @@ static inline Rgba mark_ramp(const Pattern *p, double share) {
 	return color_ramp(mark_colors(p), mark_count(p), share);
 }
 
+/* An ordered square of thresholds, each twice as fine as the last. */
+int bayer(int side, int x, int y);
+
 /* A smooth field of noise, about 0 to 1 anywhere, with hills `scale` apart. */
 typedef struct {
 	double *values, scale, gain, whole;
