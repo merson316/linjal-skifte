@@ -4,6 +4,7 @@
 #include <stdio.h>
 
 #include "color.h"
+#include "crop.h"
 #include "mesh.h"
 #include "num.h"
 #include "scene_parts.h"
@@ -264,7 +265,7 @@ void path_add(Maker *m, Path *path, Vec at) {
 void path_curve(Maker *m, Path *path, Vec a, Vec b, Vec c, Vec d) {
 	double bend = fmax(hypot(a.x - 2 * b.x + c.x, a.y - 2 * b.y + c.y),
 		hypot(b.x - 2 * c.x + d.x, b.y - 2 * c.y + d.y));
-	int n = (int)fmax(ceil(sqrt(bend * 0.75 / 0.05)), 1);
+	int n = (int)fmax(ceil(sqrt(bend * 0.75 / 0.05 * m->zoom)), 1);
 	for (int i = 0; i < n; i++) {
 		double t = (double)i / n, u = 1 - t;
 		double wa = u * u * u, wb = 3 * u * u * t, wc = 3 * u * t * t, wd = t * t * t;
@@ -568,7 +569,8 @@ static Pattern with_its_own(Pattern p) {
 
 Scene scene_make(Arena *arena, const Pattern *pattern, double w, double h) {
 	Pattern own = with_its_own(*pattern);
-	Maker m = {.arena = arena, .p = &own, .w = w, .h = h,
+	const Cropping cropping = cropping_of(&own.crop, w, h);
+	Maker m = {.arena = arena, .p = &own, .w = w, .h = h, .zoom = cropping.zoom,
 		.scene = {.w = w, .h = h, .background = {0x07, 0x08, 0x0b, 255}}};
 	switch (own.kind) {
 	case K_WAVES:
@@ -607,5 +609,6 @@ Scene scene_make(Arena *arena, const Pattern *pattern, double w, double h) {
 	end_layer(&m);
 	/* Older ones keep the pictures they've had. */
 	for (int i = 0; own.kind >= V16_KIND_COUNT && i < m.scene.count; i++) m.scene.items[i].cuts_dashes = true;
+	if (cropping.crops) crop_scene(arena, &cropping, &m.scene);
 	return m.scene;
 }

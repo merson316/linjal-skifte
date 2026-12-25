@@ -18,7 +18,8 @@ Linjal's links say which version of its patterns they were made for (`"v"`), and
 as that version did, by taking it up one version at a time. Skifte draws as the Linjal in `PIN`
 does (`LINK_VERSION_FOLLOWED` in `src/core/link.h`), writes that version in its own links, and
 reads links up to `LINK_VERSION_READ`, taking each newer version's change back in `pattern_from`.
-Versions 5 to 13 and 15 to 17 only added kinds; 14 has each wave of Ridgelines say its own height.
+Versions 5 to 13 and 15 to 17 only added kinds; 14 has each wave of Ridgelines say its own height,
+where older ones shared one out (`ridgelines_from` takes them up).
 A link that's newer than that, or names a kind, style or other name Skifte doesn't know, is refused
 with a message that a newer Skifte will open it, never drawn as a guess.
 
@@ -54,7 +55,7 @@ with a twist, and only larger sizes or links without; all others are the same.
 about 20,000 pieces, and Dither with very many glows has softer ones. An Engraving's lines are
 never closer than size 4, and one that would take minutes loses its shadows first and then its last lines (`MOST_SHADED` and
 `MOST_WORK` in `src/core/engraving_parts.h`): only chains or shells by the dozen, large and under many lights, come to that. Guilloche leaves out the weaves past 250,000 points and
-draws curves past 8 million pieces as straight ones, and lines whole that would have more than 4 million dashes, or 600,000 where
+draws curves past 8 million pieces (half as many in a crop, which has them twice) as straight ones, and lines whole that would have more than 4 million dashes, or 600,000 where
 their width changes; a ribbon's lines go no further past its ends than its own length; and a link with more than 24 rings, 32
 weaves or 1,100 numbers of its own is refused. No seed gives any of these.
 
@@ -62,6 +63,9 @@ weaves or 1,100 numbers of its own is refused. No seed gives any of these.
 older ones, which keep the pictures they've had.
 
 **Ridgelines' Waves and rims** are only in links: no seed throws them, in Linjal or in Skifte.
+
+**A crop** (a part of the pattern nearer, turned and moved) is only in links too. The finished scene is moved, not its pixels
+(`src/core/crop.c`), so it's sharp however near. Dashes or dots that are too fine to draw one by one stay a fainter line in it.
 
 **Glow** reaches a little further than in a browser.
 

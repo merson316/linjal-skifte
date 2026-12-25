@@ -150,6 +150,12 @@ typedef struct {
 } Finish;
 extern const Finish USUAL_FINISH;
 
+/* Which part of a pattern shows, only from a link: nearer, turned, and moved as far as there's room, from 0 to 1.
+ * All zeroes is the whole of it. */
+typedef struct {
+	double zoom, x, y, rotation;
+} Crop;
+
 enum { LEFT_MOTION = 1, LEFT_MARGIN = 2, LEFT_FINISH = 4 };
 
 typedef struct {
@@ -172,6 +178,7 @@ typedef struct {
 	int share_count;             /* as many as there are colours, or 0 if they're all alike */
 	int set; /* which colour set the colours are from */
 	uint8_t left_out; /* of what a link had: some of these */
+	Crop crop;
 	uint32_t seed;
 	Finish finish;
 	Dither dither;

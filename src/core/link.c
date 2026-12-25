@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "crop.h"
 #include "kinds.h"
 #include "num.h"
 #include "own.h"
@@ -425,6 +426,11 @@ static enum LinkRead industrial_from(const Members *top, Industrial *n) {
 	return LINK_READ;
 }
 
+#define CROP_PART(name, field, least, most) {name, offsetof(Crop, field), least, most, 0, 0, 1, 1, 0, false}
+static const Own CROP[] = {CROP_PART("zoom", zoom, 1, 8), CROP_PART("x", x, 0, 1), CROP_PART("y", y, 0, 1),
+	CROP_PART("rotation", rotation, -1e300, 1e300)};
+static const OwnGroup OWN_CROP = {"crop.", CROP, 4};
+
 /* How it's finished: its lines, and where it is as it moves. */
 static enum LinkRead finish_from(const Members *m, Finish *f) {
 	int ends = (int)f->ends, side = (int)f->side;
@@ -481,6 +487,11 @@ static enum LinkRead pattern_from(const Members *m, int version, Pattern *p) {
 	if (own == LINK_READ && kind == K_DITHER) own = dither_from(m, &p->dither);
 	if (own == LINK_READ && kind == K_INDUSTRIAL) own = industrial_from(m, &p->industrial);
 	if (own != LINK_READ) return own;
+	Reader r;
+	Members crop;
+	p->crop = (Crop){1, 0.5, 0.5, 0};
+	if (member(m, "crop", &r) && !(read_object(&r, &crop) && own_of(&crop, &OWN_CROP, &p->crop))) return LINK_NOT;
+	p->crop.rotation = fmod(p->crop.rotation, 360);
 	if (!number_of(m, "size", 1, 1e9, &p->size) ||
 		!number_of(m, "stray", 0, 1, &p->stray) || !number_of(m, "count", 1, 1e9, &count) ||
 		!number_of(m, "height", 0, 1, &p->height) || !number_of(m, "angle", -1e9, 1e9, &p->angle) ||
@@ -488,7 +499,6 @@ static enum LinkRead pattern_from(const Members *m, int version, Pattern *p) {
 		!number_of(m, "cellGap", 0, 0.4, &p->gap) || !number_of(m, "seed", -1e15, 1e15, &seed) ||
 		!colors_of(m, p) || !shares_of(m, p, &shared) || count != (int64_t)count || seed != (int64_t)seed)
 		return LINK_NOT;
-	Reader r;
 	if (member(m, "center", &r) && !(next_is(&r, '[') && read_number(&r, &center[0]) && next_is(&r, ',') &&
 		read_number(&r, &center[1]) && next_is(&r, ']') && center[0] >= 0 && center[0] <= 1 &&
 		center[1] >= 0 && center[1] <= 1))
@@ -538,7 +548,7 @@ static enum LinkRead pattern_from(const Members *m, int version, Pattern *p) {
 	/* These go by the rest as well. */
 	switch (p->kind) {
 	case K_SASHIKO: return sashiko_from(m, p);
-	case K_RIDGELINES: return ridgelines_from(m, p);
+	case K_RIDGELINES: return ridgelines_from(m, version, p);
 	case K_WEAVE: return weave_from(m, p);
 	case K_ONE_LINE: return one_line_from(m, p);
 	case K_OP_ART: return op_art_from(m, p);
@@ -790,6 +800,10 @@ bool link_make(const Pattern *pattern, int percent, int screen_w, int screen_h, 
 	if (p.kind == K_BOTANICAL) botanical_put(&w, &p);
 	if (p.kind == K_SPECTROGRAM) spectrogram_put(&w, &p);
 	if (p.kind == K_SCANLINES) scanlines_put(&w, &p);
+	if (!crop_is_whole(&p.crop)) {
+		put_own(&w, &OWN_CROP, &p.crop, ",\"crop\":{");
+		put(&w, "}");
+	}
 	put(&w, "},\"width\":%.0f,\"height\":%.0f}", js_round(width * fit), js_round(height * fit));
 	if (w.full) return false;
 	strcpy(link, PAGE);

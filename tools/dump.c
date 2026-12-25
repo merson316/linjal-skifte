@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "core/crop.h"
 #include "core/link.h"
 #include "core/kinds.h"
 #include "core/color.h"
@@ -395,7 +396,8 @@ static void print_item(const Item *item, double share, enum Kind kind) {
 		}
 		printf("dots");
 		print_color(item->color);
-		printf(" %s %.17g %d %.17g %.17g\n", MARKS[item->mark], item->size, item->spot_count, sums.x, sums.y);
+		double near = hypot(item->turned.x, item->turned.y);
+		printf(" %s %.17g %d %.17g %.17g\n", MARKS[item->mark], item->size * (near > 0 ? near : 1), item->spot_count, sums.x, sums.y);
 		return;
 	}
 	if (item->type == I_SPECKS && kind == K_SPECTROGRAM) {
@@ -472,9 +474,13 @@ typedef struct {
 	Sums sums;
 } Run;
 
+static Cropping shown; /* where all of the grid lies in the picture, if it's cropped */
+
 static void end_run(const PixelGrid *g, Run *run, double w) {
 	double y = g->top + (run->row + 0.5) * g->cell, from = fmin(fmax(g->left + run->from * g->cell, 0), w);
-	if (run->row >= 0) add_to(&run->sums, (Vec){from, y}, (Vec){fmin(fmax(g->left + run->to * g->cell, 0), w), y});
+	Vec a = {from, y}, b = {fmin(fmax(g->left + run->to * g->cell, 0), w), y};
+	if (shown.crops) a = place_seen(&shown, a), b = place_seen(&shown, b);
+	if (run->row >= 0) add_to(&run->sums, a, b);
 }
 
 static void lay_run(const PixelGrid *g, Run *run, int row, int x, double w) {
@@ -502,7 +508,7 @@ static void print_pixels(const PixelGrid *g, double w, int before, int lines) {
 	for (int i = 0; i < g->color_count; i++) {
 		end_run(g, &runs[i], w);
 		if (before + i >= 16 && before + i < lines - 6) continue;
-		printf("line 1 %.17g butt 0 0 0", g->cell);
+		printf("line 1 %.17g butt 0 0 0", g->cell * (shown.crops ? shown.zoom : 1));
 		print_color(g->colors[i]);
 		printf(" %.17g %.17g %.17g\n", runs[i].sums.length, runs[i].sums.x, runs[i].sums.y);
 	}
@@ -590,6 +596,27 @@ static void dump_sort(void) {
 	}
 }
 
+/* A crop's cells together, whatever colours they have, and then their lines. */
+static void print_cropped_mesh(const Pattern *p) {
+	Arena *arena = arena_new();
+	Scene scene = scene_make(arena, p, 1920, 1080);
+	Sums sums = {0};
+	int cells = 0, points = 0;
+	double area = 0;
+	for (int i = 0; i < scene.count; i++) {
+		if (scene.items[i].type != I_MESH_CELL) continue;
+		Poly one = scene.items[i].shape.v[0];
+		cells++;
+		points += one.n;
+		area += poly_area(one);
+		for (int k = 0; k < one.n; k++) add_to(&sums, one.p[k], one.p[(k + 1) % one.n]);
+	}
+	printf("cells %d %d %.17g %.17g %.17g %.17g\n", cells, points, area, sums.length, sums.x, sums.y);
+	for (int i = 0; i < scene.count; i++)
+		if (scene.items[i].type == I_LINE) print_item(&scene.items[i], 1, false);
+	arena_free(arena);
+}
+
 /* What link-read.mjs prints for tests/ref/link-cases.txt: how Skifte reads and draws each link. */
 static void dump_link_read(void) {
 	static const char LETTERS[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
@@ -622,10 +649,12 @@ static void dump_link_read(void) {
 		const KindInfo *kind = &KINDS[p.kind];
 		if (kind->family == F_MESH) {
 			printf("%d %s %s\n", i++, kind->id, kind->variant_count ? kind->variants[p.variant] : "");
+			if (!crop_is_whole(&p.crop)) print_cropped_mesh(&p);
 			continue;
 		}
 		Arena *arena = arena_new();
 		Scene scene = scene_make(arena, &p, 1920, 1080);
+		shown = cropping_of(&p.crop, scene.w, scene.h);
 		printf("%d %s", i++, kind->id);
 		print_scene(&scene, p.kind);
 		arena_free(arena);

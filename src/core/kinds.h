@@ -18,7 +18,7 @@ void sashiko_put(Writer *w, const Pattern *pattern);
 
 Ridgelines ridgelines_default(void);
 void ridgelines_throw(Pattern *pattern, uint32_t thrown, Rng *rng, bool in_set);
-enum LinkRead ridgelines_from(const Members *top, Pattern *pattern);
+enum LinkRead ridgelines_from(const Members *top, int version, Pattern *pattern);
 void ridgelines_put(Writer *w, const Pattern *pattern);
 
 Weave weave_default(void);
