@@ -132,7 +132,7 @@ static void everything_at_once(void) {
 		const clock_t start = clock();
 		CHECK(is_sound(&p, 480, 270) && is_sound(&p, 300, 1) && is_sound(&p, 1, 300));
 		CHECK(draw_pattern(&p, 1920, 1080, out));
-		CHECK((clock() - start) / CLOCKS_PER_SEC < 60); /* with all the checks a test is built with */
+		CHECK((clock() - start) / CLOCKS_PER_SEC < SLOWEST);
 	}
 	/* And as a random one is, from the smallest box to the largest. */
 	for (uint32_t seed = 1; seed <= 6; seed++) {

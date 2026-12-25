@@ -55,8 +55,8 @@ static bool is_sound(double w, double h) {
 	}
 	arena_free(arena);
 	const double took = (double)(clock() - from) / CLOCKS_PER_SEC;
-	if (took > 60) printf("%s, %g by %g, %g s\n", KINDS[p.kind].variants[p.variant], w, h, took);
-	return sound && took <= 60;
+	if (took > SLOWEST) printf("%s, %g by %g, %g s\n", KINDS[p.kind].variants[p.variant], w, h, took);
+	return sound && took <= SLOWEST;
 }
 
 int main(void) {
