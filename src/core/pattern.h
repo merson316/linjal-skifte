@@ -264,6 +264,8 @@ Pattern pattern_in_set(uint64_t seed);
 #define SEED_FIRST ((uint64_t)6 << 32) /* from before Linjal had more kinds */
 #define SEED_CHANGES 6                 /* one more each time, and one more for each of those above */
 Pattern pattern_of(uint64_t seed);
+/* Only its kind, without working out the rest of it. */
+enum Kind pattern_kind_of(uint64_t seed);
 
 /* A colour's part of the whole, from 0 to 1. */
 double pattern_share(const Pattern *pattern, int color);

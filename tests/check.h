@@ -2,9 +2,8 @@
 #define CHECK_H
 #include <stdio.h>
 
-/* The seconds that one drawing may take in a test, so that none goes on for ever. The slowest take 15 with a sanitizer, but
- * more than ten times as long on some of GitHub's Intel machines, where they're as fast as elsewhere without one. */
-#define SLOWEST 300
+/* The seconds that one drawing may take in a test, so that none goes on for ever. The slowest take 15 on a busy machine. */
+#define SLOWEST 100
 
 static int check_failures;
 

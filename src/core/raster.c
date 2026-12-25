@@ -5,6 +5,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "crew.h"
+
 /* The picture is drawn a band of rows at a time, in floating point, so it takes little memory
  * besides its own. An outline is drawn by the exact share of each pixel it covers: each of its
  * sides leaves, in every row it passes, the change in cover from one pixel to the next, and
@@ -12,11 +14,17 @@
 
 #define BAND 32
 #define BLOCK 64 /* pixels of a row */
+enum { PIECE_STEPS = 24, FINER = 4, PIECE_MOST = 2 * PIECE_STEPS * FINER + 4 };
 
 /* A colour, or where little is drawn yet the part of it there: `a` is how much is covered, to 255. */
 typedef struct {
 	float r, g, b, a;
 } Ink;
+
+/* fmin and fmax for what's done for each piece of each line: those are calls into the C library, which take longer than
+ * all the rest. The second is given back if the first isn't a number. */
+static inline double least(double a, double b) { return a < b ? a : b; }
+static inline double most(double a, double b) { return a > b ? a : b; }
 
 static inline void lay(Ink *at, Ink ink, float share) {
 	at->r += (ink.r - at->r) * share;
@@ -39,13 +47,15 @@ typedef struct {
 	Ink *spare; /* for what's drawn by itself before it's laid over the rest, if anything is */
 	Ink *apart; /* and for several layers that are see-through together */
 	int finer;  /* how many times more steps round things have: a crop's can be very large */
+	Vec round[PIECE_STEPS * FINER + 1]; /* half a circle in so many steps, kept as pieces of a line all have the same */
+	int round_steps;
 } Band;
 
 /* A piece of a side within one row and within the width, `height` of the row long: below 0
  * when the side runs up. */
 static void add_in_row(Band *b, int row, double x0, double x1, double height) {
 	float *change = &b->change[(size_t)row * (b->width + 2)];
-	double left = fmin(x0, x1), right = fmax(x0, x1);
+	double left = least(x0, x1), right = most(x0, x1);
 	int first = (int)left, last = (int)ceil(right);
 	if (last <= first) last = first + 1;
 	if (first < b->low[row]) b->low[row] = first;
@@ -59,7 +69,7 @@ static void add_in_row(Band *b, int row, double x0, double x1, double height) {
 	/* Across several pixels: how much lies left of each pixel's right edge, less the last's. */
 	double per = height / (right - left), before = 0, done = 0;
 	for (int x = first; x < last; x++) {
-		double from = fmax(left, x), to = fmin(right, x + 1);
+		double from = most(left, x), to = least(right, x + 1);
 		double part = (to - from) * per;
 		double area = done + part * (x + 1 - (from + to) / 2);
 		change[x] += (float)(area - before);
@@ -84,7 +94,7 @@ static bool cut_at(Band *b, Vec from, Vec to, double at) {
 static void add_side(Band *b, Vec from, Vec to) {
 	/* No row is where a place that isn't a number is. None should come, but it would be written outside the band. */
 	if (!isfinite(from.x + from.y + to.x + to.y)) return;
-	if (from.y == to.y || fmax(from.y, to.y) <= 0 || fmin(from.y, to.y) >= b->rows) return;
+	if (from.y == to.y || most(from.y, to.y) <= 0 || least(from.y, to.y) >= b->rows) return;
 	/* What's beyond the left edge still covers all to its right, so it runs down the edge. */
 	if (cut_at(b, from, to, 0) || cut_at(b, from, to, b->width)) return;
 	bool up = from.y > to.y;
@@ -94,9 +104,9 @@ static void add_side(Band *b, Vec from, Vec to) {
 	if (c.y > b->rows) c = (Vec){c.x - (c.y - b->rows) * slope, b->rows};
 	if (c.y <= a.y) return;
 	for (int row = (int)a.y; row < c.y && row < b->rows; row++) {
-		double y0 = fmax(a.y, row), y1 = fmin(c.y, row + 1);
-		double x0 = fmin(fmax(a.x + (y0 - a.y) * slope, 0), b->width);
-		double x1 = fmin(fmax(a.x + (y1 - a.y) * slope, 0), b->width);
+		double y0 = most(a.y, row), y1 = least(c.y, row + 1);
+		double x0 = least(most(a.x + (y0 - a.y) * slope, 0), b->width);
+		double x1 = least(most(a.x + (y1 - a.y) * slope, 0), b->width);
 		if (y1 <= y0) continue;
 		add_in_row(b, row, x0, x1, up ? y0 - y1 : y1 - y0);
 	}
@@ -113,8 +123,8 @@ static void clear_rows(Band *b) {
 static void add_outline(Band *b, const Vec *p, int n, double scale_x, double scale_y) {
 	double low = INFINITY, high = -INFINITY;
 	for (int i = 0; i < n; i++) {
-		low = fmin(low, p[i].y);
-		high = fmax(high, p[i].y);
+		low = least(p[i].y, low);
+		high = most(p[i].y, high);
 	}
 	if (low * scale_y >= b->top + b->rows || high * scale_y <= b->top) return;
 	for (int i = 0; i < n; i++) {
@@ -217,22 +227,26 @@ static void finish_cells(Band *b) {
 	memset(b->cover, 0, (size_t)b->width * b->rows * sizeof(float));
 }
 
-enum { PIECE_STEPS = 24, FINER = 4, PIECE_MOST = 2 * PIECE_STEPS * FINER + 4 };
-
 /* A straight piece of a line, in pixels, as wide as given at each end, and with either round or cut
  * straight: its outline. */
-static int piece_outline(const Band *b, Vec p[PIECE_MOST], Vec from, Vec to, const double widths[2], bool round_from, bool round_to) {
-	double reach = fmax(widths[0], widths[1]) / 2, length = hypot(to.x - from.x, to.y - from.y);
+static int piece_outline(Band *b, Vec p[PIECE_MOST], Vec from, Vec to, const double widths[2], bool round_from, bool round_to) {
+	double reach = most(widths[0], widths[1]) / 2, length = hypot(to.x - from.x, to.y - from.y);
 	Vec along = length > 0 ? (Vec){(to.x - from.x) / length, (to.y - from.y) / length} : (Vec){1, 0};
-	int steps = (int)fmin(fmax(ceil(sqrt(reach) * 4), 4), PIECE_STEPS * b->finer), n = 0; /* to half a circle */
+	int steps = (int)least(most(ceil(sqrt(reach) * 4), 4), PIECE_STEPS * b->finer), n = 0; /* to half a circle */
+	if (steps != b->round_steps) {
+		b->round_steps = steps;
+		/* From a quarter turn left of the way it points to a quarter right. */
+		for (int i = 0; i <= steps; i++) {
+			double turn = M_PI * (0.5 - (double)i / steps);
+			b->round[i] = (Vec){cos(turn), sin(turn)};
+		}
+	}
 	for (int end = 0; end < 2; end++) {
 		Vec at = end ? from : to;
 		bool round = end ? round_from : round_to;
 		double side = end ? -widths[0] / 2 : widths[1] / 2;
 		for (int i = 0; i <= steps; i += round ? 1 : steps) {
-			/* From a quarter turn left of the way it points to a quarter right. */
-			double turn = M_PI * (0.5 - (double)i / steps);
-			double forward = round ? cos(turn) * side : 0, left = sin(turn) * side;
+			double forward = round ? b->round[i].x * side : 0, left = b->round[i].y * side;
 			p[n++] = (Vec){at.x + along.x * forward - along.y * left,
 				at.y + along.y * forward + along.x * left};
 		}
@@ -242,9 +256,9 @@ static int piece_outline(const Band *b, Vec p[PIECE_MOST], Vec from, Vec to, con
 
 static void draw_piece(Band *b, Vec from, Vec to, const double widths[2], bool round_from,
 	bool round_to) {
-	double reach = fmax(widths[0], widths[1]) / 2;
+	double reach = most(widths[0], widths[1]) / 2;
 	if (reach <= 0) return;
-	if (fmax(from.y, to.y) + reach <= b->top || fmin(from.y, to.y) - reach >= b->top + b->rows) return;
+	if (most(from.y, to.y) + reach <= b->top || least(from.y, to.y) - reach >= b->top + b->rows) return;
 	Vec p[PIECE_MOST];
 	int n = piece_outline(b, p, from, to, widths, round_from, round_to);
 	clear_rows(b);
@@ -333,8 +347,8 @@ static void draw_chain(Band *b, const Item *item, const Chain *chain) {
 	/* As far as its ends and corners can reach, and a little over. */
 	double reach = item->width * scale * (item->miters ? MITER_MOST : 1) + 1;
 	for (int k = 0; k < chain->n; k++) {
-		low = fmin(low, chain->p[k].y * b->scale_y);
-		high = fmax(high, chain->p[k].y * b->scale_y);
+		low = least(chain->p[k].y * b->scale_y, low);
+		high = most(chain->p[k].y * b->scale_y, high);
 	}
 	if (high + reach <= b->top || low - reach >= b->top + b->rows) return;
 	Pen pen = {item, item->width * scale, 0};
@@ -355,6 +369,8 @@ static void draw_chain(Band *b, const Item *item, const Chain *chain) {
 		Vec from = chain->p[k], to = chain->p[(k + 1) % chain->n];
 		from = (Vec){from.x * b->scale_x, from.y * b->scale_y};
 		to = (Vec){to.x * b->scale_x, to.y * b->scale_y};
+		/* Most of a long line is in other bands. Only dashes and widths that change go by how far along it is. */
+		if (item->dash <= 0 && !item->widths && (most(from.y, to.y) + reach <= b->top || least(from.y, to.y) - reach >= b->top + b->rows)) continue;
 		double length = hypot(to.x - from.x, to.y - from.y), at = 0;
 		if (item->dash <= 0) {
 			bool first = !chain->closed && k == 0, last = !chain->closed && k == sides - 1;
@@ -366,7 +382,7 @@ static void draw_chain(Band *b, const Item *item, const Chain *chain) {
 		/* Past what shows, only a line that goes on round a corner has dashes left to count. */
 		const bool is_last = !chain->closed && k == sides - 1;
 		while (item->dash > 0 && at < length && !(is_last && at > shown[1])) {
-			double next = fmin(at + left, length);
+			double next = least(at + left, length);
 			bool ends = at + left <= length, stops = ends || (item->cuts_dashes && is_last);
 			if (on && (next < shown[0] || at > shown[1])) started = false;
 			else if (on) {
@@ -978,6 +994,30 @@ static void write_band(const Band *b, uint8_t *pixels, bool fades) {
 	}
 }
 
+/* A picture being drawn by several at once, each a band at a time. */
+typedef struct {
+	const Scene *scene;
+	const Glow *glows;
+	int width, height, next; /* the top of the next band that nobody has */
+	uint8_t *pixels;
+	bool fades, drawn;
+} Drawing;
+
+static void draw_bands(void *with) {
+	Drawing *to = with;
+	Band b;
+	/* Whoever has no memory for it leaves it to the others. */
+	if (band_make(&b, to->scene, to->width, to->width / to->scene->w, to->height / to->scene->h)) {
+		while ((b.top = __atomic_fetch_add(&to->next, BAND, __ATOMIC_RELAXED)) < to->height) {
+			b.rows = to->height - b.top < BAND ? to->height - b.top : BAND;
+			draw_band(&b, to->scene, to->glows);
+			write_band(&b, to->pixels, to->fades);
+		}
+		__atomic_store_n(&to->drawn, true, __ATOMIC_RELAXED);
+	}
+	band_free(&b);
+}
+
 bool raster_draw(const Scene *scene, int width, int height, uint8_t *pixels) {
 	if (width < 1 || height < 1 || width > RASTER_MOST || height > RASTER_MOST) return false;
 	Glow *glows = calloc((size_t)scene->layer_count + 1, sizeof(Glow));
@@ -991,17 +1031,11 @@ bool raster_draw(const Scene *scene, int width, int height, uint8_t *pixels) {
 		ready = glow_make(&glows[i], scene, layer, width, height, glowing);
 		fades = true;
 	}
-	Band b;
-	ready = band_make(&b, scene, width, width / scene->w, height / scene->h) && ready;
-	for (b.top = 0; ready && b.top < height; b.top += BAND) {
-		b.rows = height - b.top < BAND ? height - b.top : BAND;
-		draw_band(&b, scene, glows);
-		write_band(&b, pixels, fades);
-	}
-	band_free(&b);
+	Drawing drawing = {.scene = scene, .glows = glows, .width = width, .height = height, .pixels = pixels, .fades = fades};
+	if (ready) crew_work(draw_bands, &drawing, (height + BAND - 1) / BAND);
 	for (int i = 0; glows && i < scene->layer_count; i++) free(glows[i].v);
 	free(glows);
-	return ready;
+	return drawing.drawn;
 }
 
 /* Kinds that go by how many there are, and not by how large, need more or fewer. */
