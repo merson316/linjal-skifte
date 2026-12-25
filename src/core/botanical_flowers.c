@@ -70,11 +70,11 @@ static void draw_calyx(Drawing *d, const Thing *thing, const Facing *facing, int
 		const double angle = turned + i / 5.0 * TAU;
 		if (faces_us(&own, angle, 0.2) <= 0) keep_loop(d->arena, &sepals, petal_loop(d->arena, &own, angle, 0.36, radius * 0.03, own.reach, PETAL_POINTED));
 	}
-	put_body(d, level + PUT_BODY, (Pen){.color = color, .rim = d->rim * 0.35}, &sepals);
+	put_body(d, level + PUT_BODY, &(Pen){.color = color, .rim = d->rim * 0.35}, &sepals);
 	flat.at = (Vec){0, 0};
 	flat.heading = 0;
 	const double across = fabs(facing_at(&flat, PI / 2, radius * 0.16).y);
-	body_one(d, level + EACH_ROW + PUT_BODY, (Pen){.color = color}, round_loop(d->arena, facing->at, across, is_behind ? 0.9 : 0.72, facing->heading));
+	body_one(d, level + EACH_ROW + PUT_BODY, &(Pen){.color = color}, round_loop(d->arena, facing->at, across, is_behind ? 0.9 : 0.72, facing->heading));
 }
 
 /* The heart of a flower and the threads that stand round it, each with its grain. */
@@ -95,10 +95,10 @@ static void draw_heart(Drawing *d, const Thing *thing, const Facing *facing, int
 		keep_loop(d->arena, &grains[i % 2], round_loop(d->arena, end, dot, 1, 0));
 	}
 	if (d->own[GARDEN_DETAIL] > 0.2 && radius / d->scale > 34 && heart > 0)
-		put_at(d, level + PUT_UNDER, (Pen){.color = color_mix(color, d->ground, 0.35), .line_width = fine * 0.8}, &threads);
-	put_at(d, level + PUT_BODY, (Pen){.color = color}, &grains[0]);
-	put_at(d, level + PUT_INSIDE, (Pen){.color = color}, &grains[1]);
-	if (heart > 0) body_one(d, level + EACH_ROW + PUT_BODY, (Pen){.color = color, .rim = d->rim * 0.5}, round_loop(d->arena, middle, heart, squash, facing->heading));
+		put_at(d, level + PUT_UNDER, &(Pen){.color = color_mix(color, d->ground, 0.35), .line_width = fine * 0.8}, &threads);
+	put_at(d, level + PUT_BODY, &(Pen){.color = color}, &grains[0]);
+	put_at(d, level + PUT_INSIDE, &(Pen){.color = color}, &grains[1]);
+	if (heart > 0) body_one(d, level + EACH_ROW + PUT_BODY, &(Pen){.color = color, .rim = d->rim * 0.5}, round_loop(d->arena, middle, heart, squash, facing->heading));
 	if (d->own[GARDEN_DRAWING] == DRAWN_FLAT || heart / d->scale <= 8) return;
 	/* Its crown: strokes that run out from its middle. */
 	const double c = cos(facing->heading), s = sin(facing->heading);
@@ -112,7 +112,7 @@ static void draw_heart(Drawing *d, const Thing *thing, const Facing *facing, int
 		}
 		keep_loop(d->arena, &crown, line_straight(d->arena, ends[0], ends[1]));
 	}
-	put_at(d, level + EACH_ROW + PUT_LINES, (Pen){.color = color_mix(color, d->ground, 0.45), .line_width = fine * 0.9}, &crown);
+	put_at(d, level + EACH_ROW + PUT_LINES, &(Pen){.color = color_mix(color, d->ground, 0.45), .line_width = fine * 0.9}, &crown);
 }
 
 typedef struct {
@@ -193,7 +193,7 @@ static void draw_ring(Drawing *d, Bloom *b, int index) {
 			const double next = petals[(i + 1) % count].angle + (i == count - 1 ? TAU : 0);
 			keep_loop(d->arena, &between, petal_loop(d->arena, &facing, (petals[i].angle + next) / 2, room * 0.42, foot, reach * 0.62, PETAL_POINTED));
 		}
-		put_at(d, PUT_UNDER, (Pen){.color = ink_of(d, thing->stem->species->own[SPECIES_COLOR])}, &between);
+		put_at(d, PUT_UNDER, &(Pen){.color = ink_of(d, thing->stem->species->own[SPECIES_COLOR])}, &between);
 	}
 	for (int side = 1; side >= 0; side--) {
 		const int stage = side ? index : last * 2 + 2 - index;
@@ -220,10 +220,10 @@ static void draw_ring(Drawing *d, Bloom *b, int index) {
 					keep_loop(d->arena, &lines, line_through(d->arena, spots, 3));
 				}
 			}
-			put_body(d, level + PUT_BODY, is_apart ? (Pen){.color = front, .rim = b->own_rim} : (Pen){.color = front, .rim = b->edge_width, .rim_color = deep, .has_rim_color = true}, &outer);
-			put_body(d, level + PUT_BODY, (Pen){.color = front}, &joined);
-			put_at(d, level + PUT_INSIDE, (Pen){.color = color_mix(inside, deep, 0.8)}, &feet);
-			put_at(d, level + PUT_LINES, (Pen){.color = line, .line_width = d->fine}, &lines);
+			put_body(d, level + PUT_BODY, is_apart ? &(Pen){.color = front, .rim = b->own_rim} : &(Pen){.color = front, .rim = b->edge_width, .rim_color = deep, .has_rim_color = true}, &outer);
+			put_body(d, level + PUT_BODY, &(Pen){.color = front}, &joined);
+			put_at(d, level + PUT_INSIDE, &(Pen){.color = color_mix(inside, deep, 0.8)}, &feet);
+			put_at(d, level + PUT_LINES, &(Pen){.color = line, .line_width = d->fine}, &lines);
 		}
 	}
 }
@@ -262,7 +262,7 @@ static void draw_rings(Drawing *d, const Thing *thing, const Seat *seat) {
 	for (int i = 0; i <= thing->spot; i++)
 		if (distance(spots[i], spots[thing->spot]) < radius * 1.25) over[n++] = seat->tail[i];
 	if (n < 2) return;
-	put_one(d, top + EACH_ROW * 2 + PUT_LINES, (Pen){.color = ink_of(d, stem->species->own[SPECIES_COLOR]), .line_width = lerp(1, stem->taper, 0.85) * stem->width},
+	put_one(d, top + EACH_ROW * 2 + PUT_LINES, &(Pen){.color = ink_of(d, stem->species->own[SPECIES_COLOR]), .line_width = lerp(1, stem->taper, 0.85) * stem->width},
 		line_through(d->arena, over, n));
 }
 
@@ -285,14 +285,14 @@ static void draw_bud(Drawing *d, const Thing *thing, const Seat *seat) {
 		ribs[i] = (Rib){foot, heading + drops[i].off, -drops[i].off * 1.3, radius * drops[i].length};
 		loops[i] = drop_of(d->arena, &ribs[i], drops[i].half, 0.42, drops[i].tip, d->scale);
 	}
-	body_one(d, PUT_BODY, (Pen){.color = color_mix(color, deep, 0.45), .rim = rim}, loops[0]);
-	body_one(d, EACH_ROW + PUT_BODY, (Pen){.color = color, .rim = d->fine * 1.5, .rim_color = deep, .has_rim_color = true}, loops[1]);
+	body_one(d, PUT_BODY, &(Pen){.color = color_mix(color, deep, 0.45), .rim = rim}, loops[0]);
+	body_one(d, EACH_ROW + PUT_BODY, &(Pen){.color = color, .rim = d->fine * 1.5, .rim_color = deep, .has_rim_color = true}, loops[1]);
 	if (d->own[GARDEN_DETAIL] > 0.2 && radius / d->scale > 30) {
 		const Vec spots[] = {rib_at(&ribs[1], 0.45), rib_at(&ribs[1], 0.62), rib_at(&ribs[1], 0.8)};
-		put_one(d, EACH_ROW + PUT_LINES, (Pen){.color = color_mix(deep, d->ground, 0.2), .line_width = d->fine}, line_through(d->arena, spots, 3));
+		put_one(d, EACH_ROW + PUT_LINES, &(Pen){.color = color_mix(deep, d->ground, 0.2), .line_width = d->fine}, line_through(d->arena, spots, 3));
 	}
-	put_body(d, EACH_STAGE + PUT_BODY, (Pen){.color = green, .rim = rim * 0.35}, &(Loops){&loops[2], 2, 2});
-	body_one(d, EACH_STAGE + EACH_ROW + PUT_BODY, (Pen){.color = green, .rim = rim * 0.35}, loops[4]);
+	put_body(d, EACH_STAGE + PUT_BODY, &(Pen){.color = green, .rim = rim * 0.35}, &(Loops){&loops[2], 2, 2});
+	body_one(d, EACH_STAGE + EACH_ROW + PUT_BODY, &(Pen){.color = green, .rim = rim * 0.35}, loops[4]);
 }
 
 static Loop line_up(Drawing *d, const Rib *rib, double a, double b) {
@@ -336,10 +336,10 @@ static void draw_head(Drawing *d, const Thing *thing, const Seat *seat) {
 			for (int k = 0; k < 6; k++) keep_loop(d->arena, &rows[row], round_loop(d->arena, from_there(tip, way + k / 6.0 * TAU, each * 2.1), each * 0.92, 1, 0));
 		}
 	}
-	put_at(d, PUT_UNDER, (Pen){.color = green, .line_width = fmax(d->fine, radius * (is_spike ? 0.05 : 0.035))}, &lines);
+	put_at(d, PUT_UNDER, &(Pen){.color = green, .line_width = fmax(d->fine, radius * (is_spike ? 0.05 : 0.035))}, &lines);
 	for (int row = 0; row < 2; row++) {
-		put_body(d, row * EACH_ROW + PUT_BODY, (Pen){.color = color, .rim = d->rim * 0.4}, &rows[row]);
-		put_at(d, row * EACH_ROW + PUT_INSIDE, (Pen){.color = ink_of(d, flower->own[FLOWER_HEART_COLOR])}, &hearts[row]);
+		put_body(d, row * EACH_ROW + PUT_BODY, &(Pen){.color = color, .rim = d->rim * 0.4}, &rows[row]);
+		put_at(d, row * EACH_ROW + PUT_INSIDE, &(Pen){.color = ink_of(d, flower->own[FLOWER_HEART_COLOR])}, &hearts[row]);
 	}
 }
 

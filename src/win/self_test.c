@@ -115,9 +115,11 @@ static int settings(void) {
 	/* Its colours stay, whatever the user's own become. */
 	Settings others = mine;
 	others.own_colors[0][3] = 0x123456;
-	EXPECT(store_pick(&others, kept[0], &used).colors[3].b == 0xba);
+	got_link = store_pick(&others, kept[0], &used);
+	EXPECT(got_link.colors[3].b == 0xba);
 	EXPECT(favourites[0] == kept[0] && favourites[1] == kept[1] && store_is_favourite(seed));
-	EXPECT(store_pick(&mine, kept[0], &used).colors[3].b == 0xba && used == kept[0]);
+	got_link = store_pick(&mine, kept[0], &used);
+	EXPECT(got_link.colors[3].b == 0xba && used == kept[0]);
 	store_set_seed(monitor, kept[0]);
 	EXPECT(store_shown_are_favourites());
 	uint64_t history[LATELY_MOST];

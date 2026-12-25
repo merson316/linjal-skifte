@@ -876,19 +876,18 @@ bool raster_draw(const Scene *scene, int width, int height, uint8_t *pixels) {
 }
 
 /* Kinds that go by how many there are, and not by how large, need more or fewer. */
-static Pattern with_count_for(Pattern p, int percent) {
+static void set_count_for(Pattern *p, int percent) {
 	double more = 100.0 / percent;
-	switch (p.kind) {
+	switch (p->kind) {
 	case K_RAYS: case K_RINGS: case K_WAVES: case K_PEAKS: case K_STEPS: break;
 	case K_CHEVRONS:
-		if (p.variant == V_CLASSIC) return p;
+		if (p->variant == V_CLASSIC) return;
 		break;
 	case K_BUBBLES: case K_BLOBS: case K_WASH: case K_CONFETTI: more *= more; break;
-	default: return p;
+	default: return;
 	}
-	p.count = (int)(p.count * more + 0.5);
-	if (p.count < 2) p.count = 2;
-	return p;
+	p->count = (int)(p->count * more + 0.5);
+	if (p->count < 2) p->count = 2;
 }
 
 Pattern layout_of(const Pattern *pattern, int percent, int screen_w, int screen_h, double *w,
@@ -896,7 +895,9 @@ Pattern layout_of(const Pattern *pattern, int percent, int screen_w, int screen_
 	double scale = (screen_w < screen_h ? screen_w : screen_h) / 1080.0 * percent / 100;
 	*w = screen_w / scale;
 	*h = screen_h / scale;
-	return percent == 100 ? *pattern : with_count_for(*pattern, percent);
+	Pattern sized = *pattern;
+	if (percent != 100) set_count_for(&sized, percent);
+	return sized;
 }
 
 bool draw_preview_of(const Pattern *pattern, int percent, int screen_w, int screen_h, int width,

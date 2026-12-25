@@ -301,12 +301,12 @@ typedef struct {
 	bool is_dark, is_line;
 	double fine, rim, scale; /* how wide a fine line is and a rim, and how large it's all drawn beside what's usual */
 } Drawing;
-void put_at(Drawing *d, int level, Pen pen, const Loops *loops);
+void put_at(Drawing *d, int level, const Pen *pen, const Loops *loops);
 /* The same for a thing's own outline, which is left empty and gets a line where that's asked for. */
-void put_body(Drawing *d, int level, Pen pen, const Loops *loops);
-void put_stalk(Drawing *d, Pen pen, const Loops *loops); /* among the stems, so it grows out of them */
-void put_one(Drawing *d, int level, Pen pen, Loop loop);
-void body_one(Drawing *d, int level, Pen pen, Loop loop);
+void put_body(Drawing *d, int level, const Pen *pen, const Loops *loops);
+void put_stalk(Drawing *d, const Pen *pen, const Loops *loops); /* among the stems, so it grows out of them */
+void put_one(Drawing *d, int level, const Pen *pen, Loop loop);
+void body_one(Drawing *d, int level, const Pen *pen, Loop loop);
 
 Rgba ink_of(const Drawing *d, double number);
 Rgba ink_glow(Rgba color); /* a petal's shade, which is more of its own colour */

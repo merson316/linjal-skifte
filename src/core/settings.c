@@ -336,10 +336,10 @@ bool settings_look_alike(const Settings *a, const Settings *b) {
 		(!a->night_dims || (a->night_from == b->night_from && a->night_to == b->night_to));
 }
 
-Pattern look_colors(Pattern p, const Look *look) {
-	if (look->brightness == 100 && look->strength == 100) return p;
-	for (int i = 0; i < p.color_count; i++) {
-		Rgba *c = &p.colors[i];
+void look_colors(Pattern *p, const Look *look) {
+	if (look->brightness == 100 && look->strength == 100) return;
+	for (int i = 0; i < p->color_count; i++) {
+		Rgba *c = &p->colors[i];
 		double grey = 0.2126 * c->r + 0.7152 * c->g + 0.0722 * c->b;
 		uint8_t *parts[3] = {&c->r, &c->g, &c->b};
 		for (int k = 0; k < 3; k++) {
@@ -347,5 +347,4 @@ Pattern look_colors(Pattern p, const Look *look) {
 			*parts[k] = (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v + 0.5);
 		}
 	}
-	return p;
 }

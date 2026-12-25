@@ -453,11 +453,13 @@ static void reads_seeds_as_kept(void) {
 
 static void changes_colours(void) {
 	Pattern p = pattern_random(3);
-	CHECK(same(look_colors(p, &(Look){100, 100, 100}), p));
-	Pattern grey = look_colors(p, &(Look){100, 100, 0});
+	Pattern grey = p, dim = p;
+	look_colors(&grey, &(Look){100, 100, 100});
+	CHECK(same(grey, p));
+	look_colors(&grey, &(Look){100, 100, 0});
 	for (int i = 0; i < p.color_count; i++)
 		CHECK(grey.colors[i].r == grey.colors[i].g && grey.colors[i].g == grey.colors[i].b);
-	Pattern dim = look_colors(p, &(Look){100, 50, 100});
+	look_colors(&dim, &(Look){100, 50, 100});
 	for (int i = 0; i < p.color_count; i++) {
 		CHECK(abs(dim.colors[i].r * 2 - p.colors[i].r) <= 1 && dim.colors[i].a == p.colors[i].a);
 		CHECK(abs(dim.colors[i].b * 2 - p.colors[i].b) <= 1);

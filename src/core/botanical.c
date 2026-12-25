@@ -79,18 +79,18 @@ Rgba ink_back(const Drawing *d, Rgba color) { return color_mix(color, d->is_dark
 
 static bool same_color(Rgba a, Rgba b) { return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a; }
 
-static PlantSheet *sheet_at(Garland *g, int level, Pen pen, bool is_round) {
-	const int set = g->set, slot = (int)(((unsigned)level * 31u + (unsigned)set * 7u + pen.color.r * 3u + pen.color.g * 5u + pen.color.b) % 1024);
+static PlantSheet *sheet_at(Garland *g, int level, const Pen *pen, bool is_round) {
+	const int set = g->set, slot = (int)(((unsigned)level * 31u + (unsigned)set * 7u + pen->color.r * 3u + pen->color.g * 5u + pen->color.b) % 1024);
 	for (int i = g->heads[slot]; i; i = g->sheets[i - 1].next) {
 		const PlantSheet *s = &g->sheets[i - 1];
 		const Pen *o = &s->pen;
-		if (s->level == level && s->set == set && s->is_round == is_round && same_color(o->color, pen.color) && o->line_width == pen.line_width &&
-			o->rim == pen.rim && o->taper == pen.taper && o->is_flared == pen.is_flared && o->has_rim_color == pen.has_rim_color &&
-			(!pen.has_rim_color || same_color(o->rim_color, pen.rim_color)))
+		if (s->level == level && s->set == set && s->is_round == is_round && same_color(o->color, pen->color) && o->line_width == pen->line_width &&
+			o->rim == pen->rim && o->taper == pen->taper && o->is_flared == pen->is_flared && o->has_rim_color == pen->has_rim_color &&
+			(!pen->has_rim_color || same_color(o->rim_color, pen->rim_color)))
 			return &g->sheets[i - 1];
 	}
 	g->sheets = room_for(g->m->arena, g->sheets, g->sheet_count, &g->sheet_room, sizeof *g->sheets);
-	g->sheets[g->sheet_count] = (PlantSheet){.level = level, .set = set, .next = g->heads[slot], .pen = pen, .is_round = is_round};
+	g->sheets[g->sheet_count] = (PlantSheet){.level = level, .set = set, .next = g->heads[slot], .pen = *pen, .is_round = is_round};
 	g->heads[slot] = ++g->sheet_count;
 	return &g->sheets[g->sheet_count - 1];
 }
@@ -132,7 +132,8 @@ static void draw_loop(Garland *g, Polys *drawn, const Loop *loop, bool is_closed
 }
 
 /* Draws on the sheet of a pen at a level, if any of it reaches the picture. */
-static void gather(Garland *g, int level, Pen pen, const Loop *loops, int count, bool is_round) {
+static void gather(Garland *g, int level, const Pen *asked, const Loop *loops, int count, bool is_round) {
+	Pen pen = *asked;
 	const double rim = pen.rim;
 	const int parts = g->only_opens && rim > 0 ? 3 : 1;
 	PlantSheet *sheet = NULL;
@@ -140,7 +141,7 @@ static void gather(Garland *g, int level, Pen pen, const Loop *loops, int count,
 	/* How much of its rim something has as it grows: a step at a time, each a sheet. */
 	for (int i = 0; i < parts; i++) {
 		pen.rim = one_of_few(rim * (const double[]){1, 0.5, 0}[i], g->size);
-		sheet = sheet_at(g, level, pen, is_round);
+		sheet = sheet_at(g, level, &pen, is_round);
 	}
 	if (g->only_opens) return;
 	/* A line by itself, areas all together, since petals meet at their foot and what they enclose there goes by every one. */
@@ -160,11 +161,12 @@ static void gather(Garland *g, int level, Pen pen, const Loop *loops, int count,
 }
 
 /* What a thing draws at one of its levels, as large as it has grown. */
-static void put(Garland *g, int level, Pen pen, const Loops *loops, bool is_round) {
+static void put(Garland *g, int level, const Pen *asked, const Loops *loops, bool is_round) {
 	if (!loops->n) return;
+	Pen pen = *asked;
 	level = g->level + level * EACH_LEVEL - is_round;
 	if (g->share >= 1 || g->draws_itself) {
-		gather(g, level, pen, loops->v, loops->n, is_round);
+		gather(g, level, &pen, loops->v, loops->n, is_round);
 		return;
 	}
 	/* Fine lines run out from where they start once there's room for them, and rims come with them. */
@@ -176,45 +178,49 @@ static void put(Garland *g, int level, Pen pen, const Loops *loops, bool is_roun
 		const Loop loop = is_line ? drawn_in(g->d.arena, loops->v[i], loops->v[i].v[0].at, fine) : loops->v[i];
 		drawn[i] = drawn_in(g->d.arena, loop, g->at, g->share);
 	}
-	gather(g, level, pen, drawn, is_bare ? 0 : loops->n, is_round);
+	gather(g, level, &pen, drawn, is_bare ? 0 : loops->n, is_round);
 }
 
-void put_at(Drawing *d, int level, Pen pen, const Loops *loops) {
+void put_at(Drawing *d, int level, const Pen *pen, const Loops *loops) {
 	Garland *g = (Garland *)d;
+	Pen plain;
 	if (g->is_shadow) {
 		/* In one colour, it's only what it covers. */
 		if (level % 6 != PUT_BODY && level != PUT_TOP) return;
-		pen = (Pen){.color = g->shadow, .line_width = pen.line_width, .taper = pen.taper};
+		plain = (Pen){.color = g->shadow, .line_width = pen->line_width, .taper = pen->taper};
+		pen = &plain;
 	}
 	put(g, level, pen, loops, false);
 }
 
-void put_body(Drawing *d, int level, Pen pen, const Loops *loops) {
+void put_body(Drawing *d, int level, const Pen *asked, const Loops *loops) {
 	Garland *g = (Garland *)d;
+	Pen pen = *asked;
 	const Rgba color = pen.color;
 	if (d->is_line) {
 		pen.color = d->ground;
 		pen.has_rim_color = false;
 	}
-	put_at(d, level, g->is_shadow ? (Pen){0} : pen, loops);
+	put_at(d, level, &pen, loops);
 	if (g->is_shadow || !g->has_round) return;
 	const Rgba dark = d->is_dark ? (Rgba){0, 0, 0, 255} : (Rgba){0x14, 0x10, 0x0c, 255};
-	put(g, level + PUT_TOP - PUT_BODY, (Pen){.color = own_line(d->p, d->is_line ? color : color_mix(color, dark, 0.55))}, loops, true);
+	put(g, level + PUT_TOP - PUT_BODY, &(Pen){.color = own_line(d->p, d->is_line ? color : color_mix(color, dark, 0.55))}, loops, true);
 }
 
-void put_one(Drawing *d, int level, Pen pen, Loop loop) { put_at(d, level, pen, &(Loops){&loop, 1, 1}); }
-void body_one(Drawing *d, int level, Pen pen, Loop loop) { put_body(d, level, pen, &(Loops){&loop, 1, 1}); }
+void put_one(Drawing *d, int level, const Pen *pen, Loop loop) { put_at(d, level, pen, &(Loops){&loop, 1, 1}); }
+void body_one(Drawing *d, int level, const Pen *pen, Loop loop) { put_body(d, level, pen, &(Loops){&loop, 1, 1}); }
 
 /* The stems of a garden are all at one level, in one set. */
-static void put_stem(Garland *g, Pen pen, const Loops *loops) {
+static void put_stem(Garland *g, const Pen *asked, const Loops *loops) {
 	const int set = g->set;
+	Pen pen = *asked;
 	if (g->is_shadow) pen.color = g->shadow;
 	g->set = 0;
-	gather(g, g->level / EACH_SHADOW * EACH_SHADOW + STEM_BAND * EACH_BAND, pen, loops->v, loops->n, false);
+	gather(g, g->level / EACH_SHADOW * EACH_SHADOW + STEM_BAND * EACH_BAND, &pen, loops->v, loops->n, false);
 	g->set = set;
 }
 
-void put_stalk(Drawing *d, Pen pen, const Loops *loops) {
+void put_stalk(Drawing *d, const Pen *pen, const Loops *loops) {
 	Garland *g = (Garland *)d;
 	Loop near[1];
 	if (g->share < 1) near[0] = drawn_in(d->arena, loops->v[0], g->at, g->share);
@@ -266,7 +272,7 @@ static void draw_garden(Garland *g, const Garden *garden, int from, double stage
 		Box box = {INFINITY, INFINITY, -INFINITY, -INFINITY};
 		for (int k = 0; k < stem->spots.n; k++) reach_to(&box, stem->spots.v[k].x, stem->spots.v[k].y);
 		g->copies = copies_in(g, box, stem->width + sway);
-		put_stem(g, (Pen){.color = ink_of(d, stem->species->own[SPECIES_COLOR]), .line_width = stem->width, .taper = stem->taper, .is_flared = flares(stem)}, &lines);
+		put_stem(g, &(Pen){.color = ink_of(d, stem->species->own[SPECIES_COLOR]), .line_width = stem->width, .taper = stem->taper, .is_flared = flares(stem)}, &lines);
 	}
 	for (int i = 0; i < garden->thing_count; i++) {
 		if (i % THINGS_AT_ONCE == 0) {
@@ -315,8 +321,13 @@ static void add_sheet(Garland *g, const PlantSheet *sheet) {
 	if (!sheet->drawn.n) return;
 	if (sheet->is_round) {
 		Item *line = add_chains(g, sheet, pen->color, true);
-		if (g->d.p->has_lines) set_stroke(line, g->d.p, g->line_width);
-		else line->width = g->line_width;
+		line->width = g->line_width;
+		if (!g->d.p->has_lines) return;
+		/* How much of it shows is in its colour, as Linjal has it. */
+		const double shows = g->d.p->finish.line_opacity;
+		set_stroke(line, g->d.p, g->line_width);
+		line->color.a = (uint8_t)js_round(line->color.a * shows);
+		if (shows > 0) line->opacity /= shows;
 	} else if (pen->line_width > 0) {
 		Item *line = add_chains(g, sheet, pen->color, false);
 		const double taper = pen->taper > 0 ? pen->taper : 1;
