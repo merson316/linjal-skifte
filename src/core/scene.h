@@ -41,7 +41,7 @@ typedef struct {
 typedef struct {
 	bool radial;
 	Vec from, to;  /* where a straight one starts and ends; the middle of a radial one is `from` */
-	double radius; /* of a radial one */
+	double radius; /* of a radial one; below 0 it goes round the middle instead, as a clock does, from where `to` lies */
 	const Stop *stops;
 	int count;
 } Paint;

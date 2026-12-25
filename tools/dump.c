@@ -359,7 +359,8 @@ static void add_to(Sums *sums, Vec a, Vec b) {
 
 /* A paint of its own: where it starts and ends, or its middle and reach, and its stops. */
 static void print_paint(const Paint *paint) {
-	if (paint->radial) printf(" radial %.17g %.17g %.17g", paint->from.x, paint->from.y, paint->radius);
+	if (paint->radius < 0) printf(" conic %.17g %.17g %.17g", paint->from.x, paint->from.y, atan2(paint->to.y - paint->from.y, paint->to.x - paint->from.x));
+	else if (paint->radial) printf(" radial %.17g %.17g %.17g", paint->from.x, paint->from.y, paint->radius);
 	else printf(" linear %.17g %.17g %.17g %.17g", paint->from.x, paint->from.y, paint->to.x, paint->to.y);
 	for (int i = 0; i < paint->count; i++) {
 		Rgba c = paint->stops[i].color;
@@ -379,7 +380,7 @@ static bool runs_back(Poly one) {
 }
 
 /* `share` is the opacity of the layer it's in: Linjal has it on each shape. */
-static void print_item(const Item *item, double share, bool is_land) {
+static void print_item(const Item *item, double share, enum Kind kind) {
 	Sums sums = {0};
 	if (item->type == I_RADIAL) {
 		printf("radial");
@@ -395,6 +396,14 @@ static void print_item(const Item *item, double share, bool is_land) {
 		printf("dots");
 		print_color(item->color);
 		printf(" %s %.17g %d %.17g %.17g\n", MARKS[item->mark], item->size, item->spot_count, sums.x, sums.y);
+		return;
+	}
+	if (item->type == I_SPECKS && kind == K_SPECTROGRAM) {
+		/* To Linjal they're a shape of plain lines. */
+		for (int i = 0; i < item->spot_count; i++) add_to(&sums, item->specks[i].from, item->specks[i].to);
+		printf("line %g %.17g %s 0 0 0", item->opacity * share, item->width, CAPS[item->cap]);
+		print_color(item->color);
+		printf(" %.17g %.17g %.17g\n", sums.length, sums.x, sums.y);
 		return;
 	}
 	if (item->type == I_SPECKS) {
@@ -419,7 +428,7 @@ static void print_item(const Item *item, double share, bool is_land) {
 			Poly one = item->shape.v[k];
 			points += one.n;
 			/* Land by itself is no hollow in anything, though a line that bends under its own foot turns it round. */
-			hollows += !(is_land && item->shape.n == 1) && runs_back(one);
+			hollows += !(kind == K_RIDGELINES && item->shape.n == 1) && runs_back(one);
 			area += poly_area(one);
 			for (int at = 0; at < one.n; at++) add_to(&sums, one.p[at], one.p[(at + 1) % one.n]);
 		}
@@ -516,7 +525,7 @@ static void print_scene(const Scene *scene, enum Kind kind) {
 		}
 		if (glow && (at < 16 || at >= lines - 6)) printf("glow %.17g %.17g\n", glow->glow_radius, glow->glow_strength);
 		at += glow != NULL;
-		if (at < 16 || at >= lines - 6) print_item(&scene->items[k], layer_opacity(scene, k), kind == K_RIDGELINES);
+		if (at < 16 || at >= lines - 6) print_item(&scene->items[k], layer_opacity(scene, k), kind);
 		at++;
 	}
 }
