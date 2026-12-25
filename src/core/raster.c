@@ -496,7 +496,8 @@ static void sweep_pills(Band *b, const Item *item) {
 		Ink *line = &b->ink[(size_t)row * b->width];
 		bool *touched = &b->touched[row * blocks];
 		if (b->high[row] < 0) continue;
-		for (int k = b->low[row] / BLOCK; k <= b->high[row] / BLOCK; k++) {
+		const int most = b->high[row] < b->width ? b->high[row] : b->width - 1; /* a side can end past the edge */
+		for (int k = b->low[row] / BLOCK; k <= most / BLOCK; k++) {
 			if (!touched[k]) {
 				sum = 0;
 				continue;

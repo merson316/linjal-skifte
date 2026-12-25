@@ -161,6 +161,25 @@ static void pills_are_drawn(void) {
 	}
 }
 
+/* Over the right edge, where a row's last block may end just short of it: each row is as in a wider picture. */
+static void pills_cross_the_edge(void) {
+	enum { H = 128, MOST = 194 };
+	static uint8_t out[MOST * H * 4], wide[(MOST + 40) * H * 4];
+	for (int w = 61; w <= MOST; w++) {
+		const Vec spots[] = {{w - 1, 3}, {w - 1, 30}, {w + 1, 64}, {w, 100}, {w - 2, H - 1}};
+		Item item = {.type = I_DOTS, .color = {200, 200, 200, 255}, .opacity = 1, .mark = M_PILL, .size = 10, .stretch = 2.4,
+			.spots = spots, .spot_count = 5};
+		const Scene scene = {.w = w, .h = H, .background = {50, 50, 50, 255}, .items = &item, .count = 1};
+		Scene wider = scene;
+		wider.w = w + 40;
+		CHECK(raster_draw(&scene, w, H, out) && raster_draw(&wider, w + 40, H, wide));
+		int differ = 0;
+		for (int y = 0; y < H; y++)
+			for (int x = 0; x < w; x++) differ += abs(out[(y * w + x) * 4] - wide[(y * (w + 40) + x) * 4]) > 1;
+		CHECK(!differ);
+	}
+}
+
 static Rgba grey(int light) { return (Rgba){(uint8_t)light, (uint8_t)light, (uint8_t)light, 255}; }
 
 /* The brightest of a set is its light, and the dimmest hangs under that. */
@@ -184,6 +203,7 @@ int main(void) {
 	every_picture_at_its_ends();
 	everything_at_once();
 	pills_are_drawn();
+	pills_cross_the_edge();
 	takes_colors_in_order();
 	CHECK_DONE();
 }
