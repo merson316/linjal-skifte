@@ -17,6 +17,9 @@ enum ItemType {
 	I_PIXELS,    /* squares side by side in rows, each in one of a few colours */
 };
 
+/* How a colour is laid over what's under it: covering it, or adding light to it or taking some away. */
+enum Blend { BLEND_OVER, BLEND_SCREEN, BLEND_MULTIPLY };
+
 enum Cap { CAP_BUTT, CAP_ROUND, CAP_SQUARE };
 
 typedef struct {
@@ -41,7 +44,7 @@ typedef struct {
 typedef struct {
 	bool radial;
 	Vec from, to;  /* where a straight one starts and ends; the middle of a radial one is `from` */
-	double radius; /* of a radial one */
+	double radius; /* of a radial one; below 0 it goes round the middle instead, as a clock does, from where `to` lies */
 	const Stop *stops;
 	int count;
 } Paint;
@@ -55,7 +58,8 @@ typedef struct {
 	int chain_count;
 	double width, dash, gap; /* dash 0 is a solid line */
 	double dash_from;        /* how far into a dash and its gap a line starts */
-	bool tapers;             /* from nothing at each end to its width in the middle */
+	const Vec *widths;       /* how much of its width it has (y) so far along it (x, from 0 to 1), if that changes */
+	int width_count;
 	Rgba ramp[MOST_COLORS];  /* colours along an angle in place of the one, if there are any */
 	int ramp_count;
 	double ramp_angle;
@@ -67,12 +71,15 @@ typedef struct {
 	const Polys *within;     /* a line only shows inside these outlines, if there are any */
 	enum Mark mark;
 	double size; /* of dots, across */
+	double stretch; /* how many times as tall as that a pill is */
+	enum Blend blend; /* of pills */
 	const Vec *spots;
 	const Speck *specks;
 	int spot_count; /* of either */
 	const PixelGrid *grid; /* of I_PIXELS */
-	Vec center;
+	Vec center;    /* of an I_RADIAL; and in a crop, where the first of I_PIXELS starts */
 	double radius;
+	Vec turned;    /* in a crop, what a step across has become: `size` and `grid` are as before it */
 } Item;
 
 /* Items drawn together as one: faded as one, and with a glow behind all of them. */
@@ -80,7 +87,9 @@ typedef struct {
 	int first, count;
 	double opacity;
 	double glow_radius, glow_strength; /* a radius of 0 is none */
-	double clip_w, clip_h; /* only this much of the box from 0,0 shows them, unless it's 0 */
+	const Polys *clip; /* they only show inside this, if there is one */
+	Item *glowing; /* in a crop, what glows as in a picture this much wider on every side: `beside` */
+	double beside;
 	int together; /* this one and those after it, so many in all, are see-through as one: `fade` is how much shows */
 	double fade;
 } Layer;
@@ -92,6 +101,7 @@ typedef struct {
 	int count;
 	Layer *layers; /* of some of them, in their order */
 	int layer_count;
+	bool crops; /* a part shown nearer */
 } Scene;
 
 /* A pattern as flat shapes, laid out in a box from 0,0 to w,h. */

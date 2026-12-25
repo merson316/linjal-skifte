@@ -18,7 +18,7 @@ void sashiko_put(Writer *w, const Pattern *pattern);
 
 Ridgelines ridgelines_default(void);
 void ridgelines_throw(Pattern *pattern, uint32_t thrown, Rng *rng, bool in_set);
-enum LinkRead ridgelines_from(const Members *top, Pattern *pattern);
+enum LinkRead ridgelines_from(const Members *top, int version, Pattern *pattern);
 void ridgelines_put(Writer *w, const Pattern *pattern);
 
 Weave weave_default(void);
@@ -55,5 +55,24 @@ Engraving engraving_default(void);
 void engraving_throw(Pattern *pattern, uint32_t thrown, Rng *rng, bool in_set);
 enum LinkRead engraving_from(const Members *top, Pattern *pattern);
 void engraving_put(Writer *w, const Pattern *pattern);
+
+Botanical botanical_default(void);
+void botanical_wear(Pattern *pattern); /* puts the colours of a set that any kind takes where plants have them */
+void botanical_throw(Pattern *pattern, uint32_t thrown, Rng *rng, bool in_set);
+enum LinkRead botanical_from(const Members *top, Pattern *pattern);
+void botanical_put(Writer *w, const Pattern *pattern);
+
+Spectrogram spectrogram_default(void);
+void spectrogram_throw(Pattern *pattern, uint32_t thrown, Rng *rng, bool in_set);
+enum LinkRead spectrogram_from(const Members *top, Pattern *pattern);
+void spectrogram_put(Writer *w, const Pattern *pattern);
+
+Scanlines scanlines_default(void);
+void scanlines_throw(Pattern *pattern, uint32_t thrown, Rng *rng, bool in_set);
+enum LinkRead scanlines_from(const Members *top, Pattern *pattern);
+void scanlines_put(Writer *w, const Pattern *pattern);
+/* Puts colours that weren't made for it in the order a screen takes them in: the one that stands out most against the
+ * ground is its light, and the one that does least hangs under that. */
+void scanlines_take_colors(Pattern *pattern);
 
 #endif

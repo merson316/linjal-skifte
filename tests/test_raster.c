@@ -115,7 +115,7 @@ static void dashes_and_dots_lines(void) {
 
 static void tapers_and_colours_lines(void) {
 	uint8_t *out = malloc(100 * 10 * 4);
-	draws_line((Item){.width = 6, .tapers = true, .cap = CAP_ROUND}, out);
+	draws_line((Item){.width = 6, .widths = (Vec[]){{0, 0}, {0.5, 1}, {1, 0}}, .width_count = 3, .cap = CAP_ROUND}, out);
 	CHECK(pixel(out, 100, 50, 3)[0] == 255 && pixel(out, 100, 10, 3)[0] == 0);
 	CHECK(pixel(out, 100, 90, 3)[0] == 0 && pixel(out, 100, 25, 5)[0] == 255);
 	/* Drawn once, however many pieces it's in. */
@@ -204,7 +204,8 @@ static void turns_sharply_and_clips(void) {
 		CHECK(pixel(out, SIDE, 10, 31)[2] == 0 && pixel(out, SIDE, 20, 7)[2] == 200);
 	}
 	/* A layer shows no more than its part of the box, and half of a pixel that's half in it. */
-	Layer layer = {.count = 1, .opacity = 1, .clip_w = 20.5, .clip_h = SIDE};
+	Polys part = {&(Poly){(Vec[]){{0, 0}, {20.5, 0}, {20.5, SIDE}, {0, SIDE}}, 4}, 1, 1};
+	Layer layer = {.count = 1, .opacity = 1, .clip = &part};
 	scene.layers = &layer;
 	scene.layer_count = 1;
 	CHECK(raster_draw(&scene, SIDE, SIDE, out));

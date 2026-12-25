@@ -186,7 +186,7 @@ static struct {
 
 /* A seed for each kind that makes a picture which shows well in a tile. */
 static const uint32_t SEEDS[KIND_COUNT] = {52, 4, 7, 10, 3, 14, 11, 14, 7, 12, 10, 10, 2, 10, 10,
-	14, 43, 14, 4, 7, 7, 7, 4, 10, 7, 16, 4, 12, 12, 7, 25, 27, 5, 2, 18, 5, 1, 1, 11, 20, 1};
+	14, 43, 14, 4, 7, 7, 7, 4, 10, 7, 16, 4, 12, 12, 7, 25, 27, 5, 2, 18, 5, 1, 1, 11, 20, 1, 38, 18, 3};
 
 /* Takes the next picture to draw; the preview goes first. False if there's none. */
 static bool next_picture(int *number, int *turn, Pattern *pattern, int *percent, SIZE *screen, SIZE *size) {
@@ -292,7 +292,8 @@ static void want_gallery(void) {
 		uint64_t used;
 		struct Wanted *wanted = &artist.gallery[artist.gallery_count++];
 		wanted->at = i;
-		wanted->pattern = look_colors(store_pick(&dialog.settings, dialog.gallery[i], &used), &dialog.settings.look);
+		wanted->pattern = store_pick(&dialog.settings, dialog.gallery[i], &used);
+		look_colors(&wanted->pattern, &dialog.settings.look);
 	}
 	artist.gallery_turn = dialog.gallery_turn;
 	dialog.gallery_changed = false;
@@ -315,7 +316,8 @@ static void want_pictures(bool kinds) {
 	SYSTEMTIME now;
 	GetLocalTime(&now);
 	Look look = look_at(&dialog.settings, now.wHour * 60 + now.wMinute);
-	artist.pattern = look_colors(dialog.shown, &look);
+	artist.pattern = dialog.shown;
+	look_colors(&artist.pattern, &look);
 	artist.size = dialog.settings.look.size;
 	artist.screen = screen_size();
 	artist.preview = preview_size();

@@ -18,14 +18,15 @@ Linjal's links say which version of its patterns they were made for (`"v"`), and
 as that version did, by taking it up one version at a time. Skifte draws as the Linjal in `PIN`
 does (`LINK_VERSION_FOLLOWED` in `src/core/link.h`), writes that version in its own links, and
 reads links up to `LINK_VERSION_READ`, taking each newer version's change back in `pattern_from`.
-Versions 5 to 13 only added kinds.
+Versions 5 to 13 and 15 to 17 only added kinds; 14 has each wave of Ridgelines say its own height,
+where older ones shared one out (`ridgelines_from` takes them up).
 A link that's newer than that, or names a kind, style or other name Skifte doesn't know, is refused
 with a message that a newer Skifte will open it, never drawn as a guess.
 
 Skifte's own Contours keep the names from before version 2: its `V_CONTOUR_MAP` is Linjal's Bands with
 contour lines, and its bands with outlines are Linjal's Outlined (`pattern_linjal_variant`). Every
 setting that only Heat map, Dither or Nu Industrial has is in the lists in `src/core/own.c`, which throws,
-reads and writes them. Sashiko, Ridgelines, Weave, One line, Op art, Isometric city, Pixel land, Guilloche and Engraving each have files of their own (`src/core/kinds.h`). Letters in Nu Industrial are Linjal's outlines: `tools/make_lettering.mjs` writes
+reads and writes them. Sashiko, Ridgelines, Weave, One line, Op art, Isometric city, Pixel land, Guilloche, Engraving, Botanical, Spectrogram and Scanlines each have files of their own (`src/core/kinds.h`). Letters in Nu Industrial are Linjal's outlines: `tools/make_lettering.mjs` writes
 `src/core/lettering.c`. A pattern that moves is opened as it is when still, and margins, borders and finishes (grain, folds, light over the picture) are left out, which it says.
 
 `tests/ref/link-cases.txt` holds links of each version. `link-read.mjs` has Linjal read and draw
@@ -42,8 +43,10 @@ when Linjal adds one, the weekly check says so (`link-read`: other output). Then
 
 ### Exceptions
 
-**Colours of their own.** Most seeds give Nu Industrial, Sashiko, Ridgelines, Weave, One line, Op art, Isometric city, Pixel land and Engraving colours made for them, as in
-Linjal. Skifte uses those only while all colour sets are chosen; otherwise it takes one of the chosen sets.
+**Colours of their own.** Most seeds give Nu Industrial, Sashiko, Ridgelines, Weave, One line, Op art, Isometric city, Pixel land, Engraving, Spectrogram and Scanlines colours made for them, and all of them give Botanical its own, as in
+Linjal. Skifte uses those only while all colour sets are chosen; otherwise it takes one of the chosen sets. A Spectrogram goes from quiet to loud through its colours, so a chosen set's are put in
+order after the ground, those most like it first. Scanlines puts it in the order a screen needs, as Linjal does (`takesColors`). A Botanical wears
+it as Linjal's does: its greens on the leaves, its warm colours on the flowers and its palest in them (`botanical_wear`).
 
 **Rays.** In Linjal a twisted ray whose outline comes by the same corner twice is left out or drawn across the
 others, and straight rays wider than half a turn leave a hole. Skifte fills both. That's about 1 seed in 400
@@ -53,7 +56,7 @@ with a twist, and only larger sizes or links without; all others are the same.
 about 20,000 pieces, and Dither with very many glows has softer ones. An Engraving's lines are
 never closer than size 4, and one that would take minutes loses its shadows first and then its last lines (`MOST_SHADED` and
 `MOST_WORK` in `src/core/engraving_parts.h`): only chains or shells by the dozen, large and under many lights, come to that. Guilloche leaves out the weaves past 250,000 points and
-draws curves past 8 million pieces as straight ones, and lines whole that would have more than 4 million dashes, or 600,000 where
+draws curves past 8 million pieces (half as many in a crop, which has them twice) as straight ones, and lines whole that would have more than 4 million dashes, or 600,000 where
 their width changes; a ribbon's lines go no further past its ends than its own length; and a link with more than 24 rings, 32
 weaves or 1,100 numbers of its own is refused. No seed gives any of these.
 
@@ -61,6 +64,10 @@ weaves or 1,100 numbers of its own is refused. No seed gives any of these.
 older ones, which keep the pictures they've had.
 
 **Ridgelines' Waves and rims** are only in links: no seed throws them, in Linjal or in Skifte.
+
+**A crop** (a part of the pattern nearer, turned and moved) is only in links too. The finished scene is moved, not its pixels
+(`src/core/crop.c`), so it's sharp however near. Dashes or dots that are too fine to draw one by one stay a fainter line in it.
+**Botanical's** breeze and growing are moving parts: a link of one part of the way is drawn as it stands there.
 
 **Glow** reaches a little further than in a browser.
 
@@ -111,5 +118,5 @@ limit. Before raising it for a new pattern, look for what the pattern has of its
 tables as small whole numbers and not as text or doubles, and format text with whole numbers only (`%f` and `%g` aren't
 used, nor is `strtod`: `number_at` reads numbers). `-Wl,-Map=map` shows what each file takes.
 
-A `Pattern` holds the options of every kind, so each new kind makes all of them larger. Windows gives the program a stack of
-2 MB: don't keep lists of patterns on it. The build fails if one function takes more than 500 KB of it.
+A `Pattern` holds the options of every kind, so each new kind makes all of them larger: it's 142 KB. The program asks Windows
+for a stack of 8 MB, as Linux gives the tests. Don't keep lists of patterns on it, and hand them on by pointer. The build fails if one function takes more than 500 KB of it.

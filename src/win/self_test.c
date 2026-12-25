@@ -110,14 +110,16 @@ static int settings(void) {
 	Pattern got_link = store_pick(&mine, seed, &used);
 	EXPECT(used == seed && got_link.kind == nine.kind && got_link.set == SET_LINK);
 	EXPECT(!store_add_link("https://linjal.app/patterns#nothing", &used));
-	uint64_t kept[2] = {seed_exact(5, SET_OWN), seed};
+	uint64_t kept[2] = {seed_exact(7, SET_OWN), seed}; /* Cubes, which has its colours in the order they were chosen */
 	EXPECT(store_change_favourites(kept, 2, true, &mine) == 2 && store_favourites(favourites) == 2);
 	/* Its colours stay, whatever the user's own become. */
 	Settings others = mine;
 	others.own_colors[0][3] = 0x123456;
-	EXPECT(store_pick(&others, kept[0], &used).colors[3].b == 0xba);
+	got_link = store_pick(&others, kept[0], &used);
+	EXPECT(got_link.colors[3].b == 0xba);
 	EXPECT(favourites[0] == kept[0] && favourites[1] == kept[1] && store_is_favourite(seed));
-	EXPECT(store_pick(&mine, kept[0], &used).colors[3].b == 0xba && used == kept[0]);
+	got_link = store_pick(&mine, kept[0], &used);
+	EXPECT(got_link.colors[3].b == 0xba && used == kept[0]);
 	store_set_seed(monitor, kept[0]);
 	EXPECT(store_shown_are_favourites());
 	uint64_t history[LATELY_MOST];

@@ -102,7 +102,8 @@ static bool draw_across(void) {
 	if (!pixels) return false;
 	uint64_t others[MOST_SCREENS + RECENT_COUNT], seed = choose(&saver.screens[0], others, 0, w, h);
 	Look look = look_now();
-	Pattern pattern = look_colors(store_pick(&saver.settings, seed, &seed), &look);
+	Pattern pattern = store_pick(&saver.settings, seed, &seed);
+	look_colors(&pattern, &look);
 	bool drawn = draw_pattern_sized(&pattern, saver.settings.look.size, w, h, pixels);
 	for (int i = 0; drawn && i < saver.count; i++) {
 		Display *screen = &saver.screens[i];
@@ -128,7 +129,8 @@ static DWORD WINAPI draw_next(void *unused) {
 		others[i] = seed;
 		if (!make(&screen->next, screen->w, screen->h)) continue;
 		Look look = look_now();
-		Pattern pattern = look_colors(store_pick(s, seed, &seed), &look);
+		Pattern pattern = store_pick(s, seed, &seed);
+		look_colors(&pattern, &look);
 		screen->next_seed = seed_is_link(seed) ? seed : seed_exact(seed, pattern.set);
 		if (!draw_pattern_sized(&pattern, s->look.size, screen->w, screen->h, screen->next.pixels)) drop(&screen->next);
 	}

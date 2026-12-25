@@ -1493,9 +1493,10 @@ static void add_sheet(Maker *m) {
 	arena_free(arena);
 }
 
-static Pattern turned(const Pattern *p, int by) {
-	Pattern out = *p;
-	for (int i = 0; i < p->color_count; i++) out.colors[i] = p->colors[(i + by) % p->color_count];
+static const Pattern *turned(Arena *arena, const Pattern *p, int by) {
+	Pattern *out = arena_alloc(arena, sizeof *out);
+	*out = *p;
+	for (int i = 0; i < p->color_count; i++) out->colors[i] = p->colors[(i + by) % p->color_count];
 	return out;
 }
 
@@ -1514,15 +1515,15 @@ void add_industrial(Maker *m) {
 		if (share > 0.999) by++, share = 0;
 		share = share * share * (3 - 2 * share);
 	}
-	Pattern first = turned(whole, by);
-	m->p = &first;
+	m->p = turned(m->arena, whole, by);
 	add_sheet(m);
 	if (share > 0) {
-		Pattern second = turned(whole, by + 1);
-		m->p = &second;
+		m->p = turned(m->arena, whole, by + 1);
 		Layer *layer = add_layer(m);
-		layer->clip_w = m->h > m->w ? m->w : lerp(0, m->w, share);
-		layer->clip_h = m->h > m->w ? lerp(0, m->h, share) : m->h;
+		double w = m->h > m->w ? m->w : lerp(0, m->w, share), h = m->h > m->w ? lerp(0, m->h, share) : m->h;
+		Polys *clip = arena_alloc(m->arena, sizeof *clip);
+		polys_add(m->arena, clip, (Vec[]){{0, 0}, {w, 0}, {w, h}, {0, h}}, 4);
+		layer->clip = clip;
 		add_sheet(m);
 	}
 	m->p = whole;

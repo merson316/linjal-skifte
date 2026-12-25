@@ -18,6 +18,7 @@ typedef struct {
 	Scene scene;
 	int room, layer_room;
 	double dashes;     /* that lines of changing width have been cut into: a link's could have no end of them */
+	double zoom;       /* how near it's shown: curves are as many times finer */
 	bool has_backdrop; /* the first item is what the others lie on */
 } Maker;
 
@@ -67,6 +68,9 @@ void add_city(Maker *m);
 void add_pixel_land(Maker *m);
 void add_guilloche(Maker *m);
 void add_engraving(Maker *m);
+void add_botanical(Maker *m);
+void add_spectrogram(Maker *m);
+void add_scanlines(Maker *m);
 
 /* The colour of lines a pattern draws of its own: the one chosen, if there is one. */
 static inline Rgba own_line(const Pattern *p, Rgba otherwise) {
@@ -88,6 +92,9 @@ static inline const Rgba *mark_colors(const Pattern *p) { return &p->colors[p->c
 static inline Rgba mark_ramp(const Pattern *p, double share) {
 	return color_ramp(mark_colors(p), mark_count(p), share);
 }
+
+/* An ordered square of thresholds, each twice as fine as the last. */
+int bayer(int side, int x, int y);
 
 /* A smooth field of noise, about 0 to 1 anywhere, with hills `scale` apart. */
 typedef struct {

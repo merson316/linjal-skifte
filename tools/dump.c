@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "core/crop.h"
 #include "core/link.h"
 #include "core/kinds.h"
 #include "core/color.h"
@@ -19,7 +20,7 @@ static const char *const COLORINGS[] = {"gradient", "palette", "facets", "tiled"
 static const char *const SHAPES[] = {"linear", "radial", "conic", "spiral"};
 static const char *const LINES[] = {"solid", "dashed", "dotted"};
 static const char *const MARKS[] = {"mixed", "strip", "circle", "square", "diamond", "triangle",
-	"hexagon", "star", "cross", "ring"};
+	"hexagon", "star", "cross", "ring", "pill"};
 static const char *const CAPS[] = {"butt", "round", "square"};
 
 static void print_color(Rgba c) { printf(" #%02x%02x%02x%02x", c.r, c.g, c.b, c.a); }
@@ -101,6 +102,9 @@ static void print_options(uint32_t seed, const Pattern *p, enum Age age) {
 		if (p->kind == K_PIXEL_LAND) pixel_land_put(&w, p);
 		if (p->kind == K_GUILLOCHE) guilloche_put(&w, p);
 		if (p->kind == K_ENGRAVING) engraving_put(&w, p);
+		if (p->kind == K_BOTANICAL) botanical_put(&w, p);
+		if (p->kind == K_SPECTROGRAM) spectrogram_put(&w, p);
+		if (p->kind == K_SCANLINES) scanlines_put(&w, p);
 		for (char *at = text; *at; at++)
 			if (strchr("{}[],:\"", *at)) *at = ' ';
 		/* A link has it under a shorter name than the kind's. */
@@ -112,8 +116,8 @@ static void print_options(uint32_t seed, const Pattern *p, enum Age age) {
 
 /* Linjal lists its newer kinds after the first ones, whatever family they're of. */
 static enum Kind listed_kind(int i, enum Age age) {
-	static const enum Kind LATER[] = {K_HEATMAP, K_RIDGELINES, K_DITHER, K_INDUSTRIAL, K_SASHIKO, K_CITY, K_WEAVE, K_ONE_LINE,
-		K_PIXEL_LAND, K_GUILLOCHE, K_ENGRAVING};
+	static const enum Kind LATER[] = {K_HEATMAP, K_RIDGELINES, K_DITHER, K_INDUSTRIAL, K_BOTANICAL, K_SASHIKO, K_CITY, K_WEAVE, K_ONE_LINE,
+		K_PIXEL_LAND, K_GUILLOCHE, K_ENGRAVING, K_SPECTROGRAM, K_SCANLINES};
 	_Static_assert(sizeof LATER / sizeof *LATER == KIND_COUNT - V13_KIND_COUNT - 1, "all of them are listed");
 	/* Op art is in among the older ones. */
 	enum { OP_ART_AT = 22 };
@@ -356,7 +360,8 @@ static void add_to(Sums *sums, Vec a, Vec b) {
 
 /* A paint of its own: where it starts and ends, or its middle and reach, and its stops. */
 static void print_paint(const Paint *paint) {
-	if (paint->radial) printf(" radial %.17g %.17g %.17g", paint->from.x, paint->from.y, paint->radius);
+	if (paint->radius < 0) printf(" conic %.17g %.17g %.17g", paint->from.x, paint->from.y, atan2(paint->to.y - paint->from.y, paint->to.x - paint->from.x));
+	else if (paint->radial) printf(" radial %.17g %.17g %.17g", paint->from.x, paint->from.y, paint->radius);
 	else printf(" linear %.17g %.17g %.17g %.17g", paint->from.x, paint->from.y, paint->to.x, paint->to.y);
 	for (int i = 0; i < paint->count; i++) {
 		Rgba c = paint->stops[i].color;
@@ -376,7 +381,7 @@ static bool runs_back(Poly one) {
 }
 
 /* `share` is the opacity of the layer it's in: Linjal has it on each shape. */
-static void print_item(const Item *item, double share, bool is_land) {
+static void print_item(const Item *item, double share, enum Kind kind) {
 	Sums sums = {0};
 	if (item->type == I_RADIAL) {
 		printf("radial");
@@ -391,7 +396,18 @@ static void print_item(const Item *item, double share, bool is_land) {
 		}
 		printf("dots");
 		print_color(item->color);
-		printf(" %s %.17g %d %.17g %.17g\n", MARKS[item->mark], item->size, item->spot_count, sums.x, sums.y);
+		double near = hypot(item->turned.x, item->turned.y);
+		printf(" %s %.17g", MARKS[item->mark], item->size * (near > 0 ? near : 1));
+		if (item->mark == M_PILL) printf(" %.17g %s", item->stretch, (const char *[]){"normal", "screen", "multiply"}[item->blend]);
+		printf(" %d %.17g %.17g\n", item->spot_count, sums.x, sums.y);
+		return;
+	}
+	if (item->type == I_SPECKS && kind == K_SPECTROGRAM) {
+		/* To Linjal they're a shape of plain lines. */
+		for (int i = 0; i < item->spot_count; i++) add_to(&sums, item->specks[i].from, item->specks[i].to);
+		printf("line %g %.17g %s 0 0 0", item->opacity * share, item->width, CAPS[item->cap]);
+		print_color(item->color);
+		printf(" %.17g %.17g %.17g\n", sums.length, sums.x, sums.y);
 		return;
 	}
 	if (item->type == I_SPECKS) {
@@ -416,7 +432,7 @@ static void print_item(const Item *item, double share, bool is_land) {
 			Poly one = item->shape.v[k];
 			points += one.n;
 			/* Land by itself is no hollow in anything, though a line that bends under its own foot turns it round. */
-			hollows += !(is_land && item->shape.n == 1) && runs_back(one);
+			hollows += !(kind == K_RIDGELINES && item->shape.n == 1) && kind != K_BOTANICAL && runs_back(one);
 			area += poly_area(one);
 			for (int at = 0; at < one.n; at++) add_to(&sums, one.p[at], one.p[(at + 1) % one.n]);
 		}
@@ -426,7 +442,7 @@ static void print_item(const Item *item, double share, bool is_land) {
 		printf(" %g %d %d %d %.17g", item->opacity * share, item->shape.n, points, hollows, area);
 	} else {
 		printf("line %g %.17g %s %.17g %.17g %d", item->opacity * share, item->width, CAPS[item->cap],
-			item->dash, item->gap, item->tapers ? 3 : 0);
+			item->dash, item->gap, item->width_count);
 		if (paint) print_paint(paint);
 		else if (item->ramp_count) printf(" %g", item->ramp_angle);
 		else print_color(item->color);
@@ -460,9 +476,13 @@ typedef struct {
 	Sums sums;
 } Run;
 
+static Cropping shown; /* where all of the grid lies in the picture, if it's cropped */
+
 static void end_run(const PixelGrid *g, Run *run, double w) {
 	double y = g->top + (run->row + 0.5) * g->cell, from = fmin(fmax(g->left + run->from * g->cell, 0), w);
-	if (run->row >= 0) add_to(&run->sums, (Vec){from, y}, (Vec){fmin(fmax(g->left + run->to * g->cell, 0), w), y});
+	Vec a = {from, y}, b = {fmin(fmax(g->left + run->to * g->cell, 0), w), y};
+	if (shown.crops) a = place_seen(&shown, a), b = place_seen(&shown, b);
+	if (run->row >= 0) add_to(&run->sums, a, b);
 }
 
 static void lay_run(const PixelGrid *g, Run *run, int row, int x, double w) {
@@ -490,7 +510,7 @@ static void print_pixels(const PixelGrid *g, double w, int before, int lines) {
 	for (int i = 0; i < g->color_count; i++) {
 		end_run(g, &runs[i], w);
 		if (before + i >= 16 && before + i < lines - 6) continue;
-		printf("line 1 %.17g butt 0 0 0", g->cell);
+		printf("line 1 %.17g butt 0 0 0", g->cell * (shown.crops ? shown.zoom : 1));
 		print_color(g->colors[i]);
 		printf(" %.17g %.17g %.17g\n", runs[i].sums.length, runs[i].sums.x, runs[i].sums.y);
 	}
@@ -513,7 +533,7 @@ static void print_scene(const Scene *scene, enum Kind kind) {
 		}
 		if (glow && (at < 16 || at >= lines - 6)) printf("glow %.17g %.17g\n", glow->glow_radius, glow->glow_strength);
 		at += glow != NULL;
-		if (at < 16 || at >= lines - 6) print_item(&scene->items[k], layer_opacity(scene, k), kind == K_RIDGELINES);
+		if (at < 16 || at >= lines - 6) print_item(&scene->items[k], layer_opacity(scene, k), kind);
 		at++;
 	}
 }
@@ -528,7 +548,7 @@ static void dump_shapes(void) {
 		Pattern p = pattern_random_of(seed, kind);
 		/* To Linjal, bands with contour lines or without have no outlines. */
 		bool bands = kind == K_CONTOURS && p.variant != V_CONTOUR_LINES && !p.has_lines;
-		if (pattern_takes_outlines(&p) && !bands) p.has_lines = seed % 3 == 0;
+		if (pattern_takes_outlines(&p) && !bands && kind != K_BOTANICAL) p.has_lines = seed % 3 == 0;
 		Scene scene = scene_make(arena, &p, tall ? 1080 : 1920, tall ? 1920 : 1080);
 		printf("%s %g %g %u", KINDS[kind].id, scene.w, scene.h, seed);
 		print_scene(&scene, kind);
@@ -578,6 +598,27 @@ static void dump_sort(void) {
 	}
 }
 
+/* A crop's cells together, whatever colours they have, and then their lines. */
+static void print_cropped_mesh(const Pattern *p) {
+	Arena *arena = arena_new();
+	Scene scene = scene_make(arena, p, 1920, 1080);
+	Sums sums = {0};
+	int cells = 0, points = 0;
+	double area = 0;
+	for (int i = 0; i < scene.count; i++) {
+		if (scene.items[i].type != I_MESH_CELL) continue;
+		Poly one = scene.items[i].shape.v[0];
+		cells++;
+		points += one.n;
+		area += poly_area(one);
+		for (int k = 0; k < one.n; k++) add_to(&sums, one.p[k], one.p[(k + 1) % one.n]);
+	}
+	printf("cells %d %d %.17g %.17g %.17g %.17g\n", cells, points, area, sums.length, sums.x, sums.y);
+	for (int i = 0; i < scene.count; i++)
+		if (scene.items[i].type == I_LINE) print_item(&scene.items[i], 1, false);
+	arena_free(arena);
+}
+
 /* What link-read.mjs prints for tests/ref/link-cases.txt: how Skifte reads and draws each link. */
 static void dump_link_read(void) {
 	static const char LETTERS[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
@@ -610,10 +651,12 @@ static void dump_link_read(void) {
 		const KindInfo *kind = &KINDS[p.kind];
 		if (kind->family == F_MESH) {
 			printf("%d %s %s\n", i++, kind->id, kind->variant_count ? kind->variants[p.variant] : "");
+			if (!crop_is_whole(&p.crop)) print_cropped_mesh(&p);
 			continue;
 		}
 		Arena *arena = arena_new();
 		Scene scene = scene_make(arena, &p, 1920, 1080);
+		shown = cropping_of(&p.crop, scene.w, scene.h);
 		printf("%d %s", i++, kind->id);
 		print_scene(&scene, p.kind);
 		arena_free(arena);

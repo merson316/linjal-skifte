@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "color.h"
+#include "kinds.h"
 #include "num.h"
 
 const int MINUTES[MINUTES_COUNT] = {1, 5, 15, 30, 60, 240, 720, 1440};
@@ -140,6 +141,8 @@ static void give_colors(const Settings *s, uint64_t seed, Pattern *p, int choice
 	else
 		for (int i = 0, k = own_of_set(choice); i < 4; i++)
 			p->colors[i] = of_number((k >= 0 ? s->own_colors[k] : s->accent_colors)[i]);
+	if (p->kind == K_SCANLINES) scanlines_take_colors(p);
+	if (p->kind == K_BOTANICAL) botanical_wear(p);
 	/* Light can't shine on paper. */
 	if (color_lightness(p->colors[0]) > 0.62) p->heat.glow_strength = 0;
 }
@@ -336,10 +339,10 @@ bool settings_look_alike(const Settings *a, const Settings *b) {
 		(!a->night_dims || (a->night_from == b->night_from && a->night_to == b->night_to));
 }
 
-Pattern look_colors(Pattern p, const Look *look) {
-	if (look->brightness == 100 && look->strength == 100) return p;
-	for (int i = 0; i < p.color_count; i++) {
-		Rgba *c = &p.colors[i];
+void look_colors(Pattern *p, const Look *look) {
+	if (look->brightness == 100 && look->strength == 100) return;
+	for (int i = 0; i < p->color_count; i++) {
+		Rgba *c = &p->colors[i];
 		double grey = 0.2126 * c->r + 0.7152 * c->g + 0.0722 * c->b;
 		uint8_t *parts[3] = {&c->r, &c->g, &c->b};
 		for (int k = 0; k < 3; k++) {
@@ -347,5 +350,4 @@ Pattern look_colors(Pattern p, const Look *look) {
 			*parts[k] = (uint8_t)(v < 0 ? 0 : v > 255 ? 255 : v + 0.5);
 		}
 	}
-	return p;
 }

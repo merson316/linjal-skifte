@@ -9,10 +9,11 @@
 
 static const char LETTERS[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 static char json[60000], link[90000];
+static int version = 4;
 
-/* {"v":4,"pattern":{"kind":"ridgelines",<top>"ridgelines":{<before>, <one> so many times, <after>}}} */
+/* {"v":<version>,"pattern":{"kind":"ridgelines",<top>"ridgelines":{<before>, <one> so many times, <after>}}} */
 static enum LinkRead with(const char *top, const char *before, const char *one, int times, const char *after, Pattern *p) {
-	size_t length = (size_t)sprintf(json, "{\"v\":4,\"pattern\":{\"kind\":\"ridgelines\",%s\"ridgelines\":{%s", top, before);
+	size_t length = (size_t)sprintf(json, "{\"v\":%d,\"pattern\":{\"kind\":\"ridgelines\",%s\"ridgelines\":{%s", version, top, before);
 	for (int i = 0; i < times; i++) {
 		if (i) json[length++] = ',';
 		length += (size_t)sprintf(json + length, one, i);
@@ -116,6 +117,24 @@ int main(void) {
 		CHECK(draws(&p, sizes[i % 5][0], sizes[i % 5][1]) && draws(&p, 200, 120));
 		if (i == 19) CHECK(draws(&p, 7680, 4320) && draws(&p, 1080, 1920));
 	}
+	/* From version 14 each wave has a height and a place of its own: at the ends of all of that, and none of them. */
+	version = 14;
+	const char *const beyond[] = {"\"height\":2.1", "\"height\":-0.1", "\"x\":1.1", "\"y\":-0.1", "\"width\":0.05", "\"depth\":6.1", "\"angle\":181"};
+	for (size_t i = 0; i < sizeof beyond / sizeof *beyond; i++) {
+		char waves[80];
+		sprintf(waves, "\"waves\":[{\"id\":\"a\",%s}]", beyond[i]);
+		CHECK(of(waves, &p) == LINK_NOT);
+	}
+	for (int i = 0; i < 64; i++) {
+		char wave[200];
+		sprintf(wave, "{\"id\":\"a%%d\",\"height\":%d,\"x\":%d,\"y\":%d,\"width\":%s,\"depth\":%s,\"angle\":%d,\"length\":%s}", i & 1 ? 2 : 0, i >> 1 & 1,
+			i >> 2 & 1, i & 8 ? "6" : "0.1", i & 16 ? "6" : "0.1", i & 32 ? 180 : -90, i % 3 ? "4" : "0.05");
+		CHECK(with("\"variant\":\"waves\",\"count\":40,\"size\":300,\"stray\":1,\"flowShift\":0.4,", "\"landforms\":[],\"waves\":[", wave, i % 9, "]", &p) == LINK_READ);
+		CHECK(draws(&p, sizes[i % 5][0], sizes[i % 5][1]) && draws(&p, 200, 120));
+	}
+	CHECK(link_make(&p, 100, 1920, 1080, link) && link_read_how(link, &again) == LINK_READ);
+	CHECK(memcmp(&again.ridgelines, &p.ridgelines, sizeof p.ridgelines) == 0);
+	version = 4;
 	/* Flat land with nothing on it, whatever its style, and peaks that all but aren't there, all in one place. */
 	for (int i = 0; i < 7; i++) {
 		char top[60];
@@ -134,5 +153,9 @@ int main(void) {
 	/* As little: one line, one colour, and a picture of a pixel. */
 	CHECK(with("\"count\":1,\"size\":1,\"colors\":[\"#336699\"],", "", "", 0, "", &p) == LINK_READ);
 	CHECK(draws(&p, 1, 1) && draws(&p, 3000, 2) && draws(&p, 2, 3000));
+	/* Waves of next to no height at all share out as much as any others in an older link. */
+	version = 13;
+	CHECK(with("\"variant\":\"waves\",", "\"waves\":[{\"id\":\"a\",\"height\":1e-310},{\"id\":\"b\",\"height\":1e-310}]", "", 0, "", &p) == LINK_READ);
+	CHECK(p.ridgelines.waves[0].height > 0.4 && p.ridgelines.waves[0].height < 0.5 && draws(&p, 320, 180));
 	CHECK_DONE();
 }

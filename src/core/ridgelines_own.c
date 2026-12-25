@@ -49,7 +49,8 @@ static const Own LANDFORM[] = {SHARE("x", x), SHARE("y", y), PLAIN("height", hei
 	SHARE("waveShare", wave_share)};
 #undef HELD
 #define HELD LineWave
-static const Own WAVE[] = {SHARE("height", height), PLAIN("length", length, 0.05, 4),
+static const Own WAVE[] = {PLAIN("height", height, 0, 2), PLAIN("length", length, 0.05, 4), SHARE("x", x), SHARE("y", y),
+	PLAIN("width", width, 0.1, 6), PLAIN("depth", depth, 0.1, 6), PLAIN("angle", angle, -180, 180),
 	{"turns", offsetof(LineWave, turns), -120, 120, 0, 0, 1, 1, 0, true}, SHARE("place", place)};
 #undef HELD
 #define HELD Rim
@@ -88,7 +89,8 @@ static const char *const COLORS_NAMES[] = {"line", "height", "peaks", "one"};
 static const char *const FILL_NAMES[] = {"none", "flat", "mist"};
 
 static const Landform USUAL_FORM = {.id = "p1", .x = 0.5, .y = 0.5, .height = 0.5, .width = 0.545, .wave_share = 1};
-static const LineWave USUAL_WAVE = {.id = "w1", .height = 0.6, .length = 1, .turns = 24, .place = 0.5};
+#define WAVE_OF(name, tall, long, count) {.id = name, .height = tall, .length = long, .x = 0.5, .y = 0.42, .width = 1, .depth = 1, .turns = count, .place = 0.5}
+static const LineWave USUAL_WAVE = WAVE_OF("w1", 0.6, 1, 24);
 static const Rim USUAL_RIM = {.id = "r1", .width = 1.4, .tone = 1, .opacity = 1};
 static const PeakBand USUAL_BAND = {.id = "b1", .from = 0.6, .tone = 1};
 static const SideLight USUAL_LIGHT = {.id = "l1", .tone = 1};
@@ -98,8 +100,7 @@ Ridgelines ridgelines_default(void) {
 	return (Ridgelines){.wave_drift = 0.8, .in_step_at = 0.3, .spread = 0.45, .likeness = 0.5, .sharpness = 0.35, .tremble = 0.25,
 		.depth = 0.35, .room_above = 0.44, .room_below = -0.12, .back_width = 1, .width_growth = 1.2, .peak_line = 0.6, .glow_reach = 16,
 		.landform_count = 1, .wave_count = 3, .band_count = 1, .light_count = 1, .orb_count = 1, .landforms = {USUAL_FORM},
-		.waves = {USUAL_WAVE, {.id = "w2", .height = 0.25, .length = 0.5, .turns = 48, .place = 0.5},
-			{.id = "w3", .height = 0.1, .length = 0.25, .turns = 96, .place = 0.5}},
+		.waves = {USUAL_WAVE, WAVE_OF("w2", 0.25, 0.5, 48), WAVE_OF("w3", 0.1, 0.25, 96)},
 		.peak_bands = {USUAL_BAND}, .lights = {USUAL_LIGHT}, .orbs = {USUAL_ORB}};
 }
 
@@ -533,7 +534,7 @@ static const OwnList THINGS[LISTS] = {
 		"style", offsetof(Orb, style), ORB_NAMES, 4, offsetof(Orb, is_placed)),
 };
 
-enum LinkRead ridgelines_from(const Members *top, Pattern *p) {
+enum LinkRead ridgelines_from(const Members *top, int version, Pattern *p) {
 	static const OwnGroup *const groups[] = {&OWN_LAND, &OWN_WIDTHS, &OWN_PEAK_LINE, &OWN_HAZE, &OWN_LIT};
 	Ridgelines *r = &p->ridgelines;
 	Reader from;
@@ -557,6 +558,10 @@ enum LinkRead ridgelines_from(const Members *top, Pattern *p) {
 		enum LinkRead read = lists_from(&m, &THINGS[list], 1, r);
 		if (read != LINK_READ) return read;
 	}
+	/* Before version 14 the waves shared out one height, as high in all as those a land starts with. */
+	double whole = 0;
+	for (int i = 0; i < r->wave_count && version < 14; i++) whole += r->waves[i].height;
+	for (int i = 0; i < r->wave_count && whole > 0; i++) r->waves[i].height = r->waves[i].height * USUAL_HEIGHT / whole;
 	return LINK_READ;
 }
 

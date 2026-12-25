@@ -4,6 +4,25 @@ import { APART } from "../src/doc/patternParts.ts";
 import { chainsOf, localBoundsOf } from "../src/doc/displayList.ts";
 import { indexShape } from "../src/doc/topology.ts";
 import { profiledPolygons } from "../src/doc/widthProfile.ts";
+import { matrixOfShape } from "../src/doc/displayList.ts";
+import { applyMatrix } from "../src/lib/math.ts";
+// A crop, or a Spectrogram that's turned or goes by, moves, turns and enlarges shapes as they are: where that puts a place, a handle and a width.
+const seenOf = (shape) => {
+	const matrix = matrixOfShape(shape), zoom = Math.hypot(matrix[0], matrix[1]);
+	const place = (at) => applyMatrix(matrix, at), [x, y] = place([0, 0]);
+	return { isMoved: zoom !== 1 || matrix[1] !== 0 || x !== 0 || y !== 0, zoom, place, way: (by) => { const [a, b] = place(by); return [a - x, b - y]; } };
+};
+const movedBy = ({ place, way, zoom }, { points, edges }) => ({
+	points: points.map((p) => { const [x, y] = place([p.x, p.y]); return { ...p, x, y }; }),
+	edges: edges.map((edge) => ({ ...edge, handleA: edge.handleA && way(edge.handleA), handleB: edge.handleB && way(edge.handleB),
+		...(edge.width && { width: edge.width * zoom }) })),
+});
+// The shape as it's seen, with what it was made as for what goes by that: its paints, and lines of changing width.
+const shapeSeen = (shape) => {
+	const seen = seenOf(shape), { dots, stroke } = shape, { zoom } = seen;
+	return !seen.isMoved ? shape : { ...shape, ...movedBy(seen, shape), made: shape, seen, dots: { ...dots, size: dots.size * zoom },
+		stroke: { ...stroke, width: stroke.width * zoom, dashLength: stroke.dashLength * zoom, dashGap: stroke.dashGap * zoom } };
+};
 const full = (c) => (c.length === 7 ? `${c}ff` : c);
 // The same cutting of curves as scene.c: to within 0.05 of where they lie.
 const flat = ([ax, ay], [bx, by], [cx, cy], [dx, dy]) => {
@@ -27,8 +46,12 @@ const partsOf = ({ points, edges }) => {
 };
 // A paint of its own: where it starts and ends, or its middle and reach, and its stops, in order as a canvas takes them.
 const paintOf = (shape, paint) => {
-	const { kind, x1, y1, x2, y2, cx, cy, r, stops } = resolvePaint(paint, localBoundsOf(shape), 0);
-	return [kind, ...(kind === "linear" ? [x1, y1, x2, y2] : [cx, cy, r]), ...[...stops].sort((a, b) => a.offset - b.offset).flatMap((stop) => [stop.offset, full(stop.color)])];
+	const { kind, x1, y1, x2, y2, cx, cy, r, angle, stops } = resolvePaint(paint, localBoundsOf(shape.made ?? shape), 0);
+	const { place, way, zoom } = shape.seen ?? { place: (at) => at, way: (by) => by, zoom: 1 };
+	// One that goes round says which way its first color lies.
+	const [ahead, down] = kind === "conic" ? way([Math.cos(angle), Math.sin(angle)]) : [];
+	const reach = kind === "conic" ? Math.atan2(down, ahead) : r * zoom;
+	return [kind, ...(kind === "linear" ? [...place([x1, y1]), ...place([x2, y2])] : [...place([cx, cy]), reach]), ...[...stops].sort((a, b) => a.offset - b.offset).flatMap((stop) => [stop.offset, full(stop.color)])];
 };
 // Truchet's lines and the like go by an angle alone, over the whole box, with their colors evenly along it.
 const isRamp = ({ kind, gradientLine, stops }) => kind === "linear" && !gradientLine &&
@@ -84,21 +107,22 @@ const specksOf = ({ points, edges, stroke }) => {
 const areaOf = (o) => o.reduce((s, a, i) => s + a[0] * o[(i + 1) % o.length][1] - o[(i + 1) % o.length][0] * a[1], 0) / 2;
 // A line whose points say how wide it is there: for each of its colours the outlines Linjal fills, and then what's
 // as wide all along as a line.
-const taperingOf = (shape) => {
+const taperingOf = (seenShape) => {
+	const shape = seenShape.made ?? seenShape, { place, zoom } = seenShape.seen ?? { place: (at) => at, zoom: 1 };
 	const { stroke, opacity } = shape, index = indexShape(shape), lines = [];
 	for (const edges of Map.groupBy(shape.edges, (edge) => edge.color).values()) {
 		// In one color, or a paint of its own.
-		const color = edges[0].color || stroke.paint.kind === "solid" ? [full(edges[0].color ?? stroke.paint.color)] : paintOf(shape, stroke.paint), chains = chainsOf(edges, index);
+		const color = edges[0].color || stroke.paint.kind === "solid" ? [full(edges[0].color ?? stroke.paint.color)] : paintOf(seenShape, stroke.paint), chains = chainsOf(edges, index);
 		const outlines = profiledPolygons(chains.filter((chain) => chain.shares), { width: stroke.width, stops: [], cap: stroke.cap, join: stroke.join },
-			stroke.dashLength > 0 ? { length: stroke.dashLength, gap: stroke.dashGap || stroke.dashLength, offset: stroke.dashOffset } : null);
+			stroke.dashLength > 0 ? { length: stroke.dashLength, gap: stroke.dashGap || stroke.dashLength, offset: stroke.dashOffset } : null).map((outline) => outline.map(place));
 		const even = chains.filter((chain) => !chain.shares);
 		if (outlines.length) {
 			lines.push(["fill", ...color, opacity, outlines.length, outlines.flat().length, outlines.filter((o) => areaOf(o) < 0).length,
 				outlines.reduce((s, o) => s + Math.abs(areaOf(o)), 0), ...sums(outlines.flatMap((o) => o.map((a, i) => [a, o[(i + 1) % o.length]])))]);
 		}
 		if (even.length) {
-			lines.push(["line", opacity, stroke.width, stroke.cap, stroke.dashLength, stroke.dashGap, 0, ...color, ...sums(even.flatMap(({ curves }) =>
-				curves.flatMap((curve) => {
+			lines.push(["line", opacity, stroke.width * zoom, stroke.cap, stroke.dashLength * zoom, stroke.dashGap * zoom, 0, ...color, ...sums(even.flatMap(({ curves }) =>
+				curves.map((curve) => curve.map(place)).flatMap((curve) => {
 					const isStraight = String(curve[0]) === String(curve[1]) && String(curve[2]) === String(curve[3]);
 					const spots = isStraight ? [curve[0]] : flat(...curve);
 					return spots.map((a, i) => [a, spots[i + 1] ?? curve[3]]);
@@ -107,16 +131,27 @@ const taperingOf = (shape) => {
 	}
 	return lines;
 };
-export const linesOf = (shapes, w, h) => {
+// A cropped mosaic's cells together, whatever colours they have, and then their lines.
+export const croppedMeshLines = ([, mesh], w, h) => {
+	const cells = outlinesOf(movedBy(seenOf(mesh), APART.get(mesh.edges[0].id)));
+	return [["cells", cells.length, cells.flat().length, cells.reduce((s, o) => s + Math.abs(areaOf(o)), 0),
+		...sums(cells.flatMap((o) => o.map((a, i) => [a, o[(i + 1) % o.length]])))], ...linesOf([{ ...mesh, fill: null }], w, h)];
+};
+export const linesOf = (all, w, h) => {
+	// What cuts a crop off draws nothing.
+	const shapes = all[0]?.name === "Margin edge" ? all.slice(1) : all;
 	const lines = [], isWoven = shapes[1]?.name === "Edge";
-	for (const shape of shapes) {
+	for (const made of shapes) {
+		const shape = shapeSeen(made);
 		if (shape.isHidden) continue;
 		// Op art keeps its colors that nothing is in, so that none comes and goes as it moves.
 		if (/^(Ink|Accent)( |$)/.test(shape.name) && shape.edges.length === 0) continue;
+		// So does Botanical, whose leaves and flowers have yet to grow.
+		if (/^(Stems|Leaves|Flowers|Berries|Tendrils|Shadow)$/.test(shape.name) && shape.edges.length === 0) continue;
 		const { fill, stroke, opacity, dots, glow } = shape;
 		if (glow.enabled) lines.push(["glow", glow.radius, glow.strength]);
 		if (dots.enabled) {
-			lines.push(["dots", full(dots.color), dots.shape, dots.size, shape.points.length,
+			lines.push(["dots", full(dots.color), dots.shape, dots.size, ...(dots.shape === "pill" ? [dots.stretch, shape.blend] : []), shape.points.length,
 				...["x", "y"].map((k) => shape.points.reduce((sum, p, i) => sum + p[k] * ((i % 7) + 1), 0) / 1000)]);
 			continue;
 		}
@@ -142,12 +177,13 @@ export const linesOf = (shapes, w, h) => {
 			continue;
 		}
 		if (fill?.kind === "radial" && shape.name.startsWith("Patch ")) {
-			lines.push(["radial", fill.stops[0].color.slice(0, 7) + "ff", fill.gradientCenter[0] * w,
-				fill.gradientCenter[1] * h, fill.gradientRadius * Math.max(w, h)]);
+			const { place, zoom } = shape.seen ?? { place: (at) => at, zoom: 1 };
+			lines.push(["radial", fill.stops[0].color.slice(0, 7) + "ff", ...place([fill.gradientCenter[0] * w,
+				fill.gradientCenter[1] * h]), fill.gradientRadius * Math.max(w, h) * zoom]);
 			continue;
 		}
 		if (fill) {
-			const outlines = filledOf(APART.get(shape.edges[0]?.id) ?? shape), all = outlines.flat();
+			const apart = APART.get(shape.edges[0]?.id), outlines = filledOf(apart ? (shape.seen ? movedBy(shape.seen, apart) : apart) : shape), all = outlines.flat();
 			lines.push(["fill", ...(fill.kind === "solid" ? [full(fill.color)] : paintOf(shape, fill)), opacity, outlines.length, all.length,
 				Object.values(shape.surfaces).filter((one) => one === null).length,
 				outlines.reduce((s, o) => s + Math.abs(areaOf(o)), 0),
@@ -156,7 +192,7 @@ export const linesOf = (shapes, w, h) => {
 		if (stroke.enabled) {
 			const sides = partsOf(shape).flatMap(({ spots, to }) => spots.map((a, i) => [a, spots[i + 1] ?? to]));
 			lines.push(["line", opacity, stroke.width, stroke.cap, stroke.dashLength, stroke.dashGap,
-				stroke.widthProfile.length, ...(stroke.paint.kind !== "solid" && !isRamp(stroke.paint) ? paintOf(shape, stroke.paint) : stroke.paint.kind === "linear"
+				stroke.widthProfile.length, ...(stroke.paint.kind !== "solid" && (shape.seen || !isRamp(stroke.paint)) ? paintOf(shape, stroke.paint) : stroke.paint.kind === "linear"
 					? [stroke.paint.gradientAngle, ...stroke.paint.stops.map((stop) => full(stop.color))] : [full(stroke.paint.color)]),
 				...sums(sides)]);
 		}

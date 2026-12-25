@@ -77,13 +77,19 @@ const KindInfo KINDS[KIND_COUNT] = {
 		8, {"banknote", "medallion", "certificate", "dial", "waves", "lace", "friezes", "corona"}, NO_MARKS, .since = 17},
 	[K_ENGRAVING] = {"Engraving", "engraving", F_LINES, STYLE_GRAPHIC, {7, 11}, USUAL_COUNTS,
 		7, {"spheres", "drapery", "shells", "knots", "rings", "clouds", "sea"}, NO_MARKS, .since = 17},
+	[K_BOTANICAL] = {"Botanical", "botanical", F_STREWN, STYLE_SCENES, {110, 210}, USUAL_COUNTS,
+		8, {"trailing", "foliage", "climbing", "scattered", "meadow", "wreath", "border", "pressed"}, NO_MARKS, .since = 17},
+	[K_SPECTROGRAM] = {"Spectrogram", "spectrogram", F_LINES, STYLE_GRAPHIC, {3, 5}, USUAL_COUNTS,
+		6, {"voice", "birdsong", "whale", "drums", "strings", "radio"}, NO_MARKS, .since = 17},
+	[K_SCANLINES] = {"Scanlines", "scanlines", F_STREWN, STYLE_GRAPHIC, {70, 130}, USUAL_COUNTS,
+		6, {"closeup", "dots", "wireframe", "slot", "rolling", "torn"}, NO_MARKS, .since = 17},
 };
 
 const enum Kind KIND_ORDER[KIND_COUNT] = {K_TRIANGLES, K_SHARDS, K_SPLINTERS, K_CELLS, K_SQUARES,
 	K_HEXAGONS, K_CUBES, K_BRICKS, K_HERRINGBONE, K_CHEVRONS, K_QUILT, K_PENROSE, K_STRIPES, K_RAYS,
 	K_WAVES, K_PEAKS, K_STEPS, K_RINGS, K_PLAID, K_SCALES, K_ARCHES, K_WASH, K_OP_ART, K_CITY, K_WEAVE, K_PIXEL_LAND,
-	K_BUBBLES, K_DOTS, K_BLOBS, K_CONFETTI, K_DITHER, K_INDUSTRIAL, K_CONTOURS, K_TRUCHET, K_FLOW, K_HEATMAP, K_RIDGELINES,
-	K_SASHIKO, K_ONE_LINE, K_GUILLOCHE, K_ENGRAVING};
+	K_BUBBLES, K_DOTS, K_BLOBS, K_CONFETTI, K_DITHER, K_INDUSTRIAL, K_BOTANICAL, K_SCANLINES, K_CONTOURS, K_TRUCHET, K_FLOW, K_HEATMAP, K_RIDGELINES,
+	K_SASHIKO, K_ONE_LINE, K_GUILLOCHE, K_ENGRAVING, K_SPECTROGRAM};
 
 uint64_t kinds_of_style(enum Style style) {
 	uint64_t kinds = 0;
@@ -147,7 +153,8 @@ bool pattern_is_lines(const Pattern *p) {
 
 bool pattern_takes_outlines(const Pattern *p) {
 	return KINDS[p->kind].family != F_MESH && p->kind != K_WASH && p->kind != K_DITHER && p->kind != K_INDUSTRIAL &&
-		p->kind != K_WEAVE && p->kind != K_OP_ART && p->kind != K_PIXEL_LAND && p->kind != K_ENGRAVING && !pattern_is_lines(p);
+		p->kind != K_WEAVE && p->kind != K_OP_ART && p->kind != K_PIXEL_LAND && p->kind != K_ENGRAVING &&
+		p->kind != K_SPECTROGRAM && p->kind != K_SCANLINES && !pattern_is_lines(p);
 }
 
 const char *pattern_linjal_variant(const Pattern *p, bool *lines) {
@@ -221,7 +228,7 @@ static Pattern throw_all(uint32_t seed, const enum Kind *wanted, enum Age age, b
 	}
 	if (p.kind == K_RAYS && rng_next(&rng) < 0.45)
 		p.twist = js_round((rng_next(&rng) - 0.5) * 30) / 10 + 0.0;
-	if ((p.kind == K_ARCHES || p.kind == K_CONTOURS || p.kind == K_DITHER || p.kind == K_INDUSTRIAL || p.kind == K_WEAVE) &&
+	if ((p.kind == K_ARCHES || p.kind == K_CONTOURS || p.kind == K_DITHER || p.kind == K_INDUSTRIAL || p.kind == K_WEAVE || p.kind == K_BOTANICAL) &&
 		rng_next(&rng) < 0.3)
 		p.gap = share(&rng, 0.04, 0.25);
 	p.seed = (uint32_t)between(&rng, 1, 9999);

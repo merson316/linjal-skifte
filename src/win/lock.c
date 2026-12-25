@@ -255,7 +255,7 @@ static bool draw(LockScreen *screen, Settings *settings, const wchar_t *path, bo
 	look_text(&look, like);
 	*there = settings->lock_screen == LOCK_SAME && is_shown(screen, text, like);
 	if (*there) return true;
-	pattern = look_colors(pattern, &look);
+	look_colors(&pattern, &look);
 	store_set(SECTION, L"seed", text);
 	store_set(SECTION, L"look", like);
 	uint8_t *pixels = malloc((size_t)w * h * 4);
