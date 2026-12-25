@@ -10,26 +10,28 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-26.04
-    timeout-minutes: 25
-    permissions:
-      contents: read
-      id-token: write     # these two are for the proof of origin
-      attestations: write
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-mingw-w64-x86-64-win32
-      - run: make -j4 test win
+      - run: make -j4 win
       - run: tests/check_imports.sh
       - run: tests/check_version.sh
       - uses: actions/upload-artifact@v7
         with:
           name: Skifte
           path: build/Skifte.exe
-      # GitHub signs that this file was made here, from this commit. `gh attestation verify` checks it.
-      - if: github.ref == 'refs/heads/main'
-        uses: actions/attest-build-provenance@v4
-        with:
-          subject-path: build/Skifte.exe
+  # Not before Windows' checks, as both take minutes.
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - run: make -j4 test PARTS=3 PART=${{ matrix.part }}
   windows:
     needs: build
     runs-on: windows-2025
@@ -85,3 +87,21 @@ jobs:
         with:
           name: pictures-scales
           path: pictures
+  # GitHub signs that the program was made here, from this commit, once all is well. `gh attestation verify` checks it.
+  attest:
+    if: github.ref == 'refs/heads/main'
+    needs: [build, test, windows, scales]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: Skifte
+          path: build
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: build/Skifte.exe

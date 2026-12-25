@@ -15,7 +15,13 @@ SMALL := -Oz -flto=auto -flto-partition=one -fno-math-errno -fno-tree-sra -fipa-
 WINFLAGS := $(WARN) $(SMALL) -municode -mwindows -DUNICODE -D_UNICODE -D_WIN32_WINNT=0x0A00
 
 .PHONY: win test fixtures clean $(FIXTURES:%=check-%) $(UNITS:%=unit-%)
-test: $(FIXTURES:%=check-%) $(UNITS:%=unit-%)
+# The slowest first, or the last of them would run alone. `make test PART=1 PARTS=3` runs every third, for one of three machines.
+SLOW := unit-sizes unit-guilloche unit-worth unit-botanical unit-ridgelines unit-crop unit-scanlines check-link-read unit-opart \
+	unit-oneline unit-settings unit-weave unit-8k check-shapes unit-engraving
+TESTS := $(SLOW) $(filter-out $(SLOW),$(FIXTURES:%=check-%) $(UNITS:%=unit-%))
+PARTS ?= 1
+PART ?= 1
+test: $(shell echo $(TESTS) | tr ' ' '\n' | awk 'NR % $(PARTS) == $(PART) % $(PARTS)')
 
 build/core/%.o: src/core/%.c $(HDRS)
 	@mkdir -p $(@D)

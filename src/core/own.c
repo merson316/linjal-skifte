@@ -269,44 +269,31 @@ static void throw_industrial(Pattern *p, uint32_t thrown, Rng *rng, bool in_set)
 }
 
 void own_throw(Pattern *p, Rng *rng, bool in_set) {
-	p->heat = heat_default();
-	p->dither = dither_default();
-	p->industrial = industrial_default();
-	p->sashiko = sashiko_default();
-	p->ridgelines = ridgelines_default();
-	p->weave = weave_default();
-	p->one_line = one_line_default();
-	p->op_art = op_art_default();
-	p->city = city_default();
-	p->pixel_land = pixel_land_default();
-	p->guilloche = guilloche_default();
-	p->engraving = engraving_default();
-	/* The largest by far: only a pattern that is one has it. */
-	if (p->kind == K_BOTANICAL) p->botanical = botanical_default();
-	p->spectrogram = spectrogram_default();
-	p->scanlines = scanlines_default();
 	if (p->kind < K_HEATMAP) return;
-	uint32_t thrown = (uint32_t)(rng_next(rng) * MOST_SEED);
+	/* Only what its own kind goes by: a throw is often only to see which kind it gives, and there can be thousands. */
+	const uint32_t thrown = (uint32_t)(rng_next(rng) * MOST_SEED);
 	switch (p->kind) {
-	case K_SASHIKO: sashiko_throw(p, thrown, rng, in_set); return;
-	case K_RIDGELINES: ridgelines_throw(p, thrown, rng, in_set); return;
-	case K_WEAVE: weave_throw(p, thrown, rng, in_set); return;
-	case K_ONE_LINE: one_line_throw(p, thrown, rng, in_set); return;
-	case K_OP_ART: op_art_throw(p, rng, in_set); return;
-	case K_CITY: city_throw(p, thrown, rng, in_set); return;
-	case K_PIXEL_LAND: pixel_land_throw(p, thrown, rng, in_set); return;
-	case K_GUILLOCHE: guilloche_throw(p, thrown, rng, in_set); return;
-	case K_ENGRAVING: engraving_throw(p, thrown, rng, in_set); return;
-	case K_BOTANICAL: botanical_throw(p, thrown, rng, in_set); return;
-	case K_SPECTROGRAM: spectrogram_throw(p, thrown, rng, in_set); return;
-	case K_SCANLINES: scanlines_throw(p, thrown, rng, in_set); return;
+	case K_SASHIKO: p->sashiko = sashiko_default(), sashiko_throw(p, thrown, rng, in_set); return;
+	case K_RIDGELINES: p->ridgelines = ridgelines_default(), ridgelines_throw(p, thrown, rng, in_set); return;
+	case K_WEAVE: p->weave = weave_default(), weave_throw(p, thrown, rng, in_set); return;
+	case K_ONE_LINE: p->one_line = one_line_default(), one_line_throw(p, thrown, rng, in_set); return;
+	case K_OP_ART: p->op_art = op_art_default(), op_art_throw(p, rng, in_set); return;
+	case K_CITY: p->city = city_default(), city_throw(p, thrown, rng, in_set); return;
+	case K_PIXEL_LAND: p->pixel_land = pixel_land_default(), pixel_land_throw(p, thrown, rng, in_set); return;
+	case K_GUILLOCHE: p->guilloche = guilloche_default(), guilloche_throw(p, thrown, rng, in_set); return;
+	case K_ENGRAVING: p->engraving = engraving_default(), engraving_throw(p, thrown, rng, in_set); return;
+	case K_BOTANICAL: p->botanical = botanical_default(), botanical_throw(p, thrown, rng, in_set); return;
+	case K_SPECTROGRAM: p->spectrogram = spectrogram_default(), spectrogram_throw(p, thrown, rng, in_set); return;
+	case K_SCANLINES: p->scanlines = scanlines_default(), scanlines_throw(p, thrown, rng, in_set); return;
 	default: break;
 	}
 	if (p->kind == K_INDUSTRIAL) {
+		p->industrial = industrial_default();
 		throw_industrial(p, thrown, rng, in_set);
 		return;
 	}
 	if (p->kind == K_DITHER) {
+		p->dither = dither_default();
 		static const uint8_t methods[] = {D_BAYER4, D_BAYER4, D_BAYER8, D_BAYER8, D_BAYER2, D_DOTS, D_LINES,
 			D_CROSSHATCH, D_NOISE, D_SMOOTH, D_CRISP};
 		p->dither.method = (enum Method)methods[(int)(own_share(thrown, "dither.", "method") * 11)];
@@ -315,6 +302,7 @@ void own_throw(Pattern *p, Rng *rng, bool in_set) {
 		return;
 	}
 	static const uint8_t styles[] = {GROUND_BANDS, GROUND_BANDS, GROUND_BANDS, GROUND_SQUARES, GROUND_HEXAGONS, GROUND_NONE};
+	p->heat = heat_default();
 	throw_group(thrown, &OWN_HEAT, &p->heat);
 	throw_group(thrown, &OWN_HEAT_PULSE, &p->heat);
 	p->heat.grounds[0].style = (enum Ground)styles[(int)(own_share(thrown, "heat.grounds.*.", "style") * 6)];

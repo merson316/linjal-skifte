@@ -108,8 +108,8 @@ static void give_colors(const Settings *s, uint64_t seed, Pattern *p, int choice
 
 /* The pattern of a seed, if it's one that's wanted. */
 static bool fits(const Settings *s, uint64_t seed, Pattern *p) {
+	if (!(s->kinds >> pattern_kind_of(seed) & 1)) return false;
 	*p = pattern_of(seed);
-	if (!(s->kinds >> p->kind & 1)) return false;
 	/* A kind's own colours stand in for a set's, and only while no set is left out. */
 	Pattern own = *p;
 	if (own.set == SET_ITS_OWN) *p = pattern_in_set(seed);
@@ -213,7 +213,7 @@ Pattern settings_pick_like(const Settings *settings, int kind, int set, uint64_t
 	seed = (uint32_t)seed;
 	for (int i = 0; i < LIKE_TRIES && (kind >= 0 || set >= 0); i++) {
 		Pattern p;
-		if (fits(&s, seed, &p) && (kind < 0 || (int)p.kind == kind) && (set < 0 || p.set == set)) {
+		if ((kind < 0 || (int)pattern_kind_of(seed) == kind) && fits(&s, seed, &p) && (set < 0 || p.set == set)) {
 			*used = seed;
 			return p;
 		}

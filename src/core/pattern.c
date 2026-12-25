@@ -303,6 +303,16 @@ Pattern pattern_of(uint64_t seed) {
 	return p;
 }
 
+enum Kind pattern_kind_of(uint64_t seed) {
+	static const struct { uint64_t below; enum Age age; } AGES[] = {{SEED_V16, AGE_NOW}, {SEED_V15, AGE_V16}, {SEED_V14, AGE_V15},
+		{SEED_V13, AGE_V14}, {SEED_V1, AGE_V13}, {SEED_FIRST, AGE_V1}};
+	seed &= ((uint64_t)1 << 48) - 1;
+	Rng rng = rng_make((double)(uint32_t)seed * 2654435761.0 + 17);
+	for (int i = 0; i < 6; i++)
+		if (seed < AGES[i].below) return pick_kind(&rng, AGES[i].age);
+	return (enum Kind)pick(&rng, OLD_KIND_COUNT);
+}
+
 Pattern pattern_in_set(uint64_t seed) {
 	Pattern p = pattern_of(seed);
 	/* Only what's thrown now, or was in 1.6, can have others. */
