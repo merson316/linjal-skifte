@@ -16,6 +16,17 @@ struct Arena {
 	Chunk *first;
 };
 
+/* The tests see a write past the end of anything in a chunk: what isn't given out may not be touched, and
+ * there's some of that after each. */
+#ifdef __SANITIZE_ADDRESS__
+#include <sanitizer/asan_interface.h>
+enum { ROOM_BETWEEN = 32 };
+#else
+#define ASAN_POISON_MEMORY_REGION(from, size)
+#define ASAN_UNPOISON_MEMORY_REGION(from, size)
+enum { ROOM_BETWEEN = 0 };
+#endif
+
 static void *must(void *memory) {
 	if (!memory) exit(3);
 	return memory;
@@ -24,7 +35,8 @@ static void *must(void *memory) {
 Arena *arena_new(void) { return must(calloc(1, sizeof(Arena))); }
 
 void *arena_alloc(Arena *arena, size_t size) {
-	size = (size + 15) & ~(size_t)15;
+	const size_t asked = size;
+	size = ((size + 15) & ~(size_t)15) + ROOM_BETWEEN;
 	Chunk *chunk = arena->first;
 	if (!chunk || chunk->size - chunk->used < size) {
 		size_t room = size > CHUNK ? size : CHUNK;
@@ -32,9 +44,12 @@ void *arena_alloc(Arena *arena, size_t size) {
 		chunk->size = room;
 		chunk->next = arena->first;
 		arena->first = chunk;
+		ASAN_POISON_MEMORY_REGION(chunk->data, room);
 	}
 	void *memory = chunk->data + chunk->used;
 	chunk->used += size;
+	ASAN_UNPOISON_MEMORY_REGION(memory, asked);
+	(void)asked;
 	return memory;
 }
 
