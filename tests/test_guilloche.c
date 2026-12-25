@@ -70,17 +70,17 @@ static bool draws(const char *settings, const char *of_guilloche) {
 	/* Each time others of the boxes: all of them each time takes minutes, and finds no more. */
 	static int turn;
 	bool sound = true;
-	double took = 60;
+	double took = SLOWEST;
 	/* GitHub's machines stall now and then, and that counts as time taken: the best of three counts. */
-	for (int i = 0; i < 3 && sound && took >= 60; i++) {
+	for (int i = 0; i < 3 && sound && took >= SLOWEST; i++) {
 		clock_t start = clock();
 		sound = is_sound(&p, BOXES[turn % 7][0], BOXES[turn % 7][1]);
 		sound &= draw_pattern(&p, turn % 2 ? 160 : 96, turn % 2 ? 90 : 200, pixels);
 		took = (double)(clock() - start) / CLOCKS_PER_SEC;
 	}
 	turn++;
-	if (!sound || took >= 60) printf("%s, %.1f s: %s%.300s\n", sound ? "sound" : "not sound", took, settings, of_guilloche);
-	return sound && took < 60;
+	if (!sound || took >= SLOWEST) printf("%s, %.1f s: %s%.300s\n", sound ? "sound" : "not sound", took, settings, of_guilloche);
+	return sound && took < SLOWEST;
 }
 
 /* How many places its lines go by. */
