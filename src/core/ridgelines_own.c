@@ -561,7 +561,7 @@ enum LinkRead ridgelines_from(const Members *top, int version, Pattern *p) {
 	/* Before version 14 the waves shared out one height, as high in all as those a land starts with. */
 	double whole = 0;
 	for (int i = 0; i < r->wave_count && version < 14; i++) whole += r->waves[i].height;
-	for (int i = 0; i < r->wave_count && whole > 0; i++) r->waves[i].height *= USUAL_HEIGHT / whole;
+	for (int i = 0; i < r->wave_count && whole > 0; i++) r->waves[i].height = r->waves[i].height * USUAL_HEIGHT / whole;
 	return LINK_READ;
 }
 

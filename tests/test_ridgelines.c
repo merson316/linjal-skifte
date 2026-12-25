@@ -153,5 +153,9 @@ int main(void) {
 	/* As little: one line, one colour, and a picture of a pixel. */
 	CHECK(with("\"count\":1,\"size\":1,\"colors\":[\"#336699\"],", "", "", 0, "", &p) == LINK_READ);
 	CHECK(draws(&p, 1, 1) && draws(&p, 3000, 2) && draws(&p, 2, 3000));
+	/* Waves of next to no height at all share out as much as any others in an older link. */
+	version = 13;
+	CHECK(with("\"variant\":\"waves\",", "\"waves\":[{\"id\":\"a\",\"height\":1e-310},{\"id\":\"b\",\"height\":1e-310}]", "", 0, "", &p) == LINK_READ);
+	CHECK(p.ridgelines.waves[0].height > 0.4 && p.ridgelines.waves[0].height < 0.5 && draws(&p, 320, 180));
 	CHECK_DONE();
 }
