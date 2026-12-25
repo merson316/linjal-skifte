@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "color.h"
+#include "kinds.h"
 #include "num.h"
 
 const int MINUTES[MINUTES_COUNT] = {1, 5, 15, 30, 60, 240, 720, 1440};
@@ -140,6 +141,7 @@ static void give_colors(const Settings *s, uint64_t seed, Pattern *p, int choice
 	else
 		for (int i = 0, k = own_of_set(choice); i < 4; i++)
 			p->colors[i] = of_number((k >= 0 ? s->own_colors[k] : s->accent_colors)[i]);
+	if (p->kind == K_BOTANICAL) botanical_wear(p);
 	/* Light can't shine on paper. */
 	if (color_lightness(p->colors[0]) > 0.62) p->heat.glow_strength = 0;
 }

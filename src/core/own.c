@@ -281,7 +281,8 @@ void own_throw(Pattern *p, Rng *rng, bool in_set) {
 	p->pixel_land = pixel_land_default();
 	p->guilloche = guilloche_default();
 	p->engraving = engraving_default();
-	p->botanical = botanical_default();
+	/* The largest by far: only a pattern that is one has it. */
+	if (p->kind == K_BOTANICAL) p->botanical = botanical_default();
 	p->spectrogram = spectrogram_default();
 	p->scanlines = scanlines_default();
 	if (p->kind < K_HEATMAP) return;

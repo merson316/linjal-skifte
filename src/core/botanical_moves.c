@@ -162,7 +162,7 @@ double thing_grown(Thing *thing, double growth, double whole, double leaf[LEAF_O
 Places up_to(Arena *arena, Places spots, double share, double from) {
 	const int last = spots.n - 1, first = (int)js_round(from * last);
 	if (share >= 1) return (Places){spots.v + first, spots.n - first};
-	const int whole = (int)floor(share * last);
+	const int whole = (int)fmin(floor(share * last), last - 1); /* a hair less than all of it can round to that */
 	/* Where a stretch ends before the spot nearest to its start there's only its end. */
 	const int count = whole >= first ? whole - first + 1 : 0;
 	Places part = {arena_alloc(arena, (size_t)(count + 1) * sizeof(Vec)), count + 1};

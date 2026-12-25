@@ -289,7 +289,7 @@ static Rgba as_leaf(Rgba color, double ground) {
 /* The colours of a set that any kind takes, as plants wear them: its greenest or coolest for the leaves, its warmest for the
  * flowers and its palest for what's in them, with tones between them where it has too few. One of six already says which is
  * which, and one of two has no more to give. */
-static void wear_as_plants(Pattern *p) {
+void botanical_wear(Pattern *p) {
 	enum { MOST = 4 };
 	const int count = p->color_count - 1;
 	if (count < 2 || count > MOST) return;
@@ -336,6 +336,8 @@ static void wear_as_plants(Pattern *p) {
 	p->colors[4] = flower_count > 1 ? flowers[1] : color_mix(flower, is_dark ? ground : (Rgba){0x1c, 0x14, 0x10, 255}, 0.28);
 	p->colors[5] = color_mix(is_dark ? palest : flower, (Rgba){0xff, 0xfa, 0xf0, 255}, is_dark ? 0.45 : 0.7);
 	p->color_count = SET_MOST;
+	/* How much of a mesh each takes says nothing here, and there are others now. */
+	p->share_count = 0;
 }
 
 /* --- Thrown at random --- */
@@ -381,7 +383,7 @@ void botanical_throw(Pattern *p, uint32_t thrown, Rng *rng, bool in_set) {
 	for (int i = 0; i < THROWS; i++) t[i] = rng_next(rng);
 	const int look = pick_by(t[LOOK], sizeof LOOKS / sizeof *LOOKS);
 	if (in_set) {
-		wear_as_plants(p);
+		botanical_wear(p);
 	} else {
 		const uint32_t *set = OWN_SETS[pick_by(t[DEALT], 8)];
 		p->set = SET_ITS_OWN;

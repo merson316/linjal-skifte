@@ -42,8 +42,9 @@ when Linjal adds one, the weekly check says so (`link-read`: other output). Then
 
 ### Exceptions
 
-**Colours of their own.** Most seeds give Nu Industrial, Sashiko, Ridgelines, Weave, One line, Op art, Isometric city, Pixel land and Engraving colours made for them, as in
-Linjal. Skifte uses those only while all colour sets are chosen; otherwise it takes one of the chosen sets.
+**Colours of their own.** Most seeds give Nu Industrial, Sashiko, Ridgelines, Weave, One line, Op art, Isometric city, Pixel land and Engraving colours made for them, and all of them give Botanical its own, as in
+Linjal. Skifte uses those only while all colour sets are chosen; otherwise it takes one of the chosen sets. A Botanical wears that as Linjal's does:
+its greens on the leaves, its warm colours on the flowers and its palest in them (`botanical_wear`).
 
 **Rays.** In Linjal a twisted ray whose outline comes by the same corner twice is left out or drawn across the
 others, and straight rays wider than half a turn leave a hole. Skifte fills both. That's about 1 seed in 400
@@ -61,6 +62,8 @@ weaves or 1,100 numbers of its own is refused. No seed gives any of these.
 older ones, which keep the pictures they've had.
 
 **Ridgelines' Waves and rims** are only in links: no seed throws them, in Linjal or in Skifte.
+
+**Botanical's** breeze and growing are moving parts: a link of one part of the way is drawn as it stands there.
 
 **Glow** reaches a little further than in a browser.
 

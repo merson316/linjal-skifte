@@ -271,9 +271,12 @@ static void picks_what_is_asked(void) {
 	for (int i = 0; i < KIND_COUNT * 2; i++) { /* each kind, and each set, twice */
 			int kind = i % KIND_COUNT, set = i % (SET_COUNT + 3);
 			uint64_t used, again;
-			Pattern p = settings_pick_like(&s, kind, set, (uint32_t)(kind * 977 + set), &used);
+			/* Each Botanical has colours of its own for as long as every set is wanted. */
+			Settings wanted = s;
+			if (kind == K_BOTANICAL && set < SET_COUNT) wanted.sets = 1u << set;
+			Pattern p = settings_pick_like(&wanted, kind, set, (uint32_t)(kind * 977 + set), &used);
 			CHECK((int)p.kind == kind && p.set == set);
-			CHECK(same(p, settings_pick(&s, used, &again)) && again == used); /* the preview's seed */
+			CHECK(same(p, settings_pick(&wanted, used, &again)) && again == used); /* the preview's seed */
 		}
 	uint64_t used;
 	CHECK(settings_pick_like(&s, K_FLOW, -1, 5, &used).kind == K_FLOW);
