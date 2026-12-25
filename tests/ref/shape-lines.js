@@ -25,10 +25,27 @@ const partsOf = ({ points, edges }) => {
 			: [a] };
 	});
 };
+// A shape that's moved or turned as a whole, as a Spectrogram's are: its points where they come to lie, and the way there.
+const placed = (shape) => {
+	const { x, y, rotation } = shape.transform ?? {};
+	if (!x && !y && !rotation) return shape;
+	const [turn, [cx, cy]] = [(rotation * Math.PI) / 180, shape.origin], [c, s] = [Math.cos(turn), Math.sin(turn)];
+	const turned = ([dx, dy]) => [dx * c - dy * s, dx * s + dy * c];
+	const moved = ([px, py]) => {
+		const [dx, dy] = turned([px - cx, py - cy]);
+		return [cx + dx + x, cy + dy + y];
+	};
+	return { ...shape, atRest: shape, turn, moved,
+		points: shape.points.map((point) => { const [px, py] = moved([point.x, point.y]); return { ...point, x: px, y: py }; }),
+		edges: rotation ? shape.edges.map((edge) => ({ ...edge, handleA: edge.handleA && turned(edge.handleA), handleB: edge.handleB && turned(edge.handleB) })) : shape.edges };
+};
 // A paint of its own: where it starts and ends, or its middle and reach, and its stops, in order as a canvas takes them.
 const paintOf = (shape, paint) => {
-	const { kind, x1, y1, x2, y2, cx, cy, r, stops } = resolvePaint(paint, localBoundsOf(shape), 0);
-	return [kind, ...(kind === "linear" ? [x1, y1, x2, y2] : [cx, cy, r]), ...[...stops].sort((a, b) => a.offset - b.offset).flatMap((stop) => [stop.offset, full(stop.color)])];
+	const { kind, x1, y1, x2, y2, cx, cy, r, angle, stops } = resolvePaint(paint, localBoundsOf(shape.atRest ?? shape), 0);
+	const { moved = (at) => at, turn = 0 } = shape;
+	// One that goes round says which way its first color lies.
+	const way = kind === "conic" ? Math.atan2(Math.sin(angle + turn), Math.cos(angle + turn)) : r;
+	return [kind, ...(kind === "linear" ? [...moved([x1, y1]), ...moved([x2, y2])] : [...moved([cx, cy]), way]), ...[...stops].sort((a, b) => a.offset - b.offset).flatMap((stop) => [stop.offset, full(stop.color)])];
 };
 // Truchet's lines and the like go by an angle alone, over the whole box, with their colors evenly along it.
 const isRamp = ({ kind, gradientLine, stops }) => kind === "linear" && !gradientLine &&
@@ -109,7 +126,8 @@ const taperingOf = (shape) => {
 };
 export const linesOf = (shapes, w, h) => {
 	const lines = [], isWoven = shapes[1]?.name === "Edge";
-	for (const shape of shapes) {
+	for (const made of shapes) {
+		const shape = placed(made);
 		if (shape.isHidden) continue;
 		// Op art keeps its colors that nothing is in, so that none comes and goes as it moves.
 		if (/^(Ink|Accent)( |$)/.test(shape.name) && shape.edges.length === 0) continue;

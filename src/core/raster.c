@@ -126,20 +126,21 @@ static void add_outline(Band *b, const Vec *p, int n, double scale_x, double sca
 /* A paint along one row of pixels. */
 typedef struct {
 	const Paint *paint;
-	double dx, whole, y, down; /* `down` is what the row's own place adds, for a linear one */
+	double dx, whole, y, down; /* `down` is what the row's own place adds, for a linear one; `whole` where one that goes round starts, in turns */
 	int next; /* the first stop past the pixel before: a strand of cloth can have hundreds */
 } PaintRow;
 
 static PaintRow paint_row(const Band *b, const Paint *paint, int row) {
 	double dx = paint->to.x - paint->from.x, dy = paint->to.y - paint->from.y, y = (b->top + row + 0.5) / b->scale_y - paint->from.y;
-	return (PaintRow){paint, dx, dx * dx + dy * dy, y, y * dy, 0};
+	return (PaintRow){paint, dx, paint->radius < 0 ? atan2(dy, dx) / (2 * M_PI) : dx * dx + dy * dy, y, y * dy, 0};
 }
 
 /* Its colour in the middle of a pixel, `a` from 0 to 255. */
 static Ink paint_at(const Band *b, PaintRow *along, int x) {
 	const Paint *paint = along->paint;
 	double from_x = (x + 0.5) / b->scale_x - paint->from.x;
-	double share = paint->radial ? hypot(from_x, along->y) / paint->radius :
+	double turn = paint->radius < 0 ? atan2(along->y, from_x) / (2 * M_PI) - along->whole : 0;
+	double share = paint->radius < 0 ? turn - floor(turn) : paint->radial ? hypot(from_x, along->y) / paint->radius :
 		along->whole > 0 ? (from_x * along->dx + along->down) / along->whole : 0;
 	int k = along->next;
 	while (k < paint->count && paint->stops[k].offset <= share) k++;
