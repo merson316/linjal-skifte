@@ -228,7 +228,7 @@ static Pattern throw_all(uint32_t seed, const enum Kind *wanted, enum Age age, b
 	}
 	if (p.kind == K_RAYS && rng_next(&rng) < 0.45)
 		p.twist = js_round((rng_next(&rng) - 0.5) * 30) / 10 + 0.0;
-	if ((p.kind == K_ARCHES || p.kind == K_CONTOURS || p.kind == K_DITHER || p.kind == K_INDUSTRIAL || p.kind == K_WEAVE) &&
+	if ((p.kind == K_ARCHES || p.kind == K_CONTOURS || p.kind == K_DITHER || p.kind == K_INDUSTRIAL || p.kind == K_WEAVE || p.kind == K_BOTANICAL) &&
 		rng_next(&rng) < 0.3)
 		p.gap = share(&rng, 0.04, 0.25);
 	p.seed = (uint32_t)between(&rng, 1, 9999);
