@@ -171,7 +171,11 @@ void add_flow(Maker *m) {
 		polys_add(m->arena, &by_color[color], path.p, path.n);
 	}
 	add_backdrop(m);
-	for (int i = 0; i < marks; i++)
-		if (by_color[i].n)
-			add_lines(m, by_color[i], T_OPEN, own_line(p, mark_colors(p)[i]), p->line_width)->tapers = p->variant == V_TAPERED;
+	/* From nothing at each end to its width in the middle. */
+	static const Vec TAPERED[] = {{0, 0}, {0.5, 1}, {1, 0}};
+	for (int i = 0; i < marks; i++) {
+		if (!by_color[i].n) continue;
+		Item *line = add_lines(m, by_color[i], T_OPEN, own_line(p, mark_colors(p)[i]), p->line_width);
+		if (p->variant == V_TAPERED) line->widths = TAPERED, line->width_count = 3;
+	}
 }

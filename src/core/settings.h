@@ -159,6 +159,6 @@ bool night_at(const Settings *settings, int minute);
 bool settings_look_alike(const Settings *a, const Settings *b);
 
 /* A pattern with its colours as bright and as strong as wanted. */
-Pattern look_colors(Pattern pattern, const Look *look);
+void look_colors(Pattern *pattern, const Look *look);
 
 #endif

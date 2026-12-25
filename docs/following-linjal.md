@@ -43,9 +43,10 @@ when Linjal adds one, the weekly check says so (`link-read`: other output). Then
 
 ### Exceptions
 
-**Colours of their own.** Most seeds give Nu Industrial, Sashiko, Ridgelines, Weave, One line, Op art, Isometric city, Pixel land, Engraving, Spectrogram and Scanlines colours made for them, as in
+**Colours of their own.** Most seeds give Nu Industrial, Sashiko, Ridgelines, Weave, One line, Op art, Isometric city, Pixel land, Engraving, Spectrogram and Scanlines colours made for them, and all of them give Botanical its own, as in
 Linjal. Skifte uses those only while all colour sets are chosen; otherwise it takes one of the chosen sets. A Spectrogram goes from quiet to loud through its colours, so a chosen set's are put in
-order after the ground, those most like it first. Scanlines puts it in the order a screen needs, as Linjal does (`takesColors`).
+order after the ground, those most like it first. Scanlines puts it in the order a screen needs, as Linjal does (`takesColors`). A Botanical wears
+it as Linjal's does: its greens on the leaves, its warm colours on the flowers and its palest in them (`botanical_wear`).
 
 **Rays.** In Linjal a twisted ray whose outline comes by the same corner twice is left out or drawn across the
 others, and straight rays wider than half a turn leave a hole. Skifte fills both. That's about 1 seed in 400
@@ -66,6 +67,7 @@ older ones, which keep the pictures they've had.
 
 **A crop** (a part of the pattern nearer, turned and moved) is only in links too. The finished scene is moved, not its pixels
 (`src/core/crop.c`), so it's sharp however near. Dashes or dots that are too fine to draw one by one stay a fainter line in it.
+**Botanical's** breeze and growing are moving parts: a link of one part of the way is drawn as it stands there.
 
 **Glow** reaches a little further than in a browser.
 
@@ -116,5 +118,5 @@ limit. Before raising it for a new pattern, look for what the pattern has of its
 tables as small whole numbers and not as text or doubles, and format text with whole numbers only (`%f` and `%g` aren't
 used, nor is `strtod`: `number_at` reads numbers). `-Wl,-Map=map` shows what each file takes.
 
-A `Pattern` holds the options of every kind, so each new kind makes all of them larger. Windows gives the program a stack of
-2 MB: don't keep lists of patterns on it. The build fails if one function takes more than 500 KB of it.
+A `Pattern` holds the options of every kind, so each new kind makes all of them larger: it's 142 KB. The program asks Windows
+for a stack of 8 MB, as Linux gives the tests. Don't keep lists of patterns on it, and hand them on by pointer. The build fails if one function takes more than 500 KB of it.

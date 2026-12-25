@@ -57,6 +57,7 @@ enum LinkRead engraving_from(const Members *top, Pattern *pattern);
 void engraving_put(Writer *w, const Pattern *pattern);
 
 Botanical botanical_default(void);
+void botanical_wear(Pattern *pattern); /* puts the colours of a set that any kind takes where plants have them */
 void botanical_throw(Pattern *pattern, uint32_t thrown, Rng *rng, bool in_set);
 enum LinkRead botanical_from(const Members *top, Pattern *pattern);
 void botanical_put(Writer *w, const Pattern *pattern);

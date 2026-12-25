@@ -104,7 +104,7 @@ static void uses_own_colours(void) {
 		CHECK(same(settings_pick(&s, used, &again), p) && again == used);
 		counts[p.set == 5 ? 0 : p.set == SET_MADE_UP ? 1 : 2]++;
 		if (p.set != SET_OWN) continue;
-		CHECK(p.color_count == 4);
+		CHECK(p.color_count == (p.kind == K_BOTANICAL ? 6 : 4)); /* plants need six, and mix them from the four */
 		CHECK(p.colors[0].r == 0x10 && p.colors[0].g == 0x20 && p.colors[0].b == 0x30);
 	}
 	for (int i = 0; i < 3; i++) CHECK(counts[i] > 140 && counts[i] < 260);
@@ -124,6 +124,7 @@ static void uses_the_accent_colours(void) {
 		CHECK(same(settings_pick(&s, used, &again), p) && again == used);
 		if (p.set != SET_ACCENT) continue;
 		count++;
+		if (p.kind == K_BOTANICAL) continue; /* which puts them where plants have them */
 		CHECK(p.color_count == 4 && p.colors[0].g == 0x20);
 		CHECK(p.colors[3].r == 0xa0 || p.kind == K_SCANLINES); /* which has an order of its own for them */
 	}
@@ -199,6 +200,7 @@ static void shares_own_colours(void) {
 	int shared = 0;
 	for (uint32_t seed = 0; seed < 300; seed++) {
 		Pattern p = settings_pick(&s, seed, &used);
+		if (p.kind == K_BOTANICAL) continue; /* which has six, and no shares */
 		CHECK(p.color_count == 4 && (p.share_count == 0 || p.share_count == 4));
 		double whole = 0;
 		for (int i = 0; i < 4; i++) {
@@ -271,9 +273,9 @@ static void picks_what_is_asked(void) {
 	s.made_up = s.accent = true, s.own = 1;
 	for (int i = 0; i < KIND_COUNT * 2; i++) { /* each kind, and each set, twice */
 			int kind = i % KIND_COUNT, set = i % (SET_COUNT + 3);
-			/* These only have colours of their own while no set is left out. */
-			if ((kind == K_PIXEL_LAND || kind == K_SCANLINES) && set < SET_COUNT) set = SET_MADE_UP;
 			uint64_t used, again;
+			/* These only have colours of their own while no set is left out. */
+			if ((kind == K_PIXEL_LAND || kind == K_SCANLINES || kind == K_BOTANICAL) && set < SET_COUNT) set = SET_MADE_UP;
 			Pattern p = settings_pick_like(&s, kind, set, (uint32_t)(kind * 977 + set), &used);
 			CHECK((int)p.kind == kind && p.set == set);
 			CHECK(same(p, settings_pick(&s, used, &again)) && again == used); /* the preview's seed */
@@ -456,11 +458,13 @@ static void reads_seeds_as_kept(void) {
 
 static void changes_colours(void) {
 	Pattern p = pattern_random(3);
-	CHECK(same(look_colors(p, &(Look){100, 100, 100}), p));
-	Pattern grey = look_colors(p, &(Look){100, 100, 0});
+	Pattern grey = p, dim = p;
+	look_colors(&grey, &(Look){100, 100, 100});
+	CHECK(same(grey, p));
+	look_colors(&grey, &(Look){100, 100, 0});
 	for (int i = 0; i < p.color_count; i++)
 		CHECK(grey.colors[i].r == grey.colors[i].g && grey.colors[i].g == grey.colors[i].b);
-	Pattern dim = look_colors(p, &(Look){100, 50, 100});
+	look_colors(&dim, &(Look){100, 50, 100});
 	for (int i = 0; i < p.color_count; i++) {
 		CHECK(abs(dim.colors[i].r * 2 - p.colors[i].r) <= 1 && dim.colors[i].a == p.colors[i].a);
 		CHECK(abs(dim.colors[i].b * 2 - p.colors[i].b) <= 1);

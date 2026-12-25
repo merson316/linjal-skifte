@@ -292,7 +292,8 @@ static void want_gallery(void) {
 		uint64_t used;
 		struct Wanted *wanted = &artist.gallery[artist.gallery_count++];
 		wanted->at = i;
-		wanted->pattern = look_colors(store_pick(&dialog.settings, dialog.gallery[i], &used), &dialog.settings.look);
+		wanted->pattern = store_pick(&dialog.settings, dialog.gallery[i], &used);
+		look_colors(&wanted->pattern, &dialog.settings.look);
 	}
 	artist.gallery_turn = dialog.gallery_turn;
 	dialog.gallery_changed = false;
@@ -315,7 +316,8 @@ static void want_pictures(bool kinds) {
 	SYSTEMTIME now;
 	GetLocalTime(&now);
 	Look look = look_at(&dialog.settings, now.wHour * 60 + now.wMinute);
-	artist.pattern = look_colors(dialog.shown, &look);
+	artist.pattern = dialog.shown;
+	look_colors(&artist.pattern, &look);
 	artist.size = dialog.settings.look.size;
 	artist.screen = screen_size();
 	artist.preview = preview_size();

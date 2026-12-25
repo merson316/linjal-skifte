@@ -44,7 +44,7 @@ build/win/app.res: src/win/app.rc src/win/app.ico src/win/app.manifest $(HDRS)
 	@mkdir -p $(@D)
 	$(MINGW)-windres -Isrc/win -O coff $< -o $@
 build/Skifte.exe: $(CORE:src/%.c=build/win/%.o) $(WIN:src/%.c=build/win/%.o) build/win/app.res
-	$(MINGW)-gcc $(WINFLAGS) -static-libgcc -Wframe-larger-than=500000 -Wl,--gc-sections,--no-insert-timestamp -s $^ -o $@
+	$(MINGW)-gcc $(WINFLAGS) -static-libgcc -Wframe-larger-than=500000 -Wl,--stack,8388608 -Wl,--gc-sections,--no-insert-timestamp -s $^ -o $@
 
 fixtures:
 	tests/ref/make.sh

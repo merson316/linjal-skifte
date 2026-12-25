@@ -411,7 +411,8 @@ static bool draw_monitor(IDesktopWallpaper *desktop, const Settings *settings,
 	if (what == RENDER_PREVIOUS && !for_all && !store_seed_before(monitor, &seed)) return false;
 	if (what == RENDER_NEXT || !drawn || for_all) seed = given;
 	Look look = look_now(settings);
-	Pattern pattern = whole ? whole->pattern : look_colors(store_pick(settings, seed, &seed), &look);
+	Pattern pattern = whole ? whole->pattern : store_pick(settings, seed, &seed);
+	if (!whole) look_colors(&pattern, &look);
 	if (whole) seed = whole->seed;
 	/* A new name each time: Windows may take a file it has shown before for the same picture. */
 	wchar_t name[64], path[PATH_ROOM];
@@ -659,7 +660,8 @@ bool desktop_render(enum Render what, const uint64_t *wanted) {
 		Whole whole = {0}, *one = settings.span && count > 1 && count == attached_count && for_all ? &whole : NULL;
 		if (one) {
 			Look look = look_now(&settings);
-			whole.pattern = look_colors(store_pick(&settings, seed, &whole.seed), &look);
+			whole.pattern = store_pick(&settings, seed, &whole.seed);
+			look_colors(&whole.pattern, &look);
 			one = draw_whole(desktop, monitors, count, &settings, &whole) ? &whole : NULL;
 		}
 		for (int i = 0; i < count; i++) {
@@ -777,7 +779,8 @@ static void give_shape(Shown *shown, int shape) {
 static int one_shown(Shown shown[], uint64_t seed, int shape) {
 	Settings settings = store_shared();
 	*shown = (Shown){.w = GetSystemMetrics(SM_CXSCREEN), .h = GetSystemMetrics(SM_CYSCREEN), .percent = settings.look.size, .main = true};
-	shown->pattern = look_colors(store_pick(&settings, seed, &shown->seed), &settings.look);
+	shown->pattern = store_pick(&settings, seed, &shown->seed);
+	look_colors(&shown->pattern, &settings.look);
 	give_shape(shown, shape);
 	return shown->w > 0 && shown->h > 0;
 }
@@ -798,7 +801,8 @@ static int all_shown(Shown shown[MOST_MONITORS], int shape) {
 			one.h = place.bottom - place.top;
 			one.main = is_main(&place);
 			store_accent(monitors[i], settings.accent_colors);
-			one.pattern = look_colors(store_pick(&settings, one.seed, &one.seed), &settings.look);
+			one.pattern = store_pick(&settings, one.seed, &one.seed);
+			look_colors(&one.pattern, &settings.look);
 			bool again = one.w < 1 || one.h < 1;
 			if (!again) give_shape(&one, shape);
 			for (int k = 0; k < count; k++)

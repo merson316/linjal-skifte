@@ -58,7 +58,8 @@ typedef struct {
 	int chain_count;
 	double width, dash, gap; /* dash 0 is a solid line */
 	double dash_from;        /* how far into a dash and its gap a line starts */
-	bool tapers;             /* from nothing at each end to its width in the middle */
+	const Vec *widths;       /* how much of its width it has (y) so far along it (x, from 0 to 1), if that changes */
+	int width_count;
 	Rgba ramp[MOST_COLORS];  /* colours along an angle in place of the one, if there are any */
 	int ramp_count;
 	double ramp_angle;

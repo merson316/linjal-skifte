@@ -556,19 +556,19 @@ static void turn_colors(Pattern *p) {
 }
 
 /* With a variant and marks that its kind has: its usual ones if it was given others. */
-static Pattern with_its_own(Pattern p) {
-	const KindInfo *kind = &KINDS[p.kind];
+static void as_its_own(Pattern *p) {
+	const KindInfo *kind = &KINDS[p->kind];
 	bool has_mark = false;
-	for (int i = 0; i < kind->mark_count; i++) has_mark |= kind->marks[i] == p.mark;
-	if (!has_mark) p.mark = kind->marks[0];
-	if (p.variant < 0 || p.variant >= kind->variant_count) p.variant = 0;
+	for (int i = 0; i < kind->mark_count; i++) has_mark |= kind->marks[i] == p->mark;
+	if (!has_mark) p->mark = kind->marks[0];
+	if (p->variant < 0 || p->variant >= kind->variant_count) p->variant = 0;
 	/* These turn their colours themselves. */
-	if (p.kind != K_INDUSTRIAL && p.kind != K_SASHIKO && p.kind != K_WEAVE && p.kind != K_ONE_LINE && p.kind != K_GUILLOCHE) turn_colors(&p);
-	return p;
+	if (p->kind != K_INDUSTRIAL && p->kind != K_SASHIKO && p->kind != K_WEAVE && p->kind != K_ONE_LINE && p->kind != K_GUILLOCHE) turn_colors(p);
 }
 
 Scene scene_make(Arena *arena, const Pattern *pattern, double w, double h) {
-	Pattern own = with_its_own(*pattern);
+	Pattern own = *pattern;
+	as_its_own(&own);
 	const Cropping cropping = cropping_of(&own.crop, w, h);
 	Maker m = {.arena = arena, .p = &own, .w = w, .h = h, .zoom = cropping.zoom,
 		.scene = {.w = w, .h = h, .background = {0x07, 0x08, 0x0b, 255}}};
@@ -605,7 +605,7 @@ Scene scene_make(Arena *arena, const Pattern *pattern, double w, double h) {
 	case K_SCANLINES: add_scanlines(&m); break;
 	default: add_mesh(&m);
 	}
-	if (own.has_lines && pattern_takes_outlines(&own)) add_outlines(&m);
+	if (own.has_lines && pattern_takes_outlines(&own) && own.kind != K_BOTANICAL) add_outlines(&m);
 	end_layer(&m);
 	/* Older ones keep the pictures they've had. */
 	for (int i = 0; own.kind >= V16_KIND_COUNT && i < m.scene.count; i++) m.scene.items[i].cuts_dashes = true;
