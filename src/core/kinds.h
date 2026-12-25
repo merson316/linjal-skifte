@@ -56,4 +56,19 @@ void engraving_throw(Pattern *pattern, uint32_t thrown, Rng *rng, bool in_set);
 enum LinkRead engraving_from(const Members *top, Pattern *pattern);
 void engraving_put(Writer *w, const Pattern *pattern);
 
+Botanical botanical_default(void);
+void botanical_throw(Pattern *pattern, uint32_t thrown, Rng *rng, bool in_set);
+enum LinkRead botanical_from(const Members *top, Pattern *pattern);
+void botanical_put(Writer *w, const Pattern *pattern);
+
+Spectrogram spectrogram_default(void);
+void spectrogram_throw(Pattern *pattern, uint32_t thrown, Rng *rng, bool in_set);
+enum LinkRead spectrogram_from(const Members *top, Pattern *pattern);
+void spectrogram_put(Writer *w, const Pattern *pattern);
+
+Scanlines scanlines_default(void);
+void scanlines_throw(Pattern *pattern, uint32_t thrown, Rng *rng, bool in_set);
+enum LinkRead scanlines_from(const Members *top, Pattern *pattern);
+void scanlines_put(Writer *w, const Pattern *pattern);
+
 #endif

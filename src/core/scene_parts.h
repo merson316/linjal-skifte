@@ -67,6 +67,9 @@ void add_city(Maker *m);
 void add_pixel_land(Maker *m);
 void add_guilloche(Maker *m);
 void add_engraving(Maker *m);
+void add_botanical(Maker *m);
+void add_spectrogram(Maker *m);
+void add_scanlines(Maker *m);
 
 /* The colour of lines a pattern draws of its own: the one chosen, if there is one. */
 static inline Rgba own_line(const Pattern *p, Rgba otherwise) {

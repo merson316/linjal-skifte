@@ -5,7 +5,7 @@ const weaveSaid = ({ finishes, ...rest }) =>
 	JSON.stringify(finishes) === JSON.stringify(DEFAULT_PATTERN.weave.finishes) ? rest : { ...rest, finishes };
 const own = (p) => {
 	const { kind, heat, dither, nuIndustrial } = p;
-	if (["sashiko", "ridgelines", "weave", "oneLine", "opArt", "isometricCity", "pixelLand", "guilloche", "engraving"].includes(kind)) return [JSON.stringify({ [kind]: kind === "weave" ? weaveSaid(p.weave) : kind === "isometricCity" ? p.city : p[kind] }).replace(/[{}[\],:"]+/g, " ")];
+	if (["sashiko", "ridgelines", "weave", "oneLine", "opArt", "isometricCity", "pixelLand", "guilloche", "engraving", "botanical", "spectrogram", "scanlines"].includes(kind)) return [JSON.stringify({ [kind]: kind === "weave" ? weaveSaid(p.weave) : kind === "isometricCity" ? p.city : p[kind] }).replace(/[{}[\],:"]+/g, " ")];
 	if (kind === "nuIndustrial") {
 		const { heroes: [{ id, ...hero }, ...heroes], grids: [grid, ...grids], ...rest } = nuIndustrial;
 		if (heroes.length || grids.length || id !== "h1" || grid.id !== "g1") throw new Error("thrown with more");
