@@ -598,7 +598,7 @@ static void lay_cross(const Placed *p) {
 
 /* Corners round a middle, every other one pulled in where it's a star. */
 static void lay_corners(const Placed *p, int count, double inner, double hole) {
-	Vec spots[48];
+	Vec spots[48] = {{0}};
 	for (int i = 0; i < count; i++) {
 		double angle = (double)i / count * TAU - TAU / 4, reach = (i % 2 ? inner : 1) / 2;
 		spots[i] = (Vec){cos(angle) * reach, sin(angle) * reach};
