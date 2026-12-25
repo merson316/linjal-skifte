@@ -1,5 +1,6 @@
 #include <string.h>
 
+#include "crop.h"
 #include "guilloche_parts.h"
 
 /* Guilloche: hair-thin lines woven as those of an engraver's lathe are. Fine fields behind, ribbons, rosettes and
@@ -311,10 +312,10 @@ static Curve curve_from(const Printing *to, const LaceLine *line, int i) {
 	if (line->straight) return straight;
 	Vec out = kept_at(a->out), into = kept_at(b->into);
 	const Curve curve = {{from, {from.x + out.x, from.y + out.y}, {end.x + into.x, end.y + into.y}, end}};
-	/* As many as path_curve cuts it into. */
+	/* As many as path_curve cuts it into, which are more the nearer it's seen; and a crop has a copy of them all. */
 	const Vec *p = curve.p;
-	*to->pieces += 1 + sqrt(15 * fmax(hypot(p[0].x - 2 * p[1].x + p[2].x, p[0].y - 2 * p[1].y + p[2].y),
-		hypot(p[1].x - 2 * p[2].x + p[3].x, p[1].y - 2 * p[2].y + p[3].y)));
+	*to->pieces += (1 + sqrt(15 * fmax(hypot(p[0].x - 2 * p[1].x + p[2].x, p[0].y - 2 * p[1].y + p[2].y),
+		hypot(p[1].x - 2 * p[2].x + p[3].x, p[1].y - 2 * p[2].y + p[3].y)) * to->m->zoom)) * (crop_is_whole(&to->m->p->crop) ? 1 : 2);
 	return *to->pieces > MOST_PIECES ? straight : curve;
 }
 

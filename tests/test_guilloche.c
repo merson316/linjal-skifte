@@ -83,6 +83,17 @@ static bool draws(const char *settings, const char *of_guilloche) {
 	return sound && took < 60;
 }
 
+/* How many places its lines go by. */
+static double places_in(const Pattern *p) {
+	Arena *arena = arena_new();
+	const Scene scene = scene_make(arena, p, 1920, 1080);
+	double count = 0;
+	for (int i = 0; i < scene.count; i++)
+		for (int k = 0; k < scene.items[i].chain_count; k++) count += scene.items[i].chains[k].n;
+	arena_free(arena);
+	return count;
+}
+
 /* Dashes that rounding has end where they start, or start where the line ends, have no side to be drawn along. */
 static bool dashes_well(void) {
 	Arena *arena = arena_new();
@@ -188,5 +199,16 @@ int main(void) {
 			add_list(NAMES[i], MOSTS[i] < 6 ? MOSTS[i] : 6, one);
 			CHECK(draws(settings, own));
 		}
+	/* The heaviest there is, seen as near as can be: curves are cut finer then, and all of it is there twice, but no more is made of it. */
+	static const char *const CROPS[] = {"", "\"crop\":{\"rotation\":180},", "\"crop\":{\"zoom\":8,\"rotation\":30},"};
+	own[0] = 0;
+	add_list("fields", MOST_FIELDS, ",\"design\":\"moire\",\"density\":4,\"loop\":1,\"lineScale\":8,\"waveLength\":0.01,\"depth\":3,\"angle\":45");
+	for (int i = 0; i < 3; i++) {
+		snprintf(settings, sizeof settings, "%s%s", CROPS[i], "\"size\":6,\"lineWidth\":0.4,");
+		CHECK(draws(settings, own));
+		CHECK(read(settings, own, &p) == LINK_READ);
+		const double places = places_in(&p);
+		CHECK(places > 1e6 && places * (i ? 2 : 1) < 8.6e6);
+	}
 	CHECK_DONE();
 }
