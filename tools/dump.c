@@ -379,7 +379,7 @@ static bool runs_back(Poly one) {
 }
 
 /* `share` is the opacity of the layer it's in: Linjal has it on each shape. */
-static void print_item(const Item *item, double share, bool is_land) {
+static void print_item(const Item *item, double share, bool is_land, bool is_plant) {
 	Sums sums = {0};
 	if (item->type == I_RADIAL) {
 		printf("radial");
@@ -419,7 +419,7 @@ static void print_item(const Item *item, double share, bool is_land) {
 			Poly one = item->shape.v[k];
 			points += one.n;
 			/* Land by itself is no hollow in anything, though a line that bends under its own foot turns it round. */
-			hollows += !(is_land && item->shape.n == 1) && runs_back(one);
+			hollows += !(is_land && item->shape.n == 1) && !is_plant && runs_back(one);
 			area += poly_area(one);
 			for (int at = 0; at < one.n; at++) add_to(&sums, one.p[at], one.p[(at + 1) % one.n]);
 		}
@@ -429,7 +429,7 @@ static void print_item(const Item *item, double share, bool is_land) {
 		printf(" %g %d %d %d %.17g", item->opacity * share, item->shape.n, points, hollows, area);
 	} else {
 		printf("line %g %.17g %s %.17g %.17g %d", item->opacity * share, item->width, CAPS[item->cap],
-			item->dash, item->gap, item->tapers ? 3 : 0);
+			item->dash, item->gap, item->width_count);
 		if (paint) print_paint(paint);
 		else if (item->ramp_count) printf(" %g", item->ramp_angle);
 		else print_color(item->color);
@@ -516,7 +516,7 @@ static void print_scene(const Scene *scene, enum Kind kind) {
 		}
 		if (glow && (at < 16 || at >= lines - 6)) printf("glow %.17g %.17g\n", glow->glow_radius, glow->glow_strength);
 		at += glow != NULL;
-		if (at < 16 || at >= lines - 6) print_item(&scene->items[k], layer_opacity(scene, k), kind == K_RIDGELINES);
+		if (at < 16 || at >= lines - 6) print_item(&scene->items[k], layer_opacity(scene, k), kind == K_RIDGELINES, kind == K_BOTANICAL);
 		at++;
 	}
 }
@@ -531,7 +531,7 @@ static void dump_shapes(void) {
 		Pattern p = pattern_random_of(seed, kind);
 		/* To Linjal, bands with contour lines or without have no outlines. */
 		bool bands = kind == K_CONTOURS && p.variant != V_CONTOUR_LINES && !p.has_lines;
-		if (pattern_takes_outlines(&p) && !bands) p.has_lines = seed % 3 == 0;
+		if (pattern_takes_outlines(&p) && !bands && kind != K_BOTANICAL) p.has_lines = seed % 3 == 0;
 		Scene scene = scene_make(arena, &p, tall ? 1080 : 1920, tall ? 1920 : 1080);
 		printf("%s %g %g %u", KINDS[kind].id, scene.w, scene.h, seed);
 		print_scene(&scene, kind);

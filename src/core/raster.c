@@ -260,27 +260,35 @@ static Vec squared(Vec end, Vec other, double width) {
 /* A chain as it's walked, in pixels. */
 typedef struct {
 	const Item *item;
-	double width, whole; /* of the line, and how long all of it is if it tapers */
+	double width, whole; /* of the line, and how long all of it is if its width changes */
 } Pen;
 
 static double width_at(const Pen *pen, double along) {
-	if (!pen->item->tapers) return pen->width;
-	return pen->width * fmax(1 - fabs(along / pen->whole * 2 - 1), 0);
+	const Vec *stops = pen->item->widths;
+	if (!stops) return pen->width;
+	const double share = pen->whole > 0 ? along / pen->whole : 0;
+	int i = 1;
+	while (i < pen->item->width_count - 1 && share > stops[i].x) i++;
+	const double part = fmin(fmax((share - stops[i - 1].x) / (stops[i].x - stops[i - 1].x), 0), 1);
+	return pen->width * (stops[i - 1].y + (stops[i].y - stops[i - 1].y) * part);
 }
 
 /* From one place to another on a side that begins `before` along the line. */
 static void draw_span(Band *b, const Pen *pen, Vec from, Vec to, double before, bool round_from,
 	bool round_to) {
-	double after = before + hypot(to.x - from.x, to.y - from.y), half = pen->whole / 2;
-	if (pen->item->tapers && before < half && after > half) {
-		double t = (half - before) / (after - before);
-		Vec middle = {from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t};
-		draw_piece(b, from, middle, (double[]){width_at(pen, before), pen->width}, round_from, true);
-		draw_piece(b, middle, to, (double[]){pen->width, width_at(pen, after)}, true, round_to);
-		return;
+	const double after = before + hypot(to.x - from.x, to.y - from.y);
+	double at = before, width = width_at(pen, before);
+	/* In parts wherever its width starts to change otherwise. */
+	const Vec start = from;
+	for (int i = 1; i < pen->item->width_count - 1; i++) {
+		const double stop = pen->item->widths[i].x * pen->whole;
+		if (stop <= at || stop >= after) continue;
+		const double t = (stop - before) / (after - before), there = pen->width * pen->item->widths[i].y;
+		const Vec middle = {start.x + (to.x - start.x) * t, start.y + (to.y - start.y) * t};
+		draw_piece(b, from, middle, (double[]){width, there}, round_from, true);
+		from = middle, at = stop, width = there, round_from = true;
 	}
-	draw_piece(b, from, to, (double[]){width_at(pen, before), width_at(pen, after)}, round_from,
-		round_to);
+	draw_piece(b, from, to, (double[]){width, width_at(pen, after)}, round_from, round_to);
 }
 
 #define MITER_MOST 10 /* how far a sharp corner reaches, in halves of its line's width */
@@ -337,7 +345,7 @@ static void draw_chain(Band *b, const Item *item, const Chain *chain) {
 		on = into < item->dash;
 		left = (on ? item->dash - into : whole - into) * scale;
 	}
-	for (int k = 0; item->tapers && k < sides; k++) {
+	for (int k = 0; item->widths && k < sides; k++) {
 		Vec from = chain->p[k], to = chain->p[(k + 1) % chain->n];
 		pen.whole += hypot((to.x - from.x) * b->scale_x, (to.y - from.y) * b->scale_y);
 	}

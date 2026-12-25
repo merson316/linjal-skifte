@@ -603,7 +603,7 @@ Scene scene_make(Arena *arena, const Pattern *pattern, double w, double h) {
 	case K_SCANLINES: add_scanlines(&m); break;
 	default: add_mesh(&m);
 	}
-	if (own.has_lines && pattern_takes_outlines(&own)) add_outlines(&m);
+	if (own.has_lines && pattern_takes_outlines(&own) && own.kind != K_BOTANICAL) add_outlines(&m);
 	end_layer(&m);
 	/* Older ones keep the pictures they've had. */
 	for (int i = 0; own.kind >= V16_KIND_COUNT && i < m.scene.count; i++) m.scene.items[i].cuts_dashes = true;
