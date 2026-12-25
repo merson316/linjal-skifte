@@ -104,7 +104,8 @@ static double seen_out(const Sound *o, double cell) {
 static Cells round_sound(const Sound *o, double cell) {
 	Cells cells = cells_of(o, cell);
 	/* What's never seen is silent. */
-	double unseen = (o->outer - seen_out(o, cell)) / (o->outer - o->inner);
+	/* That may be more than there is of it: all of the ring can be outside the picture. */
+	const double unseen = fmin(fmax((o->outer - seen_out(o, cell)) / (o->outer - o->inner), 0), 1);
 	memset(cells.levels, 0, (size_t)floor(unseen * cells.rows) * (size_t)cells.columns);
 	return cells;
 }

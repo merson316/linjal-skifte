@@ -105,6 +105,11 @@ int main(void) {
 			CHECK((double)(clock() - began) / CLOCKS_PER_SEC < 20); /* with all the checks in, on a busy machine */
 		}
 
+	/* A ring so wide that none of it is in the picture: there's nothing of it to see, and nothing to hush past its end. */
+	CHECK(read("", "\"layout\":\"round\",\"roundSize\":2.5,\"holeSize\":0.9,\"laneCount\":8,\"cellStretch\":0.5", &p) == LINK_READ);
+	is_sound(&p, 1080, 1080);
+	CHECK(draw_pattern(&p, 397, 397, pixels));
+
 	/* What isn't one. */
 	own[0] = 0;
 	add_voices(MOST_VOICES + 1, "call", "");
