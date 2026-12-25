@@ -18,7 +18,8 @@ Linjal's links say which version of its patterns they were made for (`"v"`), and
 as that version did, by taking it up one version at a time. Skifte draws as the Linjal in `PIN`
 does (`LINK_VERSION_FOLLOWED` in `src/core/link.h`), writes that version in its own links, and
 reads links up to `LINK_VERSION_READ`, taking each newer version's change back in `pattern_from`.
-Versions 5 to 13 and 15 to 17 only added kinds; 14 has each wave of Ridgelines say its own height.
+Versions 5 to 13 and 15 to 17 only added kinds; 14 has each wave of Ridgelines say its own height,
+where older ones shared one out (`ridgelines_from` takes them up).
 A link that's newer than that, or names a kind, style or other name Skifte doesn't know, is refused
 with a message that a newer Skifte will open it, never drawn as a guess.
 
@@ -61,6 +62,9 @@ weaves or 1,100 numbers of its own is refused. No seed gives any of these.
 older ones, which keep the pictures they've had.
 
 **Ridgelines' Waves and rims** are only in links: no seed throws them, in Linjal or in Skifte.
+
+**A crop** (a part of the pattern nearer, turned and moved) is only in links too. The finished scene is moved, not its pixels
+(`src/core/crop.c`), so it's sharp however near. Dashes or dots that are too fine to draw one by one stay a fainter line in it.
 
 **Glow** reaches a little further than in a browser.
 

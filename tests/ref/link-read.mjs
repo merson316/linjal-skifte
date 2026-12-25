@@ -3,8 +3,9 @@
 // makes, so that a new one shows up here.
 import { readFileSync } from "node:fs";
 import { makePattern, patternKindOf } from "../src/doc/patterns.ts";
+import { cropOf } from "../src/doc/patternCrop.ts";
 import { PATTERN_LINK_VERSION, patternFromLink } from "../src/editor/patternLink.ts";
-import { linesOf } from "./shape-lines.js";
+import { croppedMeshLines, linesOf } from "./shape-lines.js";
 console.log("version", PATTERN_LINK_VERSION);
 const [w, h] = [1920, 1080];
 const cases = readFileSync("../../tests/ref/link-cases.txt", "utf8").split("\n").filter((l) => l && !l.startsWith("#"));
@@ -16,8 +17,13 @@ cases.forEach((json, i) => {
 	if (!read) return console.log(i, "none");
 	// Mosaics are one mesh, which the shapes don't show (shapes.mjs): what was read, then.
 	const { family, variants } = patternKindOf(read.settings.kind);
-	if (family === "mesh") return console.log(i, read.settings.kind, read.settings.variant || (variants?.[0].value ?? ""));
-	const { shapes } = makePattern({ ...read.settings, box: { minX: 0, minY: 0, maxX: w, maxY: h } });
+	const drawn = () => makePattern({ ...read.settings, box: { minX: 0, minY: 0, maxX: w, maxY: h } }).shapes;
+	if (family === "mesh") {
+		console.log(i, read.settings.kind, read.settings.variant || (variants?.[0].value ?? ""));
+		if (cropOf(read.settings)) for (const line of croppedMeshLines(drawn(), w, h)) console.log(...line);
+		return;
+	}
+	const shapes = drawn();
 	const lines = linesOf(shapes, w, h);
 	console.log(i, read.settings.kind, lines.length);
 	lines.forEach((line, k) => {
