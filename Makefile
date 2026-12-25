@@ -3,7 +3,8 @@ CORE := $(wildcard src/core/*.c)
 HDRS := $(wildcard src/core/*.h) $(wildcard src/win/*.h)
 # A seed must give the same everywhere, so nothing is to be worked out in one go that is rounded in two.
 WARN := -std=gnu11 -Wall -Wextra -Werror -Isrc -ffp-contract=off
-TESTFLAGS := $(WARN) -O1 -g -fsanitize=address,undefined,float-cast-overflow,float-divide-by-zero -fno-sanitize-recover=all
+# Not -O1: that calls the library's fmin and fmax each time, which takes ten times as long on GitHub's newer Intel machines.
+TESTFLAGS := $(WARN) -O2 -g -fsanitize=address,undefined,float-cast-overflow,float-divide-by-zero -fno-sanitize-recover=all
 FIXTURES := $(patsubst tests/fixtures/%.txt,%,$(wildcard tests/fixtures/*.txt))
 UNITS := $(patsubst tests/test_%.c,%,$(wildcard tests/test_*.c))
 
