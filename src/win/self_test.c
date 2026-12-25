@@ -110,7 +110,7 @@ static int settings(void) {
 	Pattern got_link = store_pick(&mine, seed, &used);
 	EXPECT(used == seed && got_link.kind == nine.kind && got_link.set == SET_LINK);
 	EXPECT(!store_add_link("https://linjal.app/patterns#nothing", &used));
-	uint64_t kept[2] = {seed_exact(5, SET_OWN), seed};
+	uint64_t kept[2] = {seed_exact(7, SET_OWN), seed}; /* Cubes, which has its colours in the order they were chosen */
 	EXPECT(store_change_favourites(kept, 2, true, &mine) == 2 && store_favourites(favourites) == 2);
 	/* Its colours stay, whatever the user's own become. */
 	Settings others = mine;
