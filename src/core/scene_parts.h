@@ -18,6 +18,7 @@ typedef struct {
 	Scene scene;
 	int room, layer_room;
 	double dashes;     /* that lines of changing width have been cut into: a link's could have no end of them */
+	double zoom;       /* how near it's shown: curves are as many times finer */
 	bool has_backdrop; /* the first item is what the others lie on */
 } Maker;
 

@@ -71,8 +71,9 @@ typedef struct {
 	const Speck *specks;
 	int spot_count; /* of either */
 	const PixelGrid *grid; /* of I_PIXELS */
-	Vec center;
+	Vec center;    /* of an I_RADIAL; and in a crop, where the first of I_PIXELS starts */
 	double radius;
+	Vec turned;    /* in a crop, what a step across has become: `size` and `grid` are as before it */
 } Item;
 
 /* Items drawn together as one: faded as one, and with a glow behind all of them. */
@@ -80,7 +81,9 @@ typedef struct {
 	int first, count;
 	double opacity;
 	double glow_radius, glow_strength; /* a radius of 0 is none */
-	double clip_w, clip_h; /* only this much of the box from 0,0 shows them, unless it's 0 */
+	const Polys *clip; /* they only show inside this, if there is one */
+	Item *glowing; /* in a crop, what glows as in a picture this much wider on every side: `beside` */
+	double beside;
 	int together; /* this one and those after it, so many in all, are see-through as one: `fade` is how much shows */
 	double fade;
 } Layer;
@@ -92,6 +95,7 @@ typedef struct {
 	int count;
 	Layer *layers; /* of some of them, in their order */
 	int layer_count;
+	bool crops; /* a part shown nearer */
 } Scene;
 
 /* A pattern as flat shapes, laid out in a box from 0,0 to w,h. */

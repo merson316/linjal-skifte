@@ -1521,8 +1521,10 @@ void add_industrial(Maker *m) {
 		Pattern second = turned(whole, by + 1);
 		m->p = &second;
 		Layer *layer = add_layer(m);
-		layer->clip_w = m->h > m->w ? m->w : lerp(0, m->w, share);
-		layer->clip_h = m->h > m->w ? lerp(0, m->h, share) : m->h;
+		double w = m->h > m->w ? m->w : lerp(0, m->w, share), h = m->h > m->w ? lerp(0, m->h, share) : m->h;
+		Polys *clip = arena_alloc(m->arena, sizeof *clip);
+		polys_add(m->arena, clip, (Vec[]){{0, 0}, {w, 0}, {w, h}, {0, h}}, 4);
+		layer->clip = clip;
 		add_sheet(m);
 	}
 	m->p = whole;

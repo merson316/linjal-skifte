@@ -449,7 +449,7 @@ static void add_loop(Maker *m, Item *item, Path *path, bool is_hole) {
 }
 
 static void path_line(const Printing *to, Path *path, const LaceLine *line) {
-	Maker own = {.arena = to->arena};
+	Maker own = {.arena = to->arena, .zoom = to->m->zoom};
 	const int count = line->closed ? line->count : line->count - 1;
 	for (int i = 0; i < count; i++) {
 		Curve curve = curve_from(to, line, i);
@@ -460,7 +460,7 @@ static void path_line(const Printing *to, Path *path, const LaceLine *line) {
 
 /* The ground under a part, a little larger than its lines. */
 static void add_ground(Printing *to, const Laid *laid) {
-	Maker own = {.arena = to->arena};
+	Maker own = {.arena = to->arena, .zoom = to->m->zoom};
 	const Pattern *p = to->m->p;
 	const LineRing *rings = &laid->laces->rings[laid->rings.first];
 	const int which[2] = {1, 0}; /* the outer edge of the outermost, and the inner one of the innermost */
