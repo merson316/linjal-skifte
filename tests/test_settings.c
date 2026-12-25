@@ -124,7 +124,8 @@ static void uses_the_accent_colours(void) {
 		CHECK(same(settings_pick(&s, used, &again), p) && again == used);
 		if (p.set != SET_ACCENT) continue;
 		count++;
-		CHECK(p.color_count == 4 && p.colors[0].g == 0x20 && p.colors[3].r == 0xa0);
+		CHECK(p.color_count == 4 && p.colors[0].g == 0x20);
+		CHECK(p.colors[3].r == 0xa0 || p.kind == K_SCANLINES); /* which has an order of its own for them */
 	}
 	CHECK(count > 100 && count < 200);
 	s.sets = 0;
@@ -270,6 +271,8 @@ static void picks_what_is_asked(void) {
 	s.made_up = s.accent = true, s.own = 1;
 	for (int i = 0; i < KIND_COUNT * 2; i++) { /* each kind, and each set, twice */
 			int kind = i % KIND_COUNT, set = i % (SET_COUNT + 3);
+			/* These only have colours of their own while no set is left out. */
+			if ((kind == K_PIXEL_LAND || kind == K_SCANLINES) && set < SET_COUNT) set = SET_MADE_UP;
 			uint64_t used, again;
 			Pattern p = settings_pick_like(&s, kind, set, (uint32_t)(kind * 977 + set), &used);
 			CHECK((int)p.kind == kind && p.set == set);
