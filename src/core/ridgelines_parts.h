@@ -15,6 +15,8 @@ static inline double smoothly(double from, double to, double value) {
 static inline double wrapped(double value, double by) { return fmod(fmod(value, by) + by, by); }
 static inline double to_hundredth(double x) { return js_round(x * 100) / 100 + 0.0; }
 
+#define USUAL_HEIGHT 0.95 /* what the waves a land starts with add up to: as high as that, they're as high as the land */
+
 /* How hard two colours are to tell apart: 1 for as good as one, 0 for two. */
 double ridge_alikeness(Rgba a, Rgba b);
 

@@ -22,9 +22,9 @@ typedef struct {
 
 typedef struct {
 	char id[ID_ROOM];
-	double height, length, turns, place;
+	double height, length, x, y, width, depth, angle, turns, place;
 	bool is_placed;
-} LineWave; /* one of the waves that lines run in, in the style of that name: they add up */
+} LineWave; /* one of the waves that lines run in, in the style of that name, highest at a place of its own: they add up */
 #define MOST_LINE_WAVES 8
 
 typedef struct {

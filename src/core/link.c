@@ -538,7 +538,7 @@ static enum LinkRead pattern_from(const Members *m, int version, Pattern *p) {
 	/* These go by the rest as well. */
 	switch (p->kind) {
 	case K_SASHIKO: return sashiko_from(m, p);
-	case K_RIDGELINES: return ridgelines_from(m, p);
+	case K_RIDGELINES: return ridgelines_from(m, version, p);
 	case K_WEAVE: return weave_from(m, p);
 	case K_ONE_LINE: return one_line_from(m, p);
 	case K_OP_ART: return op_art_from(m, p);

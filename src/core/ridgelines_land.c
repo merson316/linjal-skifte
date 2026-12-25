@@ -97,7 +97,7 @@ static bool is_plain(const Pattern *p) { return p->variant == LAND_MASSIF || p->
 static double tallest_of(const Pattern *p) {
 	double tallest = is_plain(p) ? LEAST_TALL : p->height;
 	for (int i = 0; i < p->ridgelines.landform_count; i++) tallest = fmax(tallest, fabs(p->ridgelines.landforms[i].height));
-	return tallest;
+	return tallest > 0 ? tallest : LEAST_TALL;
 }
 
 /* --- What's put on it --- */
@@ -297,38 +297,64 @@ static double crest_at(double share, double sharpness) {
 
 #define GOLDEN 0.6180339887498949 /* how far on each line's pace is from the last one's, of all there are, give or take */
 
-/* A line in waves that add up, highest in the middle of the land: gives them at each place, from 0 to about
- * 1, and the heights they make. All the waves of a line go by its one pace, a whole number of lengths
- * for each turn, and never near that of the line beside it; once a turn all the lines are in step. */
+/* A line in waves that add up, each highest at a place of its own on the land and rolling along the lines or at an
+ * angle to them: gives the heights they make, and how they swell all through, from 0 to about 1, which what stands
+ * on the land is made of. All the waves of a line go by its one pace, a whole number of lengths for each turn, and
+ * never near that of the line beside it; once a turn all the lines are in step. */
 static double *wave_heights(Arena *arena, const Ground *g, const Places *places, const Seen *seen, double *heights) {
 	const Ridgelines *r = &g->p->ridgelines;
-	const LineWave *waves = r->waves;
-	double *swells = arena_alloc(arena, ((size_t)places->count + 1) * sizeof(double));
-	double lengths[MOST_LINE_WAVES], shifts[MOST_LINE_WAVES], whole = 0;
+	double *swells = arena_alloc(arena, ((size_t)places->count + 1) * sizeof(double)), whole = 0;
+	struct {
+		double height, length, shift, middle, across, down, x, wide, taken;
+	} own[MOST_LINE_WAVES];
 	Rng rng = rng_make((double)g->p->seed * 131 + seen->label * 7919 + 17);
 	double strays = wrapped(seen->label * GOLDEN + rng_next(&rng) * 0.2, 1) * 2 - 1;
 	/* How many lines are about alike: a few at least, or nearly all of them. */
 	double alike = 1.4 * pow(fmax(g->many, 4) / 3, r->likeness);
 	double longer = space_noise(&g->noise, 5.47, seen->label / alike + 0.17, r->land_shift * 2.3 + 8.4);
 	double tall = space_noise(&g->noise, 41.3 + g->drift[0][0], seen->label / (alike * 1.8) + g->drift[0][1], r->land_shift * 2.3 + 1.7);
-	double since = wrapped(g->p->finish.flow_shift, 1) - r->in_step_at;
+	double since = wrapped(g->p->finish.flow_shift, 1) - r->in_step_at, reach = 0.26 + r->spread * 0.95;
+	double apart = g->size * seen->scale, broad = g->half * seen->narrower;
+	const LineWave *first = NULL;
+	bool together = true; /* all in one place */
+	int count = 0;
+	for (int k = 0; k < r->wave_count; k++) whole += r->waves[k].height;
 	for (int k = 0; k < r->wave_count; k++) {
+		const LineWave *wave = &r->waves[k];
+		/* With all of them flat, what stands on the land still runs in them. */
+		if (whole > 0 && wave->height <= 0) continue;
+		if (!first) first = wave;
+		together &= wave->x == first->x && wave->y == first->y && wave->width == first->width && wave->depth == first->depth;
 		/* Whole numbers of lengths, or the line wouldn't be back where it was after a turn. */
-		double turns = waves[k].turns + js_round(waves[k].turns * 0.75 * r->wave_drift * strays);
-		lengths[k] = waves[k].length * (1 + longer * 0.6 * (1 - r->likeness * 0.6));
-		shifts[k] = waves[k].place - wrapped(turns * since, 1);
-		whole += waves[k].height;
+		double turns = wave->turns + js_round(wave->turns * 0.75 * r->wave_drift * strays), angle = wave->angle * (M_PI / 180);
+		double far = g->many == 1 ? 0 : (seen->along - wave->y) * (2 * g->half / g->size), y = wave->y;
+		own[count].height = whole > 0 ? wave->height / whole : 1.0 / r->wave_count;
+		own[count].length = wave->length * (1 + longer * 0.6 * (1 - r->likeness * 0.6));
+		own[count].shift = wave->place - wrapped(turns * since, 1);
+		own[count].x = 2 * wave->x - 1;
+		own[count].middle = own[count].x * (broad / apart);
+		own[count].across = cos(angle);
+		own[count].down = sin(angle) * far;
+		own[count].wide = reach * wave->width;
+		own[count++].taken = g->many == 1 ? 1 :
+			smoothly(y - 0.44 * wave->depth, y, seen->along) * (1 - smoothly(y, y + 0.6 * wave->depth, seen->along));
 	}
-	double depth = g->many == 1 ? 1 : smoothly(-0.02, 0.42, seen->along) * (1 - smoothly(0.42, 1.02, seen->along));
-	double high = clamped(0.86 + tall * 0.75, 0.25, 1.25), reach = 0.26 + r->spread * 0.95, apart = g->size * seen->scale;
+	double high = clamped(0.86 + tall * 0.75, 0.25, 1.25), level = whole / USUAL_HEIGHT;
 	double y = cos(seen->turn) * g->round, z = sin(seen->turn) * g->round + 5.3;
 	for (int i = 0; i <= places->count; i++) {
-		double off = places->xs[i] - g->view.width / 2, along = off / apart + seen->wind, sum = 0;
+		double off = places->xs[i] - g->view.width / 2, along = off / apart + seen->wind, sum = 0, taken = 0, most = 0;
 		double rough = g->p->stray > 0 ? rough_at(g, along, y, z, apart / places->finest) : 0.5;
-		for (int k = 0; k < r->wave_count; k++)
-			if (waves[k].height > 0) sum += waves[k].height / whole * crest_at(along / lengths[k] + shifts[k], r->sharpness);
-		swells[i] = high * fmax(sum * 1.15 + (rough - 0.5) * 0.5 * g->p->stray, 0);
-		heights[i] = g->own * swells[i] * depth * exp(-2.4 * squared(off / (g->half * seen->narrower) / reach));
+		rough = (rough - 0.5) * 0.5 * g->p->stray;
+		for (int k = 0; k < count; k++) {
+			double crest = own[k].height * crest_at(((along - own[k].middle) * own[k].across + own[k].down) / own[k].length + own[k].shift, r->sharpness);
+			double share = own[k].taken * exp(-2.4 * squared((off / broad - own[k].x) / own[k].wide));
+			sum += crest;
+			taken += crest * share;
+			most = fmax(most, share);
+		}
+		double swell = high * fmax(sum * 1.15 + rough, 0);
+		swells[i] = count ? swell : 1;
+		heights[i] = g->own * (together ? swell * most : high * fmax(taken * 1.15 + rough * most, 0)) * level;
 	}
 	return swells;
 }
@@ -404,8 +430,7 @@ static Ground *ground_make(Maker *m, int many, double moved) {
 	g->gain = 0.62 * pow(p->stray, 0.8);
 	g->soft = 0.09 * (1 - r->sharpness);
 	g->tallest = tallest_of(p);
-	/* A link's land can be flat, with nothing on it. */
-	g->own = p->height > 0 ? p->height / g->tallest : 0;
+	g->own = p->height / g->tallest;
 	/* Drifting, each layer goes round a circle of its own at a whole pace, back at a whole turn. */
 	double drift = wrapped(p->finish.field_shift, 1), reach = drift == 0 ? 0 : p->finish.field_reach;
 	for (int layer = 0; layer < ROUGH_LAYERS; layer++) {
