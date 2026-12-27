@@ -44,6 +44,9 @@ int outline_round(Vec *out, Vec at, double radius, int sides, double turn);
 /* A mark reaching `radius` from a place. `pick`, from 0 to 1, chooses among mixed ones. */
 void add_mark(Maker *m, Item *item, enum Mark mark, Vec at, double radius, double turn, double pick);
 
+/* A filled shape with a line round it, in the pattern's own style. It's kept by its place. */
+void add_outlined(Maker *m, const Item *filled);
+
 Polys one_line(Maker *m, const Path *path);
 /* Lines in the pattern's own style; `how` as for topology_find. */
 Item *add_lines(Maker *m, Polys lines, int how, Rgba color, double width);
@@ -71,6 +74,9 @@ void add_engraving(Maker *m);
 void add_botanical(Maker *m);
 void add_spectrogram(Maker *m);
 void add_scanlines(Maker *m);
+void add_growth(Maker *m);
+void add_split_color(Maker *m);
+void add_light_bars(Maker *m);
 
 /* The colour of lines a pattern draws of its own: the one chosen, if there is one. */
 static inline Rgba own_line(const Pattern *p, Rgba otherwise) {
@@ -92,6 +98,12 @@ static inline const Rgba *mark_colors(const Pattern *p) { return &p->colors[p->c
 static inline Rgba mark_ramp(const Pattern *p, double share) {
 	return color_ramp(mark_colors(p), mark_count(p), share);
 }
+
+/* Whole pixels about this large over the box, with no colours yet. */
+PixelGrid pixel_screen(const Maker *m, double size);
+
+/* From 0 to 1 for a place, the same every time. */
+double throw_at(int x, int y, uint32_t seed);
 
 /* An ordered square of thresholds, each twice as fine as the last. */
 int bayer(int side, int x, int y);

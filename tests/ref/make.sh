@@ -46,11 +46,17 @@ const gathered: typeof joinedUp = (parts, joinsShared) => {
 	return made;
 };
 END
+cp ./*.mjs ./*.js "$ref/skifte/"
+# All at once: none reads what another writes.
+pids=
 for file in ${*:-*.mjs}; do
 	name=${file%.mjs}
-	cp "$file" ./*.js "$ref/skifte/"
 	(cd "$ref" && npx --yes esbuild@0.25 "skifte/$file" --bundle --platform=node --format=esm \
 		--log-level=warning --outfile="skifte/out/$name.mjs" && node "skifte/out/$name.mjs") \
-		> "$out/$name.txt"
+		> "$out/$name.txt" &
+	pids="$pids $!"
 done
+failed=0
+for pid in $pids; do wait "$pid" || failed=1; done
 git -C "$ref" checkout -q -f -- src
+exit $failed

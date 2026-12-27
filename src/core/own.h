@@ -48,6 +48,8 @@ void own_throw(Pattern *pattern, Rng *rng, bool in_set);
 double own_share(uint32_t thrown, const char *path, const char *name);
 void throw_group(uint32_t thrown, const OwnGroup *group, void *held);
 int pick_by(double share, int count);
+/* Gives a pattern colours that its kind has for itself, which end at a 0. */
+void wear_own(Pattern *pattern, const uint32_t *colors);
 /* One of a list of names, some of them there more than once to come oftener. */
 #define CHOICE(thrown, path, name, ...) ((const uint8_t[]){__VA_ARGS__})[ \
 	pick_by(own_share(thrown, path, name), (int)sizeof((const uint8_t[]){__VA_ARGS__}))]

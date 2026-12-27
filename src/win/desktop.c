@@ -678,8 +678,8 @@ bool desktop_render(enum Render what, const uint64_t *wanted) {
 			store_set(L"state", L"night", night_at(&settings, now.wHour * 60 + now.wMinute) ? L"1" : L"0");
 		} else store_set(L"state", L"night", NULL);
 		/* Which of the two they were chosen for. */
-		if (!settings.by_mode) store_set(L"state", L"mode", NULL);
-		else if (what == RENDER_NEXT && any) store_set(L"state", L"mode", settings.dark_now ? L"1" : L"0");
+		if (!settings.tone) store_set(L"state", L"mode", NULL);
+		else if (what == RENDER_NEXT && any) store_set(L"state", L"mode", settings_wants_dark(&settings, settings.dark_now) ? L"1" : L"0");
 		if (attached_count) store_set_attached(attached, attached_count);
 		note_screens(desktop, &settings, attached, attached_count);
 		for (int i = 0; i < all_count; i++) com_free(all[i]);

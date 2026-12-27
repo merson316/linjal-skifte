@@ -88,16 +88,13 @@ Spectrogram spectrogram_default(void) {
 /* --- Thrown at random --- */
 
 /* The ground, then from the quietest to the loudest. */
-static const struct {
-	int count;
-	uint32_t colors[6];
-} INKS[] = {
-	{6, {0x05030f, 0x2b0f4d, 0x8a1f63, 0xe2553a, 0xfbb03c, 0xfff6cf}}, /* Furnace */
-	{5, {0x030a14, 0x08304a, 0x0d6f86, 0x4fc1ae, 0xe9fbd8}},           /* Deep water */
-	{5, {0x07060d, 0x1f2358, 0x4b56c9, 0xa9b8ff, 0xffffff}},           /* Night call */
-	{5, {0x0a0406, 0x4d0d1f, 0xc2262e, 0xff8a2b, 0xfff3b0}},           /* Red heat */
-	{5, {0xf3ecdc, 0xd9cdb8, 0x8c8378, 0x3a3634, 0x121113}},           /* Soot on paper */
-	{6, {0x04070c, 0x0b2b4f, 0x126b8f, 0x27c07d, 0xf2e85c, 0xfffbe0}}, /* Dial */
+static const uint32_t INKS[][7] = {
+	{0x05030f, 0x2b0f4d, 0x8a1f63, 0xe2553a, 0xfbb03c, 0xfff6cf}, /* Furnace */
+	{0x030a14, 0x08304a, 0x0d6f86, 0x4fc1ae, 0xe9fbd8},           /* Deep water */
+	{0x07060d, 0x1f2358, 0x4b56c9, 0xa9b8ff, 0xffffff},           /* Night call */
+	{0x0a0406, 0x4d0d1f, 0xc2262e, 0xff8a2b, 0xfff3b0},           /* Red heat */
+	{0xf3ecdc, 0xd9cdb8, 0x8c8378, 0x3a3634, 0x121113},           /* Soot on paper */
+	{0x04070c, 0x0b2b4f, 0x126b8f, 0x27c07d, 0xf2e85c, 0xfffbe0}, /* Dial */
 };
 
 /* In the colours it's to have: what's loud is what stands out most from the ground, so they're put in that order. */
@@ -129,13 +126,7 @@ void spectrogram_throw(Pattern *p, uint32_t thrown, Rng *rng, bool in_set) {
 	if (in_set) {
 		put_quiet_first(p);
 	} else if (inks >= 0) {
-		p->set = SET_ITS_OWN;
-		memset(p->colors, 0, sizeof p->colors);
-		p->color_count = INKS[inks].count;
-		for (int i = 0; i < p->color_count; i++) {
-			uint32_t hex = INKS[inks].colors[i];
-			p->colors[i] = (Rgba){(uint8_t)(hex >> 16), (uint8_t)(hex >> 8), (uint8_t)hex, 255};
-		}
+		wear_own(p, INKS[inks]);
 	}
 	s->drawn_as = pick_by(rng_next(&own), 7) - 4; /* cells five times in seven */
 	if (s->drawn_as < 0) s->drawn_as = SOUND_CELLS;
@@ -157,7 +148,7 @@ void spectrogram_throw(Pattern *p, uint32_t thrown, Rng *rng, bool in_set) {
 
 enum LinkRead spectrogram_from(const Members *top, Pattern *p) {
 	Reader r;
-	Members m, item;
+	Members m;
 	Spectrogram *s = &p->spectrogram;
 	take_room(s, p->variant);
 	/* Linjal takes null and a list for one that says nothing. */
@@ -169,17 +160,7 @@ enum LinkRead spectrogram_from(const Members *top, Pattern *p) {
 	s->is_round = layout;
 	if (read == LINK_READ) read = lists_from(&m, &VOICES, 1, s);
 	if (read == LINK_READ) read = lists_from(&m, &SWEEPS, 1, s);
-	if (read != LINK_READ || !s->voice_count) return read;
-	/* Each voice has a second choice. */
-	char id[ID_ROOM];
-	bool more;
-	member(&m, "voices", &r);
-	next_is(&r, '[');
-	for (int i = 0; i < s->voice_count && read == LINK_READ; i++) {
-		next_item(&r, i == 0, &item, id, &more);
-		read = name_of(&item, "curve", CURVE_NAMES, CURVES, &s->voices[i].curve);
-	}
-	return read;
+	return read == LINK_READ ? list_choice_from(&m, &VOICES, s, "curve", offsetof(SpectrogramVoice, curve), CURVE_NAMES, CURVES) : read;
 }
 
 void spectrogram_put(Writer *w, const Pattern *p) {

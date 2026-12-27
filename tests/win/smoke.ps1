@@ -51,7 +51,7 @@ Check ((Run '--render-file', '7', '1920', '1080', "`"$png`"") -eq 0) 'draws a fi
 $image = [Drawing.Image]::FromFile($png)
 Check ($image.Width -eq 1920 -and $image.Height -eq 1080) 'the file is 1920 x 1080'
 $image.Dispose()
-Check ((Run '--render-file', '17179869191', '1920', '1080', "`"$png`"") -eq 0) 'draws a pattern of the first version'
+Check ((Run '--render-file', '30064771079', '1920', '1080', "`"$png`"") -eq 0) 'draws a pattern of the first version'
 Check ((Run '--render-file', '7', '0', '1080', "`"$png`"") -eq 1) 'refuses a size of 0'
 Check ((Run '--render-file', '7', '64', '64', "`"$folder\none\x.png`"") -eq 1) 'fails where it cannot write'
 Check ((Run '--nonsense') -eq 2) 'refuses unknown words'
@@ -62,11 +62,11 @@ $kinds = 'Triangles', 'Shards', 'Splinters', 'Cells', 'Squares', 'Hexagons', 'Cu
     'Herringbone', 'Chevrons', 'Quilt', 'Penrose', 'Stripes', 'Rays', 'Waves', 'Peaks', 'Steps', 'Rings', 'Plaid', 'Scales',
     'Arches', 'Colour wash', 'Bubbles', 'Dots', 'Blobs', 'Confetti', 'Contours', 'Truchet', 'Flow', 'Heat map', 'Dither', 'Nu Industrial',
     'Sashiko', 'Ridgelines', 'Weave', 'One line', 'Op art', 'Isometric city', 'Pixel land', 'Guilloche', 'Engraving',
-    'Botanical', 'Spectrogram', 'Scanlines'
-$seeds = 6, 13, 46, 4, 41, 16, 7, 19, 65, 89, 55, 47, 261, 63, 242, 1, 22, 10, 40, 12, 58, 73, 8, 0, 9, 11, 3, 45, 23, 50, 27, 32, 114, 175, 64, 21, 108, 36, 57, 49, 24, 25, 81, 5 # the first of each kind
+    'Botanical', 'Spectrogram', 'Scanlines', 'Growth', 'Split color', 'Light bars'
+$seeds = 6, 13, 46, 4, 41, 16, 7, 19, 65, 89, 55, 47, 261, 63, 242, 1, 15, 10, 116, 12, 35, 72, 8, 0, 2, 9, 3, 45, 104, 23, 11, 27, 118, 187, 36, 114, 108, 155, 64, 21, 49, 32, 24, 25, 57, 81, 5 # the first of each kind
 for ($i = 0; $i -lt $kinds.Count; $i++) {
     # Cloth is drawn thread by thread, and ridges are fades over most of the picture, one on another. GitHub's slowest machines take twice as long as its fastest.
-    $most = switch ($kinds[$i]) { 'Weave' { 6 } 'Guilloche' { 6 } 'Sashiko' { 4 } 'Ridgelines' { 4 } 'Scales' { 2 } 'Heat map' { 2 } 'Dither' { 2 } 'Engraving' { 2 } 'Botanical' { 2 } 'Spectrogram' { 2 } 'Scanlines' { 2 } default { 1 } }
+    $most = switch ($kinds[$i]) { 'Weave' { 6 } 'Guilloche' { 6 } 'Sashiko' { 4 } 'Ridgelines' { 4 } 'Scales' { 2 } 'Heat map' { 2 } 'Dither' { 2 } 'Engraving' { 2 } 'Botanical' { 2 } 'Spectrogram' { 2 } 'Scanlines' { 2 } 'Split color' { 2 } 'Light bars' { 2 } default { 1 } }
     # The machine is shared and stalls now and then: the best of three counts.
     $all = @()
     do { $all += (Measure-Command { $script:code = Run '--render-file', "$($seeds[$i])", '3840', '2160', "`"$png`"" }).TotalSeconds } while ($all[-1] -ge $most -and $all.Count -lt 3)
@@ -452,6 +452,9 @@ function Key([int[]]$keys) {
 }
 function Current { "$((Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops' -ErrorAction SilentlyContinue).CurrentVirtualDesktop)" }
 Set-Dark 0
+Set-Content (Join-Path $data 'settings.ini') "[settings]`r`nby-mode=3"
+$null = Run '--render', 'next'
+Check ((State 'mode') -eq 'mode=1') 'chooses a dark pattern under a light Windows, if they are to be dark'
 Set-Content (Join-Path $data 'settings.ini') "[settings]`r`nby-mode=1`r`nall-desktops=1"
 $null = Run '--render', 'next'
 Check ((State 'mode') -eq 'mode=0') 'notes that a pattern was chosen for a light Windows'
@@ -577,7 +580,7 @@ Check (-not [Native]::IsWindowVisible([Native]::GetDlgItem((Dialog), 135))) 'and
 $null = [Native]::PostMessage((Dialog), 0x111, 2, 0)
 Check (Until { (Dialog) -eq 0 } 10) 'which Close closes, as there is nothing to save'
 function Seen { "$((Lines (Join-Path $data 'state.ini')) -match '^kinds-seen=')" }
-Check ((Seen) -eq 'kinds-seen=17592186044415') 'all the patterns there are are seen at the first start'
+Check ((Seen) -eq 'kinds-seen=140737488355327') 'all the patterns there are are seen at the first start'
 function Kinds { "$((Lines (Join-Path $data 'settings.ini')) -match '^kinds=')" }
 function Click-Settings([int[]]$ids) {
     $null = Start-Process $exe
@@ -588,7 +591,7 @@ function Click-Settings([int[]]$ids) {
 Click-Settings 400, 720, 701 # Only Scenes, and all of Graphic
 Photo (Dialog) 'styles.png'
 $null = [Native]::PostMessage((Dialog), 0x111, 1, 0)
-Check (Until { (Kinds) -eq 'kinds=16977468850176' } 5) "Only these leaves one style, and Select all adds another ($(Kinds))"
+Check (Until { (Kinds) -eq 'kinds=52161840939008' } 5) "Only these leaves one style, and Select all adds another ($(Kinds))"
 $null = [Native]::PostMessage((Dialog), 0x111, 723, 0)
 Start-Sleep 1
 Photo (Dialog) 'only-abstract.png'
@@ -596,14 +599,14 @@ $null = [Native]::PostMessage((Dialog), 0x111, 2, 0)
 function Question { [Native]::FindWindow('#32770', 'Linjal: Skifte') }
 $asked = Until { (Question) -ne 0 } 5
 $null = [Native]::PostMessage((Question), 0x111, 7, 0) # No
-Check ($asked -and (Until { (Dialog) -eq 0 } 10) -and (Kinds) -eq 'kinds=16977468850176') 'and closing without saving takes Only these back'
+Check ($asked -and (Until { (Dialog) -eq 0 } 10) -and (Kinds) -eq 'kinds=52161840939008') 'and closing without saving takes Only these back'
 Click-Settings 700, 701, 702, 703, 1
-Check (Until { (Kinds) -eq 'kinds=17592186044415' } 5) "the four styles are all the patterns ($(Kinds))"
+Check (Until { (Kinds) -eq 'kinds=140737488355327' } 5) "the four styles are all the patterns ($(Kinds))"
 $null = [Native]::PostMessage((Dialog), 0x111, 2, 0)
 $null = Until { (Dialog) -eq 0 } 10
 Start-Sleep 5 # for the wallpapers that saving may have asked for
 # As if Penrose had come with an update.
-$null = [Native]::WritePrivateProfileString('state', 'kinds-seen', '17592183947263', (Join-Path $data 'state.ini'))
+$null = [Native]::WritePrivateProfileString('state', 'kinds-seen', '140737486258175', (Join-Path $data 'state.ini'))
 $null = Start-Process $exe
 Check (Until { (Dialog) -ne 0 } 10) 'a second start opens the settings'
 Start-Sleep 1
@@ -634,7 +637,7 @@ $null = [Native]::PostMessage((Dialog), 0x100, 0x26, 0)
 $null = [Native]::PostMessage((Dialog), 0x100, 0x0d, 0)
 $copied = Until { "$(Get-Clipboard)" -like 'https://linjal.app/*' } 10
 Check ($menu -and $copied -and (Link-Json) -like '*"kind":"penrose"*') "a right click on the preview copies a link to it ($menu, $copied)"
-Check ((Seen) -eq 'kinds-seen=17592186044415') 'a new pattern is marked until it is tried'
+Check ((Seen) -eq 'kinds-seen=140737488355327') 'a new pattern is marked until it is tried'
 $null = [Native]::PostMessage((Dialog), 0x111, 401, 0)
 Start-Sleep 1
 1..20 | ForEach-Object { $null = [Native]::PostMessage((Dialog), 0x20a, -7864320, 0) }

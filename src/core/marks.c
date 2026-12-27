@@ -1,5 +1,7 @@
 #include <stdlib.h>
+#include <string.h>
 
+#include "crop.h"
 #include "scene_parts.h"
 #include "topology.h"
 
@@ -194,6 +196,66 @@ void add_arches(Maker *m) {
 	}
 }
 
+/* Truchet's arcs as filled shapes, whose width follows a land of its own: broad in some places and fine in others. */
+static void add_swollen(Maker *m, const uint8_t *flipped, int columns, int rows) {
+	const Pattern *p = m->p;
+	const Finish *f = &p->finish;
+	const double quarter = 4 / 3.0 * tan(M_PI / 8);
+	const double wide = m->w / columns, tall = m->h / rows, side = fmin(wide, tall);
+	Noise land = noise_make(m->arena, p->seed + 53.0, fmin(m->w, m->h) / 2.4 * p->swell_scale, 0.15);
+	noise_drift(&land, f->field_shift - js_round(f->field_shift), f->field_reach);
+	/* Arcs that lap each other are kept apart; see-through ones don't lap, or it would show. */
+	const double lap = f->line_opacity < 1 ? 0 : 0.5 / side;
+	Item *lots[4] = {0};
+	for (int lot = 0; lot < 4; lot++) {
+		Polys arcs = {0};
+		for (int i = lot / 2 % 2; i < columns * rows; i++) {
+			const int row = i / columns, column = i % columns, which = lot % 2;
+			if ((row + column) % 2 != lot / 2) continue;
+			const int right = flipped[i] ? 1 - which : which;
+			const double dx = right ? -wide : wide, dy = which ? -tall : tall;
+			const Vec corner = {(column + right) * wide, (row + which) * tall};
+			double half[2]; /* its width where it crosses a tile's side, as a share of the tile */
+			for (int k = 0; k < 2; k++) {
+				double high = noise_at(&land, corner.x + (k ? 0 : dx / 2), corner.y + (k ? dy / 2 : 0));
+				double share = fmin(fmax((high - 0.5) * 2.4 + 0.5, 0), 1), even = fmin(p->line_width / side, 0.98);
+				double swollen = 0.6 / side + (0.66 - 0.6 / side) * share;
+				half[k] = (even + (swollen - even) * p->swell) / 2;
+			}
+#define AT(over, under) ((Vec){corner.x + (over) * dx, corner.y + (under) * dy})
+			const double out = 0.5 + half[0], down = 0.5 + half[1], in = 0.5 - half[0], up = 0.5 - half[1];
+			Path path = {0};
+			path_curve(m, &path, AT(out, -lap), AT(out, -lap + out * quarter), AT(-lap + down * quarter, down), AT(-lap, down));
+			path_add(m, &path, AT(-lap, down));
+			path_curve(m, &path, AT(-lap, up), AT(-lap + up * quarter, up), AT(in, -lap + in * quarter), AT(in, -lap));
+			path_add(m, &path, AT(in, -lap));
+#undef AT
+			polys_add(m->arena, &arcs, path.p, path.n);
+		}
+		if (!arcs.n) continue;
+		lots[lot] = add_item(m, I_FILL, own_line(p, mark_colors(p)[0]));
+		lots[lot]->shape = arcs;
+		lots[lot]->opacity = f->line_opacity;
+		if (!f->has_line_color && mark_count(p) > 1) {
+			lots[lot]->ramp_count = mark_count(p);
+			memcpy(lots[lot]->ramp, mark_colors(p), (size_t)mark_count(p) * sizeof(Rgba));
+			lots[lot]->ramp_angle = p->angle;
+			Paint *paint = arena_alloc(m->arena, sizeof *paint);
+			/* Across the box and what laps its edges. */
+			Vec least = {0, 0}, most = {m->w, m->h};
+			for (int i = 0; i < arcs.n; i++)
+				for (int k = 0; k < arcs.v[i].n; k++) {
+					const Vec at = arcs.v[i].p[k];
+					least = (Vec){fmin(least.x, at.x), fmin(least.y, at.y)}, most = (Vec){fmax(most.x, at.x), fmax(most.y, at.y)};
+				}
+			*paint = paint_of_ramp(m->arena, lots[lot], most.x - least.x, most.y - least.y);
+			paint->from.x += least.x, paint->from.y += least.y, paint->to.x += least.x, paint->to.y += least.y;
+			lots[lot]->paint = paint;
+			lots[lot]->ramp_count = 0;
+		}
+	}
+}
+
 /* Squares each holding two quarter arcs, a diagonal or a half filled at one of two turns, which join
  * from tile to tile into winding lines: in rings when orderly, wandering when irregular. */
 void add_truchet(Maker *m) {
@@ -204,12 +266,15 @@ void add_truchet(Maker *m) {
 	int columns = (int)fmax(js_round(m->w / side), 1), rows = (int)fmax(js_round(m->h / side), 1);
 	double across = m->w / columns, down = m->h / rows;
 	Polys lines = {0}, halves[MOST_COLORS] = {{0}};
+	const bool swells = p->variant == V_ARCS && p->line == L_SOLID && p->swell > 0;
+	uint8_t *turned = arena_alloc(m->arena, (size_t)columns * rows);
 	for (int row = 0; row < rows; row++) {
 		for (int c = 0; c < columns; c++) {
 			double x0 = c * across, y0 = row * down, x1 = x0 + across, y1 = y0 + down;
 			const Vec corners[4] = {{x0, y0}, {x1, y0}, {x1, y1}, {x0, y1}};
 			int turn = rng_next(&rng) < p->stray ? (int)(rng_next(&rng) * 4) : (row + c) % 2;
 			bool flipped = turn % 2;
+			turned[row * columns + c] = flipped;
 			if (p->variant == V_HALVES) {
 				Vec half[3] = {corners[turn], corners[(turn + 1) % 4], corners[(turn + 2) % 4]};
 				polys_add(m->arena, &halves[(int)(rng_next(&rng) * marks)], half, 3);
@@ -229,6 +294,10 @@ void add_truchet(Maker *m) {
 	if (p->variant == V_HALVES) {
 		for (int i = 0; i < marks; i++)
 			if (halves[i].n) add_item(m, I_FILL, mark_colors(p)[i])->shape = halves[i];
+		return;
+	}
+	if (swells) {
+		add_swollen(m, turned, columns, rows);
 		return;
 	}
 	Item *item = add_lines(m, lines, T_OPEN, mark_colors(p)[0], p->line_width);

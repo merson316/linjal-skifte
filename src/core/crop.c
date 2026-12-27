@@ -37,8 +37,7 @@ static const Polys *kept_outlines(Arena *arena, const Cropping *to, const Polys 
 	return out;
 }
 
-/* Colours along an angle over the whole picture, as a paint that can be moved. */
-static Paint paint_of_ramp(Arena *arena, const Item *item, double w, double h) {
+Paint paint_of_ramp(Arena *arena, const Item *item, double w, double h) {
 	double angle = item->ramp_angle * M_PI / 180, c = cos(angle), s = sin(angle), reach = (fabs(c) * w + fabs(s) * h) / 2;
 	Stop *stops = arena_alloc(arena, (size_t)item->ramp_count * sizeof *stops);
 	for (int i = 0; i < item->ramp_count; i++) {
@@ -71,6 +70,13 @@ static void crop_item(Arena *arena, const Cropping *to, Item *item, double w, do
 		paint->radius *= zoom;
 		item->paint = paint;
 		item->ramp_count = 0;
+	}
+	if (item->grain) {
+		Grain *grain = arena_alloc(arena, sizeof *grain);
+		*grain = *item->grain;
+		grain->from = place_seen(to, grain->from);
+		grain->turned = to->turned;
+		item->grain = grain;
 	}
 	if (item->spots) item->spots = places(arena, to, item->spots, item->spot_count);
 	if (item->specks) {

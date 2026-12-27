@@ -46,7 +46,7 @@
 #define IDC_OWN_PICTURE 136
 #define IDC_DESKTOPS 137
 #define IDC_SAVER_SPAN 138
-#define IDC_MODE 139
+#define IDC_TONE 139
 #define IDC_KINDS 200 /* and on, the tick of each */
 #define IDC_SETS 300  /* the same, by the numbers in core/settings.h, which leave two out */
 #define IDC_OWN 330   /* the four colours */

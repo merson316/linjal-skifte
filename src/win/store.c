@@ -127,7 +127,7 @@ Settings store_load(void) {
 	s.night_to = (int)get_number(SETTINGS, MAIN, L"night-to", s.night_to);
 	s.favourites = (int)get_number(SETTINGS, MAIN, L"favourites", s.favourites);
 	s.updates = get_number(SETTINGS, MAIN, L"updates", s.updates) != 0;
-	s.by_mode = get_number(SETTINGS, MAIN, L"by-mode", s.by_mode) != 0;
+	s.tone = (int)get_number(SETTINGS, MAIN, L"by-mode", s.tone);
 	s.dark_now = ui_is_dark();
 	s.all_desktops = get_number(SETTINGS, MAIN, L"all-desktops", s.all_desktops) != 0;
 	s.saver_span = get_number(SETTINGS, MAIN, L"saver-span", s.saver_span) != 0;
@@ -165,7 +165,7 @@ bool store_save(const Settings *s) {
 		put_number(SETTINGS, MAIN, L"night-to", s->night_to) &&
 		put_number(SETTINGS, MAIN, L"favourites", s->favourites) &&
 		put_number(SETTINGS, MAIN, L"updates", s->updates) &&
-		put_number(SETTINGS, MAIN, L"by-mode", s->by_mode) &&
+		put_number(SETTINGS, MAIN, L"by-mode", s->tone) &&
 		put_number(SETTINGS, MAIN, L"all-desktops", s->all_desktops) &&
 		put_number(SETTINGS, MAIN, L"saver-span", s->saver_span);
 }
@@ -643,12 +643,13 @@ static bool one_of(const Settings *settings, uint64_t *seeds, int count, uint64_
 		uint64_t tried = seeds[at], used;
 		seeds[at] = seeds[i];
 		seeds[i] = tried;
-		if (!settings->by_mode) {
+		if (!settings->tone) {
 			*seed = tried;
 			return true;
 		}
 		Pattern pattern = store_pick(settings, tried, &used);
-		double suits = pattern_suits(&pattern, settings->look.size, 1920, 1080, settings->dark_now);
+		double suits = pattern_suits(&pattern, settings->look.size, 1920, 1080,
+			settings_wants_dark(settings, settings->dark_now));
 		if (suits <= most) continue;
 		most = suits;
 		*seed = tried;
@@ -821,7 +822,7 @@ Settings store_shared(void) {
 		memcpy(&settings, view, sizeof settings);
 		UnmapViewOfFile(view);
 		bool *bools[] = {&settings.made_up, &settings.accent, &settings.one_for_all, &settings.paused, &settings.span,
-			&settings.night_dims, &settings.updates, &settings.by_mode, &settings.dark_now, &settings.all_desktops,
+			&settings.night_dims, &settings.updates, &settings.dark_now, &settings.all_desktops,
 			&settings.saver_span};
 		for (int i = 0; i < (int)ARRAYSIZE(bools); i++) fix_bool(bools[i]);
 		settings_fix(&settings);

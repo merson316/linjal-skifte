@@ -20,7 +20,7 @@ static const char *const COLORINGS[] = {"gradient", "palette", "facets", "tiled"
 static const char *const SHAPES[] = {"linear", "radial", "conic", "spiral"};
 static const char *const LINES[] = {"solid", "dashed", "dotted"};
 static const char *const MARKS[] = {"mixed", "strip", "circle", "square", "diamond", "triangle",
-	"hexagon", "star", "cross", "ring", "pill"};
+	"hexagon", "star", "cross", "ring", "dash", "split", "half", "pill"};
 static const char *const CAPS[] = {"butt", "round", "square"};
 
 static void print_color(Rgba c) { printf(" #%02x%02x%02x%02x", c.r, c.g, c.b, c.a); }
@@ -39,7 +39,7 @@ static void dump_num(void) {
 	for (int i = 0; i < 3; i++) printf("hash %.17f\n", hash_unit(texts[i]));
 }
 
-enum Age { FIRST, V1, V13, V14, V15, V16, NOW };
+enum Age { FIRST, V1, V13, V14, V15, V16, V17, NOW };
 
 static void print_own(const OwnGroup *group, const void *held, int from) {
 	for (int i = from; i < group->count; i++) printf(" %.17g", *own_at((void *)held, &group->own[i]));
@@ -105,10 +105,14 @@ static void print_options(uint32_t seed, const Pattern *p, enum Age age) {
 		if (p->kind == K_BOTANICAL) botanical_put(&w, p);
 		if (p->kind == K_SPECTROGRAM) spectrogram_put(&w, p);
 		if (p->kind == K_SCANLINES) scanlines_put(&w, p);
+		if (p->kind == K_GROWTH) growth_put(&w, p);
+		if (p->kind == K_SPLIT_COLOR) split_color_put(&w, p);
+		if (p->kind == K_LIGHT_BARS) light_bars_put(&w, p);
 		for (char *at = text; *at; at++)
 			if (strchr("{}[],:\"", *at)) *at = ' ';
-		/* A link has it under a shorter name than the kind's. */
+		/* A link has these under shorter names than the kind's. */
 		if (p->kind == K_CITY) printf("  isometricCity %s", text + strlen(",\"city\""));
+		else if (p->kind == K_SPLIT_COLOR) printf("  splitColor %s", text + strlen(",\"split\""));
 		else printf(" %s", text);
 	}
 	printf("\n");
@@ -117,14 +121,14 @@ static void print_options(uint32_t seed, const Pattern *p, enum Age age) {
 /* Linjal lists its newer kinds after the first ones, whatever family they're of. */
 static enum Kind listed_kind(int i, enum Age age) {
 	static const enum Kind LATER[] = {K_HEATMAP, K_RIDGELINES, K_DITHER, K_INDUSTRIAL, K_BOTANICAL, K_SASHIKO, K_CITY, K_WEAVE, K_ONE_LINE,
-		K_PIXEL_LAND, K_GUILLOCHE, K_ENGRAVING, K_SPECTROGRAM, K_SCANLINES};
+		K_PIXEL_LAND, K_GUILLOCHE, K_ENGRAVING, K_SPECTROGRAM, K_SCANLINES, K_GROWTH, K_SPLIT_COLOR, K_LIGHT_BARS};
 	_Static_assert(sizeof LATER / sizeof *LATER == KIND_COUNT - V13_KIND_COUNT - 1, "all of them are listed");
 	/* Op art is in among the older ones. */
 	enum { OP_ART_AT = 22 };
-	if (age == NOW && i == OP_ART_AT) return K_OP_ART;
-	if (age == NOW && i > OP_ART_AT) i--;
+	if (age >= V17 && i == OP_ART_AT) return K_OP_ART;
+	if (age >= V17 && i > OP_ART_AT) i--;
 	for (int k = 0, at = V13_KIND_COUNT; k < (int)(sizeof LATER / sizeof *LATER); k++) {
-		if (KINDS[LATER[k]].since > (age == V15 ? 15 : age == V16 ? 16 : 99)) continue;
+		if (KINDS[LATER[k]].since > (age == V15 ? 15 : age == V16 ? 16 : age == V17 ? 17 : 99)) continue;
 		if (at++ == i) return LATER[k];
 	}
 	for (int k = 0, at = 0; k < KIND_COUNT; k++)
@@ -139,6 +143,7 @@ static Pattern thrown(uint32_t seed, const enum Kind *kind, enum Age age) {
 	if (age == V14) return pattern_random_v14(seed, kind);
 	if (age == V15) return pattern_random_v15(seed, kind);
 	if (age == V16) return pattern_random_v16(seed, kind);
+	if (age == V17) return pattern_random_v17(seed, kind);
 	return kind ? pattern_random_of(seed, *kind) : pattern_random(seed);
 }
 
@@ -147,13 +152,14 @@ static void print_all_options(enum Age age) {
 	for (uint32_t s = 0; s < 2000; s++) p = thrown(s, NULL, age), print_options(s, &p, age);
 	for (uint64_t s = 4294000000u; s <= 4294967295u; s += 9973)
 		p = thrown((uint32_t)s, NULL, age), print_options((uint32_t)s, &p, age);
-	for (int i = 0; i < (age == NOW ? KIND_COUNT : age == V16 ? V16_KIND_COUNT : age == V15 ? V15_KIND_COUNT : V13_KIND_COUNT); i++) {
+	for (int i = 0; i < (age == NOW ? KIND_COUNT : age == V17 ? V17_KIND_COUNT : age == V16 ? V16_KIND_COUNT : age == V15 ? V15_KIND_COUNT : V13_KIND_COUNT); i++) {
 		enum Kind kind = listed_kind(i, age);
 		for (uint32_t s = 0; s < 40; s++) p = thrown(s, &kind, age), print_options(s, &p, age);
 	}
 }
 
 static void dump_options(void) { print_all_options(NOW); }
+static void dump_v17_options(void) { print_all_options(V17); }
 static void dump_v16_options(void) { print_all_options(V16); }
 static void dump_v15_options(void) { print_all_options(V15); }
 static void dump_v13_options(void) { print_all_options(V13); }
@@ -425,14 +431,21 @@ static void print_item(const Item *item, double share, enum Kind kind) {
 		return;
 	}
 	const Paint *paint = item->paint;
+	if (item->grain) {
+		printf("grain");
+		print_color(item->color);
+		printf(" %.17g %.17g\n", item->opacity, item->grain->size);
+		return;
+	}
 	if (item->type == I_FILL) {
 		int points = 0, hollows = 0;
 		double area = 0;
 		for (int k = 0; k < item->shape.n; k++) {
 			Poly one = item->shape.v[k];
 			points += one.n;
-			/* Land by itself is no hollow in anything, though a line that bends under its own foot turns it round. */
-			hollows += !(kind == K_RIDGELINES && item->shape.n == 1) && kind != K_BOTANICAL && runs_back(one);
+			/* Land by itself is no hollow in anything, though a line that bends under its own foot turns it round, and nor is a
+			 * strip of light or Truchet's arcs, whichever way they wind. */
+			hollows += !((kind == K_RIDGELINES || kind == K_LIGHT_BARS) && item->shape.n == 1) && kind != K_BOTANICAL && kind != K_TRUCHET && runs_back(one);
 			area += poly_area(one);
 			for (int at = 0; at < one.n; at++) add_to(&sums, one.p[at], one.p[(at + 1) % one.n]);
 		}
@@ -455,10 +468,23 @@ static void print_item(const Item *item, double share, enum Kind kind) {
 	printf(" %.17g %.17g %.17g\n", sums.length, sums.x, sums.y);
 }
 
+/* Before what's laid otherwise than over what's under it, but for pills, which say so themselves. */
+static void print_blend(enum Blend blend, const Item *item) {
+	if (blend != BLEND_OVER && item->type != I_DOTS) printf("%s ", blend == BLEND_ADD ? "add" : "multiply");
+}
+
 static const Layer *glow_before(const Scene *scene, int item) {
 	for (int i = 0; i < scene->layer_count; i++)
 		if (scene->layers[i].first == item && scene->layers[i].glow_radius > 0) return &scene->layers[i];
 	return NULL;
+}
+
+static enum Blend blend_of(const Scene *scene, int item) {
+	for (int i = 0; i < scene->layer_count; i++) {
+		const Layer *layer = &scene->layers[i];
+		if (item >= layer->first && item < layer->first + layer->count && layer->blend) return layer->blend;
+	}
+	return scene->items[item].blend;
 }
 
 static double layer_opacity(const Scene *scene, int item) {
@@ -494,7 +520,7 @@ static void lay_run(const PixelGrid *g, Run *run, int row, int x, double w) {
 	run->to = x + 1;
 }
 
-static void print_pixels(const PixelGrid *g, double w, int before, int lines) {
+static void print_pixels(const PixelGrid *g, double w, int before, int lines, bool shades) {
 	Run *runs = calloc((size_t)g->color_count, sizeof *runs);
 	if (!runs) exit(1);
 	for (int i = 0; i < g->color_count; i++) runs[i].row = -1;
@@ -504,6 +530,9 @@ static void print_pixels(const PixelGrid *g, double w, int before, int lines) {
 			const int beside[] = {x ? at[-1] : *at, x < g->columns - 1 ? at[1] : *at, y ? at[-g->columns] : *at,
 				y < g->rows - 1 ? at[g->columns] : *at};
 			lay_run(g, &runs[*at], y, x, w);
+			/* And under a shade the three before it. */
+			for (int i = 1; shades && i < 4; i++)
+				if (*at >= i) lay_run(g, &runs[*at - i], y, x, w);
 			for (int i = 0; i < 4; i++)
 				if (beside[i] < *at) lay_run(g, &runs[beside[i]], y, x, w);
 		}
@@ -527,13 +556,13 @@ static void print_scene(const Scene *scene, enum Kind kind) {
 	for (int k = 0; k < scene->count; k++) {
 		const Layer *glow = glow_before(scene, k);
 		if (scene->items[k].type == I_PIXELS) {
-			print_pixels(scene->items[k].grid, scene->w, at, lines);
+			print_pixels(scene->items[k].grid, scene->w, at, lines, kind == K_GROWTH);
 			at += scene->items[k].grid->color_count;
 			continue;
 		}
 		if (glow && (at < 16 || at >= lines - 6)) printf("glow %.17g %.17g\n", glow->glow_radius, glow->glow_strength);
 		at += glow != NULL;
-		if (at < 16 || at >= lines - 6) print_item(&scene->items[k], layer_opacity(scene, k), kind);
+		if (at < 16 || at >= lines - 6) print_blend(blend_of(scene, k), &scene->items[k]), print_item(&scene->items[k], layer_opacity(scene, k), kind);
 		at++;
 	}
 }
@@ -702,7 +731,7 @@ int main(int argc, char **argv) {
 		const char *name;
 		void (*dump)(void);
 	} all[] = {{"num", dump_num}, {"options", dump_options}, {"old-options", dump_old_options}, {"colors", dump_colors}, {"cells", dump_cells}, {"sort", dump_sort},
-		{"mesh-scene", dump_mesh_scene}, {"old-mesh", dump_old_mesh}, {"shapes", dump_shapes}, {"v1-options", dump_v1_options}, {"v13-options", dump_v13_options}, {"v15-options", dump_v15_options}, {"v16-options", dump_v16_options},
+		{"mesh-scene", dump_mesh_scene}, {"old-mesh", dump_old_mesh}, {"shapes", dump_shapes}, {"v1-options", dump_v1_options}, {"v13-options", dump_v13_options}, {"v15-options", dump_v15_options}, {"v16-options", dump_v16_options}, {"v17-options", dump_v17_options},
 		{"v1-cells", dump_v1_cells}, {"v1-mesh-scene", dump_v1_mesh_scene}, {"v14-mesh-scene", dump_v14_mesh_scene}, {"pictures", dump_pictures}, {"link", dump_link}, {"link-read", dump_link_read}};
 	for (size_t i = 0; argc == 2 && i < sizeof all / sizeof *all; i++) {
 		if (strcmp(argv[1], all[i].name) == 0) {

@@ -57,6 +57,8 @@ typedef struct {
 
 /* Every list that a link says something of; the others stay as they are. */
 enum LinkRead lists_from(const Members *m, const OwnList *lists, int count, void *held);
+/* A second choice, an int `at` in each of a list that has been read. */
+enum LinkRead list_choice_from(const Members *m, const OwnList *list, void *held, const char *name, size_t at, const char *const *names, int count);
 
 typedef struct {
 	char *text;

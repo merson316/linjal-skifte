@@ -203,6 +203,14 @@ void throw_group(uint32_t thrown, const OwnGroup *group, void *held) {
 }
 
 int pick_by(double share, int count) { return (int)(share * count); }
+
+void wear_own(Pattern *p, const uint32_t *colors) {
+	p->set = SET_ITS_OWN;
+	memset(p->colors, 0, sizeof p->colors);
+	for (p->color_count = 0; *colors; colors++)
+		p->colors[p->color_count++] = (Rgba){(uint8_t)(*colors >> 16), (uint8_t)(*colors >> 8), (uint8_t)*colors, 255};
+}
+
 /* Colours that suit it best, on any of them: the first of each is often its ground. */
 static const struct {
 	int count;
@@ -285,6 +293,9 @@ void own_throw(Pattern *p, Rng *rng, bool in_set) {
 	case K_BOTANICAL: p->botanical = botanical_default(), botanical_throw(p, thrown, rng, in_set); return;
 	case K_SPECTROGRAM: p->spectrogram = spectrogram_default(), spectrogram_throw(p, thrown, rng, in_set); return;
 	case K_SCANLINES: p->scanlines = scanlines_default(), scanlines_throw(p, thrown, rng, in_set); return;
+	case K_GROWTH: p->growth = growth_default(), growth_throw(p, thrown); return;
+	case K_SPLIT_COLOR: p->split = split_color_default(), split_color_throw(p, thrown, rng, in_set); return;
+	case K_LIGHT_BARS: p->light_bars = light_bars_default(), light_bars_throw(p, thrown, rng, in_set); return;
 	default: break;
 	}
 	if (p->kind == K_INDUSTRIAL) {

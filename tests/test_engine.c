@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "check.h"
 #include "core/link.h"
@@ -77,6 +78,44 @@ static void joins_the_finest_dots(void) {
 	arena_free(arena);
 }
 
+/* Halves of squares lap a hair: they'd take from each other there if some ran the other way round. */
+static void halves_run_one_way(void) {
+	Pattern p = pattern_random_of(1, K_DITHER);
+	p.mark = M_HALF;
+	Arena *arena = arena_new();
+	Scene scene = scene_make(arena, &p, 1920, 1080);
+	int halves = 0, back = 0;
+	for (int i = 1; i < scene.count; i++)
+		for (int k = 0; scene.items[i].type == I_FILL && k < scene.items[i].shape.n; k++)
+			halves++, back += poly_signed_area(scene.items[i].shape.v[k]) < 0;
+	CHECK(halves > 20 && back == 0);
+	arena_free(arena);
+}
+
+/* A link of as many figures as there can be, in the finest lines and the shortest pieces, is still drawn in seconds. */
+static void splits_no_colour_for_ever(void) {
+	Pattern p = pattern_random_of(1, K_SPLIT_COLOR);
+	SplitColor *s = &p.split;
+	s->deals_figures = false, s->own_count = MOST_SPLIT_FIGURES;
+	s->loose_share = 1, s->piece_length = 0.3, s->piece_loss = 0, s->turn_lag = 5, s->slip_distance = 1, s->slip_count = 40;
+	for (int i = 0; i < MOST_SPLIT_FIGURES; i++) {
+		s->figures[i] = USUAL_SPLIT_FIGURE;
+		s->figures[i].figure = SPLIT_RING + i % (SPLIT_KINDS - 1);
+		s->figures[i].line_scale = 0.2;
+	}
+	p.size = 4;
+	for (int style = SPLIT_SCRIBBLE; style <= SPLIT_MESH; style++) {
+		p.variant = style;
+		Arena *arena = arena_new();
+		clock_t start = clock();
+		Scene scene = scene_make(arena, &p, 1920, 1080);
+		double seconds = (double)(clock() - start) / CLOCKS_PER_SEC;
+		if (seconds > SLOWEST) printf("split colour %d: %.1f s\n", style, seconds);
+		CHECK(scene.count > 1 && seconds <= SLOWEST);
+		arena_free(arena);
+	}
+}
+
 static uint64_t bits(int count, const enum Kind *kinds) {
 	uint64_t all = 0;
 	for (int i = 0; i < count; i++) all |= (uint64_t)1 << kinds[i];
@@ -85,7 +124,7 @@ static uint64_t bits(int count, const enum Kind *kinds) {
 
 static void every_pattern_has_a_style(void) {
 	const uint64_t scenes = bits(3, (enum Kind[]){K_CITY, K_PIXEL_LAND, K_BOTANICAL});
-	const uint64_t graphic = bits(7, (enum Kind[]){K_OP_ART, K_DITHER, K_INDUSTRIAL, K_HEATMAP, K_ENGRAVING, K_SPECTROGRAM, K_SCANLINES});
+	const uint64_t graphic = bits(8, (enum Kind[]){K_OP_ART, K_DITHER, K_INDUSTRIAL, K_HEATMAP, K_ENGRAVING, K_SPECTROGRAM, K_SCANLINES, K_SPLIT_COLOR});
 	const uint64_t fabric = bits(9, (enum Kind[]){K_BRICKS, K_HERRINGBONE, K_CHEVRONS, K_QUILT, K_PLAID, K_SCALES,
 		K_ARCHES, K_WEAVE, K_SASHIKO});
 	CHECK(kinds_of_style(STYLE_SCENES) == scenes);
@@ -96,6 +135,8 @@ static void every_pattern_has_a_style(void) {
 
 int main(void) {
 	every_pattern_has_a_style();
+	halves_run_one_way();
+	splits_no_colour_for_ever();
 	rays_fill_the_picture();
 	keeps_chevrons_few();
 	joins_the_finest_dots();

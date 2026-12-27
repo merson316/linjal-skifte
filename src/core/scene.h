@@ -18,7 +18,7 @@ enum ItemType {
 };
 
 /* How a colour is laid over what's under it: covering it, or adding light to it or taking some away. */
-enum Blend { BLEND_OVER, BLEND_SCREEN, BLEND_MULTIPLY };
+enum Blend { BLEND_OVER, BLEND_SCREEN, BLEND_MULTIPLY, BLEND_ADD };
 
 enum Cap { CAP_BUTT, CAP_ROUND, CAP_SQUARE };
 
@@ -49,6 +49,14 @@ typedef struct {
 	int count;
 } Paint;
 
+/* Specks of a colour, each its own strength: a square of them, over and over from the page's corner. */
+enum { GRAIN_TILE = 256 };
+typedef struct {
+	double size; /* a speck, across */
+	const float *strengths;
+	Vec from, turned; /* where the first one is seen, and what a step across has become: a crop's */
+} Grain;
+
 typedef struct {
 	enum ItemType type;
 	Rgba color; /* `a` counts, but not of an I_RADIAL or an I_MESH_CELL */
@@ -65,6 +73,7 @@ typedef struct {
 	double ramp_angle;
 	const Paint *paint;      /* of an I_FILL or an I_LINE, in place of its colour, if there's one */
 	bool overlays;           /* an I_FILL whose paint is white: it brightens what's bright under it, as a canvas's overlay does */
+	const Grain *grain;      /* of an I_FILL: it's only its specks */
 	enum Cap cap;
 	bool miters;             /* sharp where it turns, not round */
 	bool cuts_dashes;        /* a dash that the line's end cuts short ends as others do, as on a canvas; else it's round */
@@ -72,7 +81,7 @@ typedef struct {
 	enum Mark mark;
 	double size; /* of dots, across */
 	double stretch; /* how many times as tall as that a pill is */
-	enum Blend blend; /* of pills */
+	enum Blend blend; /* of pills, lines and I_FILL */
 	const Vec *spots;
 	const Speck *specks;
 	int spot_count; /* of either */
@@ -87,6 +96,7 @@ typedef struct {
 	int first, count;
 	double opacity;
 	double glow_radius, glow_strength; /* a radius of 0 is none */
+	enum Blend blend;  /* laid as one over what's under them */
 	const Polys *clip; /* they only show inside this, if there is one */
 	Item *glowing; /* in a crop, what glows as in a picture this much wider on every side: `beside` */
 	double beside;

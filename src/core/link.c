@@ -21,7 +21,7 @@ static const char *const COLORINGS[] = {"gradient", "palette", "facets", "tiled"
 static const char *const SHAPES[] = {"linear", "radial", "conic", "spiral"};
 static const char *const LINES[] = {"solid", "dashed", "dotted"};
 static const char *const MARKS[] = {"mixed", "strip", "circle", "square", "diamond", "triangle",
-	"hexagon", "star", "cross", "ring"};
+	"hexagon", "star", "cross", "ring", "dash", "split", "half"};
 static const char *const ENDS[] = {"auto", "round", "square", "flat"};
 static const char *const SIDES[] = {"center", "inside", "outside"};
 
@@ -292,6 +292,20 @@ enum LinkRead lists_from(const Members *m, const OwnList *lists, int count, void
 	return read;
 }
 
+enum LinkRead list_choice_from(const Members *m, const OwnList *list, void *holder, const char *name, size_t at, const char *const *names, int count) {
+	Reader r;
+	Members item;
+	char id[ID_ROOM];
+	bool more;
+	enum LinkRead read = LINK_READ;
+	if (!member(m, list->name, &r) || !next_is(&r, '[')) return read;
+	for (int i = 0; i < *(int *)((char *)holder + list->count) && read == LINK_READ; i++) {
+		next_item(&r, i == 0, &item, id, &more);
+		read = name_of(&item, name, names, count, (int *)((char *)holder + list->items + (size_t)i * list->each + at));
+	}
+	return read;
+}
+
 /* What only a heat map has. Skifte refuses what Linjal would. */
 static enum LinkRead heat_from(const Members *top, Heat *heat) {
 	Reader r;
@@ -467,7 +481,8 @@ static enum LinkRead pattern_from(const Members *m, int version, Pattern *p) {
 		.weave = weave_default(), .one_line = one_line_default(), .op_art = op_art_default(),
 		.city = city_default(), .pixel_land = pixel_land_default(),
 		.guilloche = guilloche_default(), .engraving = engraving_default(),
-		.botanical = botanical_default(), .spectrogram = spectrogram_default(), .scanlines = scanlines_default()};
+		.botanical = botanical_default(), .spectrogram = spectrogram_default(), .scanlines = scanlines_default(),
+		.growth = growth_default(), .split = split_color_default(), .light_bars = light_bars_default(), .swell_scale = 1};
 	int kind = 0, coloring = 0, shape = 0, line = 0, mark = 0;
 	const char *kinds[KIND_COUNT];
 	for (int i = 0; i < KIND_COUNT; i++) kinds[i] = KINDS[i].id;
@@ -475,7 +490,7 @@ static enum LinkRead pattern_from(const Members *m, int version, Pattern *p) {
 	bool shared;
 	const enum LinkRead names[] = {name_of(m, "kind", kinds, KIND_COUNT, &kind),
 		name_of(m, "coloring", COLORINGS, 4, &coloring), name_of(m, "gradientShape", SHAPES, 4, &shape),
-		name_of(m, "lineStyle", LINES, 3, &line), name_of(m, "markShape", MARKS, 10, &mark)};
+		name_of(m, "lineStyle", LINES, 3, &line), name_of(m, "markShape", MARKS, 13, &mark)};
 	bool newer = false;
 	for (size_t i = 0; i < sizeof names / sizeof *names; i++) {
 		if (names[i] == LINK_NOT) return LINK_NOT;
@@ -488,7 +503,10 @@ static enum LinkRead pattern_from(const Members *m, int version, Pattern *p) {
 	if (own == LINK_READ && kind == K_INDUSTRIAL) own = industrial_from(m, &p->industrial);
 	if (own != LINK_READ) return own;
 	Reader r;
-	Members crop;
+	Members crop, truchet;
+	if (kind == K_TRUCHET && member(m, "truchet", &r) && !(read_object(&r, &truchet) && number_of(&truchet, "swell", 0, 1, &p->swell) &&
+		number_of(&truchet, "swellScale", 0.3, 3, &p->swell_scale)))
+		return LINK_NOT;
 	p->crop = (Crop){1, 0.5, 0.5, 0};
 	if (member(m, "crop", &r) && !(read_object(&r, &crop) && own_of(&crop, &OWN_CROP, &p->crop))) return LINK_NOT;
 	p->crop.rotation = fmod(p->crop.rotation, 360);
@@ -538,7 +556,8 @@ static enum LinkRead pattern_from(const Members *m, int version, Pattern *p) {
 		p->finish.has_line_color = false;
 	/* Finer or more than this would take too long to draw: Linjal's own tiles stop at 6. A dither's
 	 * specks are held to a number of their own, and so are a weave's crossings. */
-	if (kind != K_DITHER && kind != K_WEAVE && kind != K_PIXEL_LAND && kind != K_SPECTROGRAM && kind != K_SCANLINES) p->size = fmax(p->size, kind == K_ENGRAVING ? 4 : 6);
+	if (kind != K_DITHER && kind != K_WEAVE && kind != K_PIXEL_LAND && kind != K_SPECTROGRAM && kind != K_SCANLINES && kind != K_GROWTH)
+		p->size = fmax(p->size, kind == K_ENGRAVING || kind == K_SPLIT_COLOR ? 4 : 6);
 	/* And much larger than the picture there's nothing to see, but all the way there to work out. */
 	if (p->size > SIDE_MOST) p->size = SIDE_MOST;
 	p->count = count > COUNT_MOST ? COUNT_MOST : (int)count;
@@ -559,6 +578,9 @@ static enum LinkRead pattern_from(const Members *m, int version, Pattern *p) {
 	case K_BOTANICAL: return botanical_from(m, p);
 	case K_SPECTROGRAM: return spectrogram_from(m, p);
 	case K_SCANLINES: return scanlines_from(m, p);
+	case K_GROWTH: return growth_from(m, p);
+	case K_SPLIT_COLOR: return split_color_from(m, p);
+	case K_LIGHT_BARS: return light_bars_from(m, p);
 	default: return LINK_READ;
 	}
 }
@@ -800,6 +822,10 @@ bool link_make(const Pattern *pattern, int percent, int screen_w, int screen_h, 
 	if (p.kind == K_BOTANICAL) botanical_put(&w, &p);
 	if (p.kind == K_SPECTROGRAM) spectrogram_put(&w, &p);
 	if (p.kind == K_SCANLINES) scanlines_put(&w, &p);
+	if (p.kind == K_GROWTH) growth_put(&w, &p);
+	if (p.kind == K_SPLIT_COLOR) split_color_put(&w, &p);
+	if (p.kind == K_LIGHT_BARS) light_bars_put(&w, &p);
+	if (p.kind == K_TRUCHET && p.swell > 0) put(&w, ",\"truchet\":{\"swell\":%.10g,\"swellScale\":%.10g}", p.swell, p.swell_scale);
 	if (!crop_is_whole(&p.crop)) {
 		put_own(&w, &OWN_CROP, &p.crop, ",\"crop\":{");
 		put(&w, "}");

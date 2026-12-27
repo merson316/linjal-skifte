@@ -19,6 +19,9 @@ static inline Vec place_seen(const Cropping *to, Vec at) {
 	return (Vec){to->from.x + at.x * to->turned.x - at.y * to->turned.y, to->from.y + at.x * to->turned.y + at.y * to->turned.x};
 }
 
+/* The colours that an item takes along an angle over the whole picture, as a paint of its own. */
+Paint paint_of_ramp(Arena *arena, const Item *item, double w, double h);
+
 /* All of a finished scene brought nearer, turned and moved. What it held is left as it was. */
 void crop_scene(Arena *arena, const Cropping *to, Scene *scene);
 

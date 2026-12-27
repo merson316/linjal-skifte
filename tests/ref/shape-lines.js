@@ -182,16 +182,19 @@ export const linesOf = (all, w, h) => {
 				fill.gradientCenter[1] * h]), fill.gradientRadius * Math.max(w, h) * zoom]);
 			continue;
 		}
-		if (fill) {
-			const apart = APART.get(shape.edges[0]?.id), outlines = filledOf(apart ? (shape.seen ? movedBy(shape.seen, apart) : apart) : shape), all = outlines.flat();
-			lines.push(["fill", ...(fill.kind === "solid" ? [full(fill.color)] : paintOf(shape, fill)), opacity, outlines.length, all.length,
+		const blended = shape.blend === "add" || shape.blend === "multiply" ? [shape.blend] : [];
+		if (fill?.kind === "grain") {
+			lines.push([...blended, "grain", full(fill.color), fill.grainStrength, fill.grainSize]);
+		} else if (fill) {
+			const apart = /^Halves \d/.test(shape.name) ? undefined : APART.get(shape.edges[0]?.id), outlines = filledOf(apart ? (shape.seen ? movedBy(shape.seen, apart) : apart) : shape), all = outlines.flat();
+			lines.push([...blended, "fill", ...(fill.kind === "solid" ? [full(fill.color)] : paintOf(shape, fill)), opacity, outlines.length, all.length,
 				Object.values(shape.surfaces).filter((one) => one === null).length,
 				outlines.reduce((s, o) => s + Math.abs(areaOf(o)), 0),
 				...sums(outlines.flatMap((o) => o.map((a, i) => [a, o[(i + 1) % o.length]])))]);
 		}
 		if (stroke.enabled) {
 			const sides = partsOf(shape).flatMap(({ spots, to }) => spots.map((a, i) => [a, spots[i + 1] ?? to]));
-			lines.push(["line", opacity, stroke.width, stroke.cap, stroke.dashLength, stroke.dashGap,
+			lines.push([...blended, "line", opacity, stroke.width, stroke.cap, stroke.dashLength, stroke.dashGap,
 				stroke.widthProfile.length, ...(stroke.paint.kind !== "solid" && (shape.seen || !isRamp(stroke.paint)) ? paintOf(shape, stroke.paint) : stroke.paint.kind === "linear"
 					? [stroke.paint.gradientAngle, ...stroke.paint.stops.map((stop) => full(stop.color))] : [full(stroke.paint.color)]),
 				...sums(sides)]);

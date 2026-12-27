@@ -10,13 +10,13 @@ for a new version once a week, which you can turn off, and when you open a short
 
 ## Features
 
-- **44 patterns**, including botanical prints, pixel-art landscapes, old tube screens, isometric cities, engraved scenes, banknote guilloche, mosaics, waves, op art, mountain ridges, woven cloth, sashiko stitching, heat maps and industrial signs.
+- **47 patterns**, including rainbow light bars, misprinted line figures, botanical prints, pixel-art landscapes, old tube screens, isometric cities, engraved scenes, banknote guilloche, mosaics, waves, op art, mountain ridges, woven cloth, sashiko stitching, heat maps and industrial signs.
 - **Colours:** 17 colour sets, random colours, your Windows accent colour, and four palettes of your own. You can
   get a palette from a picture. Pattern size, brightness and colour strength can be adjusted.
 - **Schedule:** change the wallpaper every minute, once a day or anything between. Changes wait while the PC is locked, the
   display is off or an app is full screen. They can also wait on battery or in Energy saver.
 - **Shortcut:** change the wallpaper from any app.
-- **Light and dark mode:** wallpapers can match the Windows mode, and be dimmed at night.
+- **Light or dark:** have only light or only dark wallpapers, or match the Windows mode, and dim them at night.
 - **Multiple monitors:** a different pattern on each, the same on all, or one picture across them. You can also change
   one monitor at a time. All virtual desktops can share the same wallpaper.
 - **Favourites:** save the ones you like and have them shown again.
@@ -61,7 +61,7 @@ Measured on GitHub's Windows runner by [`tests/win/smoke.ps1`](tests/win/smoke.p
 | Memory while waiting (private) | about 2 MB |
 | CPU while waiting | 0 ms in 20 s |
 | Drawing and saving a 3840 x 2160 wallpaper | mostly 0.2 to 0.5 s, up to about 2 s for Weave and Guilloche |
-| Program size | 1,173 KB |
+| Program size | 1,238 KB |
 
 ## Building
 

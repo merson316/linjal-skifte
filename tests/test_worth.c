@@ -63,27 +63,32 @@ static void gives_what_there_is(void) {
 
 static void goes_with_windows(void) {
 	Settings s = settings_default();
-	s.by_mode = true;
-	for (int dark = 0; dark < 2; dark++) {
-		s.dark_now = dark;
+	/* As Windows is, and light or dark whichever way it is. */
+	const struct { int tone; bool dark_now, dark; } asked[] = {{TONE_MATCH, false, false}, {TONE_MATCH, true, true},
+		{TONE_LIGHT, true, false}, {TONE_DARK, false, true}};
+	for (int t = 0; t < 4; t++) {
+		const bool dark = asked[t].dark;
+		s.tone = asked[t].tone;
+		s.dark_now = asked[t].dark_now;
+		CHECK(settings_wants_dark(&s, s.dark_now) == dark);
 		int suited = 0;
 		for (uint32_t i = 0; i < 60; i++) {
 			uint64_t used, again, none = 0;
 			Pattern p = settings_pick_good(&s, i * 7919, &none, 0, 1920, 1080, &used);
 			suited += pattern_suits(&p, 100, 1920, 1080, dark) >= 1;
 			/* A seed gives the same whichever way Windows is. */
-			s.dark_now = !dark;
+			s.dark_now = !s.dark_now;
 			CHECK(settings_pick(&s, used, &again).seed == p.seed && again == used);
-			s.dark_now = dark;
+			s.dark_now = !s.dark_now;
 		}
-		if (suited < 60) printf("dark %d: %d of 60\n", dark, suited);
+		if (suited < 60) printf("tone %d: %d of 60\n", s.tone, suited);
 		CHECK(suited >= 59);
 	}
-	/* With nothing but dark colours there's still one for a light Windows. */
+	/* With nothing but dark colours there's still one where they're to be light. */
+	s.tone = TONE_LIGHT;
 	s.sets = 0;
 	s.own = 1;
 	for (int i = 0; i < 4; i++) s.own_colors[0][i] = 0x101010 * (uint32_t)(i + 1);
-	s.dark_now = false;
 	uint64_t used, none = 0;
 	CHECK(settings_pick_good(&s, 5, &none, 0, 1920, 1080, &used).set == SET_OWN);
 	/* It takes no part in trying one out. */

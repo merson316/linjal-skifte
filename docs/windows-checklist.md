@@ -14,8 +14,9 @@ signed: choose "More info", then "Run anyway".
 - [ ] Choose "Copy picture", and paste it into Paint or a chat. It's as large as the main monitor.
 - [ ] Turn on "Same on all virtual desktops", make a second desktop (Win+Ctrl+D) and change the wallpaper. Switch
       between the two: within about a second both show the newest one.
-- [ ] Turn on "Match light and dark mode", save, and switch Windows to dark. A dark wallpaper comes within
+- [ ] Choose "Match Windows" under "Light or dark wallpapers", save, and switch Windows to dark. A dark wallpaper comes within
       a few seconds, and a light one when you switch back.
+- [ ] Choose "Light" there under a dark Windows and save. A light wallpaper comes within a few seconds.
 - [ ] Choose "Energy saver" under "Pause to save power" and turn Energy saver on. The menu says that changes wait.
 - [ ] Right-click the icon. The menu is dark if Windows is. Previous brings the last one back; Save
       picture opens `Pictures\Skifte` with an 8K copy.

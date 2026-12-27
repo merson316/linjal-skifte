@@ -242,6 +242,55 @@ static void glows_and_fades_a_layer_as_one(void) {
 	free(out);
 }
 
+/* Light adds up and ink takes away, a shape or a line at a time, and in a layer all of it as one. */
+static void adds_light_and_ink(void) {
+	enum { SIDE = 8 };
+	const Rgba green = {100, 90, 40, 255};
+	Vec p[] = {{0, 0}, {SIDE, 0}, {SIDE, SIDE}, {0, SIDE}}, across[] = {{0, 4}, {SIDE, 4}};
+	Poly all = {p, 4};
+	Chain chain = {across, 2, false};
+	Paint even = {.to = {SIDE, 0}, .stops = (Stop[]){{0, RED}, {1, RED}}, .count = 2};
+	uint8_t out[SIDE * SIDE * 4];
+	for (int way = 0; way < 4; way++) { /* a fill, one with a paint, a line, and twice in a layer */
+		for (int ink = 0; ink < 2; ink++) {
+			const enum Blend blend = ink ? BLEND_MULTIPLY : BLEND_ADD;
+			Item items[3] = {{.type = I_FILL, .color = green, .opacity = 1, .shape = one(&all)}, {.type = I_FILL, .color = RED, .opacity = 1, .shape = one(&all)}};
+			if (way < 3) items[1].blend = blend;
+			if (way == 1) items[1].paint = &even;
+			if (way == 2) items[1] = (Item){.type = I_LINE, .color = RED, .opacity = 1, .chains = &chain, .chain_count = 1, .width = 20, .blend = blend};
+			items[2] = items[1];
+			Layer layer = {.first = 1, .count = 2, .opacity = 1, .blend = blend};
+			Scene scene = scene_of(items, way == 3 ? 3 : 2, SIDE, SIDE);
+			if (way == 3) scene.layers = &layer, scene.layer_count = 1;
+			CHECK(raster_draw(&scene, SIDE, SIDE, out));
+			const uint8_t *at = pixel(out, SIDE, 4, 4);
+			CHECK_NEAR(at[2], ink ? 100 * 200 / 255.0 : 255, 1);
+			CHECK_NEAR(at[1], ink ? 90 * 30 / 255.0 : 120, 1);
+			CHECK_NEAR(at[0], ink ? 40 * 7 / 255.0 : 47, 1);
+			CHECK(at[3] == 255);
+		}
+	}
+}
+
+/* Specks lie on the page and repeat, and a crop's are as many times larger. */
+static void draws_grain(void) {
+	enum { SIDE = 16 };
+	float *strengths = calloc(GRAIN_TILE * GRAIN_TILE, sizeof *strengths);
+	for (int i = 0; i < GRAIN_TILE * GRAIN_TILE; i++) strengths[i] = i % 2;
+	Vec p[] = {{0, 0}, {SIDE, 0}, {SIDE, SIDE}, {0, SIDE}};
+	Poly all = {p, 4};
+	uint8_t out[SIDE * SIDE * 4];
+	for (int zoom = 1; zoom <= 2; zoom++) {
+		Grain grain = {.size = 1, .strengths = strengths, .turned = {zoom, 0}};
+		Item item = {.type = I_FILL, .color = WHITE, .opacity = 1, .shape = one(&all), .grain = &grain};
+		Scene scene = scene_of(&item, 1, SIDE, SIDE);
+		CHECK(raster_draw(&scene, SIDE, SIDE, out));
+		if (zoom == 1) CHECK(pixel(out, SIDE, 4, 3)[1] == 0 && pixel(out, SIDE, 5, 9)[1] == 255);
+		else CHECK(pixel(out, SIDE, 4, 3)[1] < 80 && pixel(out, SIDE, 6, 9)[1] > 175);
+	}
+	free(strengths);
+}
+
 static void refuses_sizes_out_of_range(void) {
 	Pattern p = pattern_random(1);
 	uint8_t out[4];
@@ -263,6 +312,8 @@ int main(void) {
 	draws_dots_and_specks();
 	turns_sharply_and_clips();
 	glows_and_fades_a_layer_as_one();
+	adds_light_and_ink();
+	draws_grain();
 	refuses_sizes_out_of_range();
 	CHECK_DONE();
 }
