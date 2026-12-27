@@ -6,6 +6,7 @@
 #include "color.h"
 #include "num.h"
 #include "raster.h"
+#include "scene_parts.h"
 
 enum { AREA = 192 * 108, ACROSS = 8, DOWN = 6, PASSES = 8, MODE_PASSES = 24 };
 /* Chosen by eye, from 1,000 patterns of each kind: about 1 in 40 is below one of these. */
@@ -100,6 +101,8 @@ static bool flickers(const Pattern *p, int percent) {
 
 bool pattern_is_busy(const Pattern *p, int percent) {
 	if (flickers(p, percent)) return true;
+	/* On paper a line round each of a glass's fine rings turns it grey. */
+	if (p->kind == K_GLASS_LIGHTS && p->has_lines && !adds_light(p, p->glass_lights.mixing)) return true;
 	/* A gradient or shading holds small cells together, and so do the wide stripes of a tartan. */
 	bool random = p->kind == K_PLAID ? p->variant == V_GINGHAM : p->coloring == C_PALETTE || p->coloring == C_TILED;
 	return random && p->size * percent / 100 < LEAST_CELL[p->kind];

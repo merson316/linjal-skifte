@@ -77,6 +77,13 @@ void add_scanlines(Maker *m);
 void add_growth(Maker *m);
 void add_split_color(Maker *m);
 void add_light_bars(Maker *m);
+void add_glass_lights(Maker *m);
+
+/* What Light bars and Glass lights share. A shape laid as light or as ink, with a line of its own round it if lines are asked for: then as
+ * one. Specks over all of it. And whether its colours add up as light. */
+void add_blended(Maker *m, const Item *filled, enum Blend blend);
+void add_grain(Maker *m, Rgba color, double strength, double size, int seed, enum Blend blend);
+bool adds_light(const Pattern *pattern, int mixing);
 
 /* The colour of lines a pattern draws of its own: the one chosen, if there is one. */
 static inline Rgba own_line(const Pattern *p, Rgba otherwise) {

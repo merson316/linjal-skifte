@@ -26,6 +26,10 @@ typedef struct {
 static inline double least(double a, double b) { return a < b ? a : b; }
 static inline double most(double a, double b) { return a > b ? a : b; }
 
+static inline float up_to(float a, float most) { return a < most ? a : most; }
+/* The whole number under one that an int can hold. */
+static inline int whole_under(double x) { return (int)x - (x < (int)x); }
+
 static inline void lay(Ink *at, Ink ink, float share) {
 	at->r += (ink.r - at->r) * share;
 	at->g += (ink.g - at->g) * share;
@@ -36,9 +40,9 @@ static inline void lay(Ink *at, Ink ink, float share) {
 /* A colour laid in one of the ways there are. */
 static inline void lay_by(Ink *at, Ink ink, float share, enum Blend blend) {
 	if (blend == BLEND_ADD) {
-		at->r = fminf(at->r + ink.r * share, 255);
-		at->g = fminf(at->g + ink.g * share, 255);
-		at->b = fminf(at->b + ink.b * share, 255);
+		at->r = up_to(at->r + ink.r * share, 255);
+		at->g = up_to(at->g + ink.g * share, 255);
+		at->b = up_to(at->b + ink.b * share, 255);
 		at->a += (255 - at->a) * share;
 		return;
 	}
@@ -156,17 +160,27 @@ typedef struct {
 	int next; /* the first stop past the pixel before: a strand of cloth can have hundreds */
 } PaintRow;
 
+/* Which way a place lies, in turns: near enough that no colour shows it, and many times faster than the C library's. */
+static double turn_to(double y, double x) {
+	const double across = fabs(x), down = fabs(y), far = across > down ? across : down;
+	const double t = far > 0 ? (across > down ? down : across) / far : 0, s = t * t;
+	double turn = t * (0.99997726 + s * (-0.33262347 + s * (0.19354346 + s * (-0.11643287 + s * (0.05265332 - s * 0.0117212))))) / (2 * M_PI);
+	if (down >= across) turn = 0.25 - turn;
+	if (x < 0) turn = 0.5 - turn;
+	return y < 0 ? -turn : turn;
+}
+
 static PaintRow paint_row(const Band *b, const Paint *paint, int row) {
 	double dx = paint->to.x - paint->from.x, dy = paint->to.y - paint->from.y, y = (b->top + row + 0.5) / b->scale_y - paint->from.y;
-	return (PaintRow){paint, dx, paint->radius < 0 ? atan2(dy, dx) / (2 * M_PI) : dx * dx + dy * dy, y, y * dy, 0};
+	return (PaintRow){paint, dx, paint->radius < 0 ? turn_to(dy, dx) : dx * dx + dy * dy, y, y * dy, 0};
 }
 
 /* Its colour in the middle of a pixel, `a` from 0 to 255. */
 static Ink paint_at(const Band *b, PaintRow *along, int x) {
 	const Paint *paint = along->paint;
 	double from_x = (x + 0.5) / b->scale_x - paint->from.x;
-	double turn = paint->radius < 0 ? atan2(along->y, from_x) / (2 * M_PI) - along->whole : 0;
-	double share = paint->radius < 0 ? turn - floor(turn) : paint->radial ? hypot(from_x, along->y) / paint->radius :
+	double turn = paint->radius < 0 ? turn_to(along->y, from_x) - along->whole : 0;
+	double share = paint->radius < 0 ? turn - whole_under(turn) : paint->radial ? sqrt(from_x * from_x + along->y * along->y) / paint->radius :
 		along->whole > 0 ? (from_x * along->dx + along->down) / along->whole : 0;
 	int k = along->next;
 	while (k < paint->count && paint->stops[k].offset <= share) k++;
@@ -183,7 +197,7 @@ static float grain_at(const Band *b, const Grain *grain, int x, int row) {
 	const Vec d = {(x + 0.5) / b->scale_x - grain->from.x, (b->top + row + 0.5) / b->scale_y - grain->from.y}, t = grain->turned;
 	const double size = grain->size * (t.x * t.x + t.y * t.y);
 	const double across = (d.x * t.x + d.y * t.y) / size - 0.5, down = (d.y * t.x - d.x * t.y) / size - 0.5;
-	const int left = (int)floor(across), top = (int)floor(down);
+	const int left = whole_under(across), top = whole_under(down);
 	const float u = (float)(across - left), v = (float)(down - top);
 	float rows[2];
 	for (int k = 0; k < 2; k++) {
@@ -232,6 +246,7 @@ static void sweep(Band *b, Rgba color, double opacity, enum Into into) {
 				Ink here = painting->paint ? paint_at(b, &paint, x) : ink, under = b->ink[start + x];
 				if (painting->overlays) here = (Ink){fminf(under.r * 2, 255), fminf(under.g * 2, 255), fminf(under.b * 2, 255), here.a};
 				share *= (float)opacity * here.a / 255;
+				if (share <= 0) continue;
 				if (painting->grain) share *= grain_at(b, painting->grain, x, row);
 				lay_by(&b->ink[start + x], (Ink){here.r, here.g, here.b, 255}, share, painting->blend);
 				continue;
@@ -501,6 +516,7 @@ static void draw_line(Band *b, const Item *item, double w, double h) {
 				if (item->paint) {
 					ink = paint_at(b, &paint, x);
 					share *= ink.a / 255;
+					if (share <= 0) continue;
 					ink.a = 255;
 				}
 				lay_by(&line[x], ink, share, item->blend);
@@ -927,21 +943,51 @@ static void draw_glow(Band *b, const Glow *glow, double strength) {
 	}
 }
 
+/* The part of a band that something's in: from one place up to another, both ways. */
+typedef struct {
+	int left, right, top, bottom;
+} Part;
+
+/* What a layer of outlines and lines can reach; all of the band for anything else. */
+static Part part_of(const Band *b, const Scene *scene, const Layer *layer) {
+	const Part whole = {0, b->width, 0, b->rows};
+	double left = INFINITY, right = -INFINITY, top = INFINITY, bottom = -INFINITY;
+	for (int i = layer->first; i < layer->first + layer->count; i++) {
+		const Item *item = &scene->items[i];
+		if ((item->type != I_FILL && item->type != I_LINE) || item->miters) return whole;
+		const double reach = (item->type == I_LINE ? item->width : 0) + 2 / b->scale_x + 2 / b->scale_y;
+		for (int k = 0; k < item->shape.n + item->chain_count; k++) {
+			const Vec *p = k < item->shape.n ? item->shape.v[k].p : item->chains[k - item->shape.n].p;
+			const int n = k < item->shape.n ? item->shape.v[k].n : item->chains[k - item->shape.n].n;
+			for (int at = 0; at < n; at++) {
+				left = least(p[at].x - reach, left), right = most(p[at].x + reach, right);
+				top = least(p[at].y - reach, top), bottom = most(p[at].y + reach, bottom);
+			}
+		}
+	}
+	left *= b->scale_x, right *= b->scale_x, top = top * b->scale_y - b->top, bottom = bottom * b->scale_y - b->top;
+	if (!(left < b->width && right > 0 && top < b->rows && bottom > 0)) return (Part){0};
+	return (Part){(int)most(left, 0), (int)least(right + 1, b->width), (int)most(top, 0), (int)least(bottom + 1, b->rows)};
+}
+
 /* What's drawn by itself, from here on: into this instead, which is empty. Gives what was drawn on before. */
-static Ink *begin_apart(Band *b, Ink *apart) {
+static Ink *begin_apart(Band *b, Ink *apart, Part part) {
 	Ink *under = b->ink;
 	b->ink = apart;
-	memset(apart, 0, (size_t)b->width * b->rows * sizeof(Ink));
+	for (int row = part.top; row < part.bottom; row++)
+		memset(&apart[(size_t)row * b->width + part.left], 0, (size_t)(part.right - part.left) * sizeof(Ink));
 	return under;
 }
 
 /* And laid over what it was begun on. */
-static void end_apart(Band *b, Ink *under, double opacity, enum Blend blend) {
-	for (size_t i = 0, area = (size_t)b->width * b->rows; i < area; i++) {
-		float cover = b->ink[i].a / 255;
-		if (cover <= 0) continue;
-		lay_by(&under[i], (Ink){b->ink[i].r / cover, b->ink[i].g / cover, b->ink[i].b / cover, 255}, cover * (float)opacity, blend);
-	}
+static void end_apart(Band *b, Ink *under, double opacity, enum Blend blend, Part part) {
+	for (int row = part.top; row < part.bottom; row++)
+		for (size_t i = (size_t)row * b->width + part.left, end = i + (size_t)(part.right - part.left); i < end; i++) {
+			const Ink at = b->ink[i];
+			const float cover = at.a / 255;
+			if (cover <= 0) continue;
+			lay_by(&under[i], (Ink){at.r / cover, at.g / cover, at.b / cover, 255}, cover * (float)opacity, blend);
+		}
 	b->ink = under;
 }
 
@@ -966,9 +1012,11 @@ static void draw_layer(Band *b, const Scene *scene, const Layer *layer, const Gl
 		draw_items(b, scene, layer->first, layer->first + layer->count);
 		return;
 	}
-	Ink *under = begin_apart(b, b->spare);
+	const Part part = part_of(b, scene, layer);
+	if (part.right <= part.left) return;
+	Ink *under = begin_apart(b, b->spare, part);
 	draw_items(b, scene, layer->first, layer->first + layer->count);
-	end_apart(b, under, layer->opacity, layer->blend);
+	end_apart(b, under, layer->opacity, layer->blend, part);
 }
 
 static void draw_band(Band *b, const Scene *scene, const Glow *glows) {
@@ -981,12 +1029,12 @@ static void draw_band(Band *b, const Scene *scene, const Glow *glows) {
 		const Layer *layer = &scene->layers[i];
 		draw_items(b, scene, drawn, layer->first);
 		if (layer->together > 0) {
-			under = begin_apart(b, b->apart);
+			under = begin_apart(b, b->apart, (Part){0, b->width, 0, b->rows});
 			fade = layer->fade;
 			last = i + layer->together - 1;
 		}
 		draw_layer(b, scene, layer, &glows[i]);
-		if (i == last) end_apart(b, under, fade, BLEND_OVER);
+		if (i == last) end_apart(b, under, fade, BLEND_OVER, (Part){0, b->width, 0, b->rows});
 		drawn = layer->first + layer->count;
 	}
 	draw_items(b, scene, drawn, scene->count);

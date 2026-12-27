@@ -90,4 +90,9 @@ void light_bars_throw(Pattern *pattern, uint32_t thrown, Rng *rng, bool in_set);
 enum LinkRead light_bars_from(const Members *top, Pattern *pattern);
 void light_bars_put(Writer *w, const Pattern *pattern);
 
+GlassLights glass_lights_default(void);
+void glass_lights_throw(Pattern *pattern, uint32_t thrown, Rng *rng, bool in_set);
+enum LinkRead glass_lights_from(const Members *top, Pattern *pattern);
+void glass_lights_put(Writer *w, const Pattern *pattern);
+
 #endif

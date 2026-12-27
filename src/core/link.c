@@ -482,7 +482,7 @@ static enum LinkRead pattern_from(const Members *m, int version, Pattern *p) {
 		.city = city_default(), .pixel_land = pixel_land_default(),
 		.guilloche = guilloche_default(), .engraving = engraving_default(),
 		.botanical = botanical_default(), .spectrogram = spectrogram_default(), .scanlines = scanlines_default(),
-		.growth = growth_default(), .split = split_color_default(), .light_bars = light_bars_default(), .swell_scale = 1};
+		.growth = growth_default(), .split = split_color_default(), .light_bars = light_bars_default(), .glass_lights = glass_lights_default(), .swell_scale = 1};
 	int kind = 0, coloring = 0, shape = 0, line = 0, mark = 0;
 	const char *kinds[KIND_COUNT];
 	for (int i = 0; i < KIND_COUNT; i++) kinds[i] = KINDS[i].id;
@@ -581,6 +581,7 @@ static enum LinkRead pattern_from(const Members *m, int version, Pattern *p) {
 	case K_GROWTH: return growth_from(m, p);
 	case K_SPLIT_COLOR: return split_color_from(m, p);
 	case K_LIGHT_BARS: return light_bars_from(m, p);
+	case K_GLASS_LIGHTS: return glass_lights_from(m, p);
 	default: return LINK_READ;
 	}
 }
@@ -825,6 +826,7 @@ bool link_make(const Pattern *pattern, int percent, int screen_w, int screen_h, 
 	if (p.kind == K_GROWTH) growth_put(&w, &p);
 	if (p.kind == K_SPLIT_COLOR) split_color_put(&w, &p);
 	if (p.kind == K_LIGHT_BARS) light_bars_put(&w, &p);
+	if (p.kind == K_GLASS_LIGHTS) glass_lights_put(&w, &p);
 	if (p.kind == K_TRUCHET && p.swell > 0) put(&w, ",\"truchet\":{\"swell\":%.10g,\"swellScale\":%.10g}", p.swell, p.swell_scale);
 	if (!crop_is_whole(&p.crop)) {
 		put_own(&w, &OWN_CROP, &p.crop, ",\"crop\":{");

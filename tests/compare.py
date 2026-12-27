@@ -28,6 +28,9 @@ for number, (a, b) in enumerate(zip(want, got), 1):
         right = right[:1] + ["none"]
     # Lines take places within a hundredth as one, so all their sides together can be a little off.
     tol = 0.05 if name == "shapes.txt" and left[0] == "line" else TOL
+    # Linjal puts the middle of what goes round at a share of its box, whose sides it has rounded.
+    if "conic" in left:
+        tol = max(tol, 2e-4)
     if len(left) != len(right) or not all(same(x, y, tol) for x, y in zip(left, right)):
         sys.exit(f"FAIL {name}:{number}\n  want {a[:400]}\n  got  {b[:400]}")
 if len(want) != len(got) or not want:
