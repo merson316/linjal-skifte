@@ -262,7 +262,7 @@ static void render(enum Render what) {
 		GetLocalTime(&now);
 		tray.night = night_at(&tray.settings, now.wHour * 60 + now.wMinute);
 	}
-	if (is_new(what)) tray.mode = tray.settings.by_mode ? ui_is_dark() : -1;
+	if (is_new(what)) tray.mode = tray.settings.tone ? settings_wants_dark(&tray.settings, ui_is_dark()) : -1;
 	/* Failed or not, the next try is an interval away. */
 	if (what != RENDER_SAME) {
 		store_set_last_change(store_now());
@@ -322,10 +322,11 @@ static void look_for_update(void) {
 		start_and_forget(L"--look-for-update");
 }
 
-/* Whether Windows has gone from light to dark or back since the last new pattern, and there's to be one
- * that goes with it. */
+/* Whether patterns are to be dark and the last new one was chosen to be light, or the other way round: Windows has
+ * changed, or the setting. */
 static bool is_other_mode(void) {
-	return tray.settings.by_mode && !tray.settings.paused && store_last_change() && tray.mode != ui_is_dark();
+	return tray.settings.tone && !tray.settings.paused && store_last_change() &&
+		tray.mode != settings_wants_dark(&tray.settings, ui_is_dark());
 }
 
 /* Works out what's next, after anything that could change it. */
@@ -686,7 +687,7 @@ static LRESULT CALLBACK on_message(HWND window, UINT message, WPARAM w, LPARAM l
 		if (w == PBT_APMPOWERSTATUSCHANGE && tray.settings.battery_waits) plan();
 		return TRUE;
 	case WM_SETTINGCHANGE:
-		if (tray.settings.by_mode && l && lstrcmpiW((const wchar_t *)l, L"ImmersiveColorSet") == 0)
+		if (tray.settings.tone == TONE_MATCH && l && lstrcmpiW((const wchar_t *)l, L"ImmersiveColorSet") == 0)
 			SetTimer(window, TIMER_MODE, SETTLE_MS, NULL);
 		/* Windows says so several times. When it takes the accent colour from the wallpaper, drawing
 		 * that again could go on for ever: then only new ones take it over. */

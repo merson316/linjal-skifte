@@ -37,7 +37,8 @@ static int settings(void) {
 	mine.own_colors[3][2] = 0xabcdef;
 	mine.battery_waits = BATTERY_SAVER;
 	mine.lock_screen = LOCK_ITS_OWN;
-	mine.by_mode = mine.all_desktops = mine.saver_span = true;
+	mine.tone = TONE_DARK;
+	mine.all_desktops = mine.saver_span = true;
 	mine.save_shape = SAVE_WIDE;
 	mine.own_colors[0][3] = 0xfedcba;
 	mine.look = (Look){150, 60, 20};

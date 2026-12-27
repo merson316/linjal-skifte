@@ -16,7 +16,7 @@ for a new version once a week, which you can turn off, and when you open a short
 - **Schedule:** change the wallpaper every minute, once a day or anything between. Changes wait while the PC is locked, the
   display is off or an app is full screen. They can also wait on battery or in Energy saver.
 - **Shortcut:** change the wallpaper from any app.
-- **Light and dark mode:** wallpapers can match the Windows mode, and be dimmed at night.
+- **Light or dark:** have only light or only dark wallpapers, or match the Windows mode, and dim them at night.
 - **Multiple monitors:** a different pattern on each, the same on all, or one picture across them. You can also change
   one monitor at a time. All virtual desktops can share the same wallpaper.
 - **Favourites:** save the ones you like and have them shown again.

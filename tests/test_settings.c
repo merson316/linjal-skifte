@@ -555,11 +555,13 @@ static void has_several_own_colours(void) {
 
 static void fixes_the_choices_of_1_5(void) {
 	Settings s = settings_default();
-	CHECK(s.lock_screen == LOCK_SAME && s.battery_waits == BATTERY_NEVER && !s.by_mode && !s.all_desktops && !s.saver_span);
+	CHECK(s.lock_screen == LOCK_SAME && s.battery_waits == BATTERY_NEVER && s.tone == TONE_OFF && !s.all_desktops && !s.saver_span);
 	s.battery_waits = 7;
 	s.lock_screen = -1;
 	s.save_shape = 9;
+	s.tone = TONE_CHOICES;
 	settings_fix(&s);
+	CHECK(s.tone == TONE_OFF);
 	CHECK(s.lock_screen == LOCK_SAME && s.battery_waits == BATTERY_NEVER && s.save_shape == SAVE_AS_MONITOR);
 	/* What was on in 1.4 means what it did. */
 	CHECK(BATTERY_ALWAYS == 1 && LOCK_ITS_OWN == 1);

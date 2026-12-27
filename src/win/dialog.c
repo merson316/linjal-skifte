@@ -65,6 +65,8 @@ static const int BATTERY[BATTERY_CHOICES] = {BATTERY_NEVER, BATTERY_SAVER, BATTE
 static const wchar_t *const BATTERY_TEXT[BATTERY_CHOICES] = {L"Never", L"Energy saver", L"On battery"};
 static const int LOCKS[LOCK_CHOICES] = {LOCK_OFF, LOCK_SAME, LOCK_ITS_OWN};
 static const wchar_t *const LOCKS_TEXT[LOCK_CHOICES] = {L"Off", L"Same as wallpaper", L"Different pattern"};
+static const int TONES[TONE_CHOICES] = {TONE_OFF, TONE_LIGHT, TONE_DARK, TONE_MATCH};
+static const wchar_t *const TONES_TEXT[TONE_CHOICES] = {L"Off", L"Light", L"Dark", L"Match Windows"};
 enum { EACH_OWN, ALL_ALIKE, ACROSS_ALL, MONITORS_CHOICES };
 static const int MONITORS_VALUES[MONITORS_CHOICES] = {EACH_OWN, ALL_ALIKE, ACROSS_ALL};
 static const wchar_t *const MONITORS_TEXT[MONITORS_CHOICES] = {L"Different on each",
@@ -469,7 +471,7 @@ static void fill(void) {
 	for (int i = 0; i < KIND_COUNT; i++) tick(IDC_KINDS + i, s->kinds >> i & 1);
 	for (int i = 0; i < SET_NUMBERS; i++)
 		if (set_is_offered(i)) tick(IDC_SETS + i, settings_uses(s, i));
-	tick(IDC_MODE, s->by_mode);
+	name_choice(IDC_TONE);
 	tick(IDC_DESKTOPS, s->all_desktops);
 	tick(IDC_SAVER_SPAN, s->saver_span);
 	name_choice(IDC_LOCK);
@@ -559,6 +561,7 @@ static List list_of(int id) {
 	case IDC_HOTKEY: return (List){HOTKEYS, HOTKEYS_TEXT, HOTKEY_CHOICES, &s->hotkey};
 	case IDC_BATTERY: return (List){BATTERY, BATTERY_TEXT, BATTERY_CHOICES, &s->battery_waits};
 	case IDC_LOCK: return (List){LOCKS, LOCKS_TEXT, LOCK_CHOICES, &s->lock_screen};
+	case IDC_TONE: return (List){TONES, TONES_TEXT, TONE_CHOICES, &s->tone};
 	case IDC_FAVOURITES: return (List){FAVOURITES_VALUES, FAVOURITES_TEXT, FAVOURITES_CHOICES, &s->favourites};
 	default: return (List){FADES, FADES_TEXT, FADES_COUNT, &s->fade_ms};
 	}
@@ -1260,8 +1263,8 @@ static void add_all(void) {
 	}
 	dialog.tall[P_PATTERNS] = y - VIEW_TOP;
 
-	add(IDC_MODE, T_SWITCH, P_COLORS, LEFT, VIEW_TOP + 4, ACROSS, CARD_H, L"Match light and dark mode",
-		L"Dark wallpapers in dark mode, light in light mode");
+	add(IDC_TONE, T_CHOICE, P_COLORS, LEFT, VIEW_TOP + 4, ACROSS, CARD_H, L"Light or dark wallpapers",
+		L"Which ones Skifte picks");
 	y = add_group(GROUP_SETS, VIEW_TOP + 4 + CARD_H + 14);
 	for (int i = 0; i < SET_COUNT; i++)
 		add_tile(IDC_TRY_SETS + i, IDC_SETS + i, T_SET, P_COLORS, i, y, SET_H, wide(SETS[i].name, KIND_COUNT + i),
@@ -1853,7 +1856,6 @@ static bool ticked(int id, bool on) {
 			enable(IDC_NIGHT_TO, on);
 			want_pictures(false);
 		}
-		else if (id == IDC_MODE) s->by_mode = on;
 		else if (id == IDC_DESKTOPS) s->all_desktops = on;
 		else if (id == IDC_SAVER_SPAN) s->saver_span = on;
 		else if (id == IDC_UPDATES) s->updates = on;
@@ -2150,6 +2152,7 @@ static void command(int id) {
 	case IDC_SHAPE:
 	case IDC_BATTERY:
 	case IDC_LOCK:
+	case IDC_TONE:
 	case IDC_FADE:
 	case IDC_FAVOURITES: choose_from_list(id); return;
 	case IDC_MONITORS:

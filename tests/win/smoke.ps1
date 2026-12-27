@@ -452,6 +452,9 @@ function Key([int[]]$keys) {
 }
 function Current { "$((Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops' -ErrorAction SilentlyContinue).CurrentVirtualDesktop)" }
 Set-Dark 0
+Set-Content (Join-Path $data 'settings.ini') "[settings]`r`nby-mode=3"
+$null = Run '--render', 'next'
+Check ((State 'mode') -eq 'mode=1') 'chooses a dark pattern under a light Windows, if they are to be dark'
 Set-Content (Join-Path $data 'settings.ini') "[settings]`r`nby-mode=1`r`nall-desktops=1"
 $null = Run '--render', 'next'
 Check ((State 'mode') -eq 'mode=0') 'notes that a pattern was chosen for a light Windows'

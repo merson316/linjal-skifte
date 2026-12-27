@@ -114,14 +114,14 @@ typedef struct {
 static Pattern pick_good(const Wish *wish, uint64_t seed, int w, int h, uint64_t *used) {
 	Rng rng = rng_make((double)(uint32_t)seed * 17 + 29);
 	Pattern best = {0};
-	const bool by_mode = wish->others && wish->settings->by_mode;
+	const bool toned = wish->others && wish->settings->tone, dark = settings_wants_dark(wish->settings, wish->settings->dark_now);
 	double most = -10;
-	for (int i = 0; i < (by_mode ? MODE_PASSES : PASSES) && most < 1; i++) {
+	for (int i = 0; i < (toned ? MODE_PASSES : PASSES) && most < 1; i++) {
 		uint64_t tried;
 		Pattern p = wish->others ? settings_pick_unlike(wish->settings, seed, wish->others, wish->count, &tried) :
 			settings_try(wish->settings, wish->kind, wish->set, seed, &tried);
 		Measure m = measure(&p, wish->settings->look.size, w, h);
-		double worth = by_mode ? fmin(m.worth, suits(m.lightness, wish->settings->dark_now)) : m.worth;
+		double worth = toned ? fmin(m.worth, suits(m.lightness, dark)) : m.worth;
 		if (pattern_has_seam(&p)) worth = fmin(worth, SEAM);
 		if (pattern_is_busy(&p, wish->settings->look.size)) worth = fmin(worth, BUSY);
 		if (worth > most) {

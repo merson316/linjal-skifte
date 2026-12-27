@@ -36,6 +36,10 @@ static void hold(int *value, int least, int most) {
 	if (*value > most) *value = most;
 }
 
+bool settings_wants_dark(const Settings *s, bool windows_is_dark) {
+	return s->tone == TONE_DARK || (s->tone == TONE_MATCH && windows_is_dark);
+}
+
 void settings_fix(Settings *s) {
 	Settings usual = settings_default();
 	if (!among(MINUTES, MINUTES_COUNT, s->wallpaper_minutes))
@@ -52,6 +56,7 @@ void settings_fix(Settings *s) {
 	}
 	if (s->battery_waits < 0 || s->battery_waits >= BATTERY_CHOICES) s->battery_waits = usual.battery_waits;
 	if (s->lock_screen < 0 || s->lock_screen >= LOCK_CHOICES) s->lock_screen = usual.lock_screen;
+	if (s->tone < 0 || s->tone >= TONE_CHOICES) s->tone = TONE_OFF;
 	hold(&s->look.size, SIZE_LEAST, SIZE_MOST);
 	hold(&s->look.brightness, BRIGHTNESS_LEAST, BRIGHTNESS_MOST);
 	hold(&s->look.strength, STRENGTH_LEAST, STRENGTH_MOST);

@@ -68,14 +68,15 @@ typedef struct {
 	int hotkey;      /* for the next wallpaper: one of the HOTKEYs */
 	int favourites;  /* how often they come back */
 	bool updates;    /* looks for a new version once a week, and says so */
-	bool by_mode;    /* dark patterns while Windows is dark, and light ones while it's light */
-	bool dark_now;   /* whether it is: filled in on loading, never saved */
+	int tone;        /* only light or dark patterns: one of the TONEs */
+	bool dark_now;   /* whether Windows is dark: filled in on loading, never saved */
 	bool all_desktops; /* the same on every virtual desktop */
 	bool saver_span;   /* one picture of the screensaver across all monitors */
 } Settings;
 
 /* The numbers are those in settings.ini, where the first two were off and on up to 1.4. */
 enum { BATTERY_NEVER, BATTERY_ALWAYS, BATTERY_SAVER, BATTERY_CHOICES };
+enum { TONE_OFF, TONE_MATCH, TONE_LIGHT, TONE_DARK, TONE_CHOICES }; /* Match: as Windows is, the only one up to 1.7 */
 enum { LOCK_OFF, LOCK_ITS_OWN, LOCK_SAME, LOCK_CHOICES };
 
 /* With Win and Alt. N was all there was up to 1.4, and OneNote has it too. Windows 11 keeps W and most
@@ -88,6 +89,8 @@ extern const int FAVOURITES_PERCENT[FAVOURITES_CHOICES]; /* of the changes that 
 Settings settings_default(void);
 
 /* Puts back the default of whatever can't be so, as when the file was changed by hand. */
+/* Whether patterns are to be dark, if they're to be either. */
+bool settings_wants_dark(const Settings *settings, bool windows_is_dark);
 void settings_fix(Settings *settings);
 
 /* The kinds and sets that were chosen before there were more of them: all of them stay all. */
