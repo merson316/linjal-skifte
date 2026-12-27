@@ -75,4 +75,19 @@ void scanlines_put(Writer *w, const Pattern *pattern);
  * ground is its light, and the one that does least hangs under that. */
 void scanlines_take_colors(Pattern *pattern);
 
+Growth growth_default(void);
+void growth_throw(Pattern *pattern, uint32_t thrown);
+enum LinkRead growth_from(const Members *top, Pattern *pattern);
+void growth_put(Writer *w, const Pattern *pattern);
+
+SplitColor split_color_default(void);
+void split_color_throw(Pattern *pattern, uint32_t thrown, Rng *rng, bool in_set);
+enum LinkRead split_color_from(const Members *top, Pattern *pattern);
+void split_color_put(Writer *w, const Pattern *pattern);
+
+LightBars light_bars_default(void);
+void light_bars_throw(Pattern *pattern, uint32_t thrown, Rng *rng, bool in_set);
+enum LinkRead light_bars_from(const Members *top, Pattern *pattern);
+void light_bars_put(Writer *w, const Pattern *pattern);
+
 #endif

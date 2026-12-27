@@ -229,25 +229,28 @@ Item *add_lines(Maker *m, Polys lines, int how, Rgba color, double width) {
 	return line;
 }
 
+/* To one side of its edge a line is twice as wide, and half of it doesn't show: outside it lies under the shape, and
+ * inside only over it. */
+void add_outlined(Maker *m, const Item *filled) {
+	enum Side side = m->p->finish.side;
+	if (side != S_OUTSIDE) *add_item(m, I_FILL, (Rgba){0}) = *filled;
+	/* Arches that touch are one shape, with no line between them; what's seen of a city's houses is in pieces. */
+	int how = m->p->kind == K_ARCHES ? T_DROP_SHARED : m->p->kind == K_CITY ? T_APART : 0;
+	Item *line = add_lines(m, filled->shape, how, outline_color(m->p), m->p->line_width);
+	line->opacity *= filled->paint || filled->grain ? 1 : filled->opacity;
+	if (side != S_CENTER) line->width *= 2;
+	if (side == S_INSIDE) line->within = &filled->shape;
+	if (side == S_OUTSIDE) *add_item(m, I_FILL, (Rgba){0}) = *filled;
+}
+
 /* Filled shapes outlined: each but what they lie on, under those over it. */
 static void add_outlines(Maker *m) {
 	Scene filled = m->scene;
 	m->scene.items = NULL;
 	m->scene.count = m->room = 0;
-	/* To one side of its edge a line is twice as wide, and half of it doesn't show: outside it lies
-	 * under the shape, and inside only over it. */
-	enum Side side = m->p->finish.side;
 	for (int i = 0; i < filled.count; i++) {
-		bool outlined = filled.items[i].type == I_FILL && !(i == 0 && m->has_backdrop);
-		if (!outlined || side != S_OUTSIDE) *add_item(m, I_FILL, (Rgba){0}) = filled.items[i];
-		if (!outlined) continue;
-		/* Arches that touch are one shape, with no line between them; what's seen of a city's houses is in pieces. */
-		int how = m->p->kind == K_ARCHES ? T_DROP_SHARED : m->p->kind == K_CITY ? T_APART : 0;
-		Item *line = add_lines(m, filled.items[i].shape, how, outline_color(m->p), m->p->line_width);
-		line->opacity *= filled.items[i].opacity;
-		if (side != S_CENTER) line->width *= 2;
-		if (side == S_INSIDE) line->within = &filled.items[i].shape;
-		if (side == S_OUTSIDE) *add_item(m, I_FILL, (Rgba){0}) = filled.items[i];
+		if (filled.items[i].type == I_FILL && !(i == 0 && m->has_backdrop)) add_outlined(m, &filled.items[i]);
+		else *add_item(m, I_FILL, (Rgba){0}) = filled.items[i];
 	}
 }
 
@@ -603,9 +606,12 @@ Scene scene_make(Arena *arena, const Pattern *pattern, double w, double h) {
 	case K_BOTANICAL: add_botanical(&m); break;
 	case K_SPECTROGRAM: add_spectrogram(&m); break;
 	case K_SCANLINES: add_scanlines(&m); break;
+	case K_GROWTH: add_growth(&m); break;
+	case K_SPLIT_COLOR: add_split_color(&m); break;
+	case K_LIGHT_BARS: add_light_bars(&m); break;
 	default: add_mesh(&m);
 	}
-	if (own.has_lines && pattern_takes_outlines(&own) && own.kind != K_BOTANICAL) add_outlines(&m);
+	if (own.has_lines && pattern_takes_outlines(&own) && own.kind != K_BOTANICAL && own.kind != K_LIGHT_BARS) add_outlines(&m);
 	end_layer(&m);
 	/* Older ones keep the pictures they've had. */
 	for (int i = 0; own.kind >= V16_KIND_COUNT && i < m.scene.count; i++) m.scene.items[i].cuts_dashes = true;

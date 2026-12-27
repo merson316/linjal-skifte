@@ -33,6 +33,21 @@ static inline void lay(Ink *at, Ink ink, float share) {
 	at->a += (255 - at->a) * share;
 }
 
+/* A colour laid in one of the ways there are. */
+static inline void lay_by(Ink *at, Ink ink, float share, enum Blend blend) {
+	if (blend == BLEND_ADD) {
+		at->r = fminf(at->r + ink.r * share, 255);
+		at->g = fminf(at->g + ink.g * share, 255);
+		at->b = fminf(at->b + ink.b * share, 255);
+		at->a += (255 - at->a) * share;
+		return;
+	}
+	const Ink under = *at, taken = {under.r * ink.r / 255, under.g * ink.g / 255, under.b * ink.b / 255, 255};
+	if (blend == BLEND_MULTIPLY) ink = taken;
+	if (blend == BLEND_SCREEN) ink = (Ink){under.r + ink.r - taken.r, under.g + ink.g - taken.g, under.b + ink.b - taken.b, 255};
+	lay(at, ink, share);
+}
+
 typedef struct {
 	int width, top, rows; /* the band: its first row and how many */
 	double scale_x, scale_y;
@@ -43,7 +58,7 @@ typedef struct {
 	float *cover;     /* sums of cover; or the most there is, while drawing a line */
 	int line_low[BAND], line_high[BAND]; /* where in each row the line is */
 	bool *touched;    /* which blocks of each row it's in, as a line in many pieces leaves most of a row empty */
-	const Item *painting; /* what's being drawn, if it has a paint of its own */
+	const Item *painting; /* what's being drawn, if it has a paint of its own, or is laid in one */
 	Ink *spare; /* for what's drawn by itself before it's laid over the rest, if anything is */
 	Ink *apart; /* and for several layers that are see-through together */
 	int finer;  /* how many times more steps round things have: a crop's can be very large */
@@ -163,18 +178,35 @@ static Ink paint_at(const Band *b, PaintRow *along, int x) {
 		low->color.b + (high->color.b - low->color.b) * t, low->color.a + (high->color.a - low->color.a) * t};
 }
 
+/* How strong the specks are in the middle of a pixel, evenly from one's middle to the next's. */
+static float grain_at(const Band *b, const Grain *grain, int x, int row) {
+	const Vec d = {(x + 0.5) / b->scale_x - grain->from.x, (b->top + row + 0.5) / b->scale_y - grain->from.y}, t = grain->turned;
+	const double size = grain->size * (t.x * t.x + t.y * t.y);
+	const double across = (d.x * t.x + d.y * t.y) / size - 0.5, down = (d.y * t.x - d.x * t.y) / size - 0.5;
+	const int left = (int)floor(across), top = (int)floor(down);
+	const float u = (float)(across - left), v = (float)(down - top);
+	float rows[2];
+	for (int k = 0; k < 2; k++) {
+		const float *line = &grain->strengths[((top + k) & (GRAIN_TILE - 1)) * GRAIN_TILE];
+		const float from = line[left & (GRAIN_TILE - 1)];
+		rows[k] = from + (line[(left + 1) & (GRAIN_TILE - 1)] - from) * u;
+	}
+	return rows[0] + (rows[1] - rows[0]) * v;
+}
+
 enum Into { TO_INK, TO_CELLS, TO_LINE, TO_MASK };
 
 /* Draws what the sides added so far enclose, and forgets them. */
 static void sweep(Band *b, Rgba color, double opacity, enum Into into) {
-	if (into == TO_INK && !b->painting) opacity *= color.a / 255.0;
+	const Item *painting = b->painting;
+	if (into == TO_INK && !(painting && painting->paint)) opacity *= color.a / 255.0;
 	Ink ink = {color.r, color.g, color.b, 255};
 	for (int row = 0; row < b->rows; row++) {
 		if (b->high[row] < 0) continue;
 		float *change = &b->change[(size_t)row * (b->width + 2)], sum = 0;
 		size_t start = (size_t)row * b->width;
 		int end = b->high[row] < b->width ? b->high[row] : b->width - 1;
-		PaintRow paint = b->painting ? paint_row(b, b->painting->paint, row) : (PaintRow){0};
+		PaintRow paint = painting && painting->paint ? paint_row(b, painting->paint, row) : (PaintRow){0};
 		for (int x = b->low[row]; x <= end; x++) {
 			sum += change[x];
 			float share = fabsf(sum);
@@ -196,10 +228,12 @@ static void sweep(Band *b, Rgba color, double opacity, enum Into into) {
 				b->cells[start + x].a = share;
 				continue;
 			}
-			if (b->painting) {
-				Ink here = paint_at(b, &paint, x), under = b->ink[start + x];
-				if (b->painting->overlays) here = (Ink){fminf(under.r * 2, 255), fminf(under.g * 2, 255), fminf(under.b * 2, 255), here.a};
-				lay(&b->ink[start + x], (Ink){here.r, here.g, here.b, 255}, share * (float)opacity * here.a / 255);
+			if (painting) {
+				Ink here = painting->paint ? paint_at(b, &paint, x) : ink, under = b->ink[start + x];
+				if (painting->overlays) here = (Ink){fminf(under.r * 2, 255), fminf(under.g * 2, 255), fminf(under.b * 2, 255), here.a};
+				share *= (float)opacity * here.a / 255;
+				if (painting->grain) share *= grain_at(b, painting->grain, x, row);
+				lay_by(&b->ink[start + x], (Ink){here.r, here.g, here.b, 255}, share, painting->blend);
 				continue;
 			}
 			lay(&b->ink[start + x], ink, share * (float)opacity);
@@ -469,7 +503,7 @@ static void draw_line(Band *b, const Item *item, double w, double h) {
 					share *= ink.a / 255;
 					ink.a = 255;
 				}
-				lay(&line[x], ink, share);
+				lay_by(&line[x], ink, share, item->blend);
 			}
 			memset(&cover[from], 0, (size_t)(to - from + 1) * sizeof(float));
 		}
@@ -526,15 +560,7 @@ static void sweep_pills(Band *b, const Item *item) {
 				if (share < 1e-5f) continue;
 				if (share > 1) share = 1;
 				share *= whole;
-				if (item->blend == BLEND_OVER) {
-					lay(&line[x], ink, share);
-					continue;
-				}
-				const Ink under = line[x];
-				Ink laid = {under.r * ink.r / 255, under.g * ink.g / 255, under.b * ink.b / 255, 255};
-				if (item->blend == BLEND_SCREEN)
-					laid = (Ink){under.r + ink.r - laid.r, under.g + ink.g - laid.g, under.b + ink.b - laid.b, 255};
-				lay(&line[x], laid, share);
+				lay_by(&line[x], ink, share, item->blend);
 			}
 		}
 		change[b->width] = change[b->width + 1] = 0;
@@ -733,7 +759,7 @@ static void draw_items(Band *b, const Scene *scene, int from, int to) {
 			clear_rows(b);
 			for (int k = 0; k < item->shape.n; k++)
 				add_outline(b, item->shape.v[k].p, item->shape.v[k].n, b->scale_x, b->scale_y);
-			b->painting = item->paint && !cell ? item : NULL;
+			b->painting = (item->paint || item->grain || item->blend) && !cell ? item : NULL;
 			sweep(b, item->color, item->opacity, cell ? TO_CELLS : TO_INK);
 			b->painting = NULL;
 			if (cell && (i + 1 == scene->count || scene->items[i + 1].type != I_MESH_CELL))
@@ -802,7 +828,7 @@ static bool band_make(Band *b, const Scene *scene, int width, double scale_x, do
 		.touched = calloc(((size_t)width / BLOCK + 1) * BAND, sizeof(bool))};
 	bool parted = false, together = false;
 	for (int i = 0; i < scene->layer_count; i++) {
-		parted |= scene->layers[i].opacity < 1 || scene->layers[i].clip;
+		parted |= scene->layers[i].opacity < 1 || scene->layers[i].blend || scene->layers[i].clip;
 		together |= scene->layers[i].together > 0;
 	}
 	if (parted) b->spare = malloc(area * sizeof(Ink));
@@ -910,11 +936,11 @@ static Ink *begin_apart(Band *b, Ink *apart) {
 }
 
 /* And laid over what it was begun on. */
-static void end_apart(Band *b, Ink *under, double opacity) {
+static void end_apart(Band *b, Ink *under, double opacity, enum Blend blend) {
 	for (size_t i = 0, area = (size_t)b->width * b->rows; i < area; i++) {
 		float cover = b->ink[i].a / 255;
 		if (cover <= 0) continue;
-		lay(&under[i], (Ink){b->ink[i].r / cover, b->ink[i].g / cover, b->ink[i].b / cover, 255}, cover * (float)opacity);
+		lay_by(&under[i], (Ink){b->ink[i].r / cover, b->ink[i].g / cover, b->ink[i].b / cover, 255}, cover * (float)opacity, blend);
 	}
 	b->ink = under;
 }
@@ -936,13 +962,13 @@ static void draw_layer(Band *b, const Scene *scene, const Layer *layer, const Gl
 		return;
 	}
 	if (glow->v) draw_glow(b, glow, layer->glow_strength * layer->opacity);
-	if (layer->opacity >= 1) {
+	if (layer->opacity >= 1 && !layer->blend) {
 		draw_items(b, scene, layer->first, layer->first + layer->count);
 		return;
 	}
 	Ink *under = begin_apart(b, b->spare);
 	draw_items(b, scene, layer->first, layer->first + layer->count);
-	end_apart(b, under, layer->opacity);
+	end_apart(b, under, layer->opacity, layer->blend);
 }
 
 static void draw_band(Band *b, const Scene *scene, const Glow *glows) {
@@ -960,7 +986,7 @@ static void draw_band(Band *b, const Scene *scene, const Glow *glows) {
 			last = i + layer->together - 1;
 		}
 		draw_layer(b, scene, layer, &glows[i]);
-		if (i == last) end_apart(b, under, fade);
+		if (i == last) end_apart(b, under, fade, BLEND_OVER);
 		drawn = layer->first + layer->count;
 	}
 	draw_items(b, scene, drawn, scene->count);

@@ -330,20 +330,28 @@ static void resolve(const Land *l, PixelGrid *grid) {
 	grid->colors = colors;
 }
 
-/* Whole px, from the bottom up. What's left over the first row is as most of that row is. */
-void add_pixel_land(Maker *m) {
+/* Whole px, from the bottom up. */
+PixelGrid pixel_screen(const Maker *m, double size) {
 	enum { MOST_PIXELS = 170000 }; /* past that they're drawn larger */
-	const Pattern *p = m->p;
 	int finest = raised(sqrt(m->w * m->h / MOST_PIXELS) - 1e-6), coarsest = bigger(floored(least(m->w, m->h) / 12), 1);
-	int cell = within(whole(p->size), bigger(finest, 1), bigger(bigger(coarsest, finest), 1)), count;
-	Land l = {.arena = m->arena, .land = &p->pixel_land, .columns = bigger(raised(m->w / cell - 1e-6), 1), .rows = bigger(floored(m->h / cell + 1e-6), 1),
+	int cell = within(whole(size), bigger(finest, 1), bigger(bigger(coarsest, finest), 1));
+	int columns = bigger(raised(m->w / cell - 1e-6), 1), rows = bigger(floored(m->h / cell + 1e-6), 1);
+	return (PixelGrid){.cell = cell, .left = -floor((columns * cell - m->w) / 2), .top = m->h - rows * cell, .columns = columns, .rows = rows};
+}
+
+/* What's left over the first row is as most of that row is. */
+void add_pixel_land(Maker *m) {
+	const Pattern *p = m->p;
+	int count;
+	const PixelGrid screen = pixel_screen(m, p->size);
+	Land l = {.arena = m->arena, .land = &p->pixel_land, .columns = screen.columns, .rows = screen.rows,
 		.style = p->variant, .seed = p->seed, .stray = p->stray, .height = p->height, .growth = p->pixel_land.growth, .snow = p->pixel_land.snow_cover,
 		.count = p->count};
 	PixelThing *things = pixel_things(m->arena, p, &count);
 	set_out(&l, p, things, &count);
 	paint_land(&l, things, count);
 	PixelGrid *grid = arena_alloc(m->arena, sizeof *grid);
-	*grid = (PixelGrid){.cell = cell, .left = -floor((l.columns * cell - m->w) / 2), .top = m->h - l.rows * cell, .columns = l.columns, .rows = l.rows};
+	*grid = screen;
 	resolve(&l, grid);
 	int *found = arena_alloc(m->arena, (size_t)grid->color_count * sizeof *found), most_of = grid->at[0];
 	for (int x = 0; x < l.columns; x++) found[grid->at[x]]++;
