@@ -160,7 +160,7 @@ static void keeps_old_seeds(void) {
 	int kept = 0;
 	for (uint32_t seed = 0; seed < 500; seed++) {
 		Pattern p = settings_pick(&s, SEED_FIRST | seed, &used);
-		CHECK(p.set == 3 && (p.kind == K_RINGS || p.kind == K_PENROSE) && p.old == (used >> 32 == 6));
+		CHECK(p.set == 3 && (p.kind == K_RINGS || p.kind == K_PENROSE) && p.old == (used >> 32 == SEED_FIRST >> 32));
 		kept += p.old;
 	}
 	CHECK(kept > 0 && kept < 20);
@@ -410,6 +410,7 @@ static void takes_over_old_choices(void) {
 	CHECK(settings_more_kinds((1u << V13_KIND_COUNT) - 1, V13_KIND_COUNT) == ALL_KINDS);
 	CHECK(settings_more_kinds((1u << V15_KIND_COUNT) - 1, V15_KIND_COUNT) == ALL_KINDS);
 	CHECK(settings_more_kinds(((uint64_t)1 << V16_KIND_COUNT) - 1, V16_KIND_COUNT) == ALL_KINDS);
+	CHECK(settings_more_kinds(((uint64_t)1 << V17_KIND_COUNT) - 1, V17_KIND_COUNT) == ALL_KINDS);
 	CHECK(settings_more_kinds(1u << K_RINGS | 1, V13_KIND_COUNT) == (1u << K_RINGS | 1));
 	CHECK(settings_more_kinds((1u << V13_KIND_COUNT) - 1, KIND_COUNT) == (1u << V13_KIND_COUNT) - 1); /* turned off since */
 }
@@ -444,7 +445,8 @@ static void reads_seeds_as_kept(void) {
 	/* One that's kept exact is the same as the throw it came from. */
 	CHECK(seeds_alike(seed_exact(77, 3), 77) && seeds_alike(77, seed_exact(77, 3)) && !seeds_alike(seed_exact(77, 3), seed_exact(77, 4)));
 	CHECK(!seeds_alike(seed_link(77), 77) && !seeds_alike(78, 77) && seeds_alike(seed_link(7), seed_link(7)));
-	const uint64_t marked_by_v1 = (uint64_t)1 << 32, marked_by_v14 = (uint64_t)3 << 32, marked_by_v15 = (uint64_t)4 << 32, marked_by_v16 = (uint64_t)5 << 32;
+	const uint64_t marked_by_v1 = (uint64_t)1 << 32, marked_by_v14 = (uint64_t)3 << 32, marked_by_v15 = (uint64_t)4 << 32, marked_by_v16 = (uint64_t)5 << 32, marked_by_v17 = (uint64_t)6 << 32;
+	CHECK(seed_kept(marked_by_v17 | 77) == (SEED_V17 | 77) && seed_kept(SEED_V17 | 77) == (marked_by_v17 | 77));
 	CHECK(seed_kept(marked_by_v16 | 77) == (SEED_V16 | 77) && seed_kept(SEED_V16 | 77) == (marked_by_v16 | 77));
 	CHECK(seed_kept(marked_by_v15 | 77) == (SEED_V15 | 77) && seed_kept(SEED_V15 | 77) == (marked_by_v15 | 77));
 	CHECK(seed_kept(marked_by_v14 | 77) == (SEED_V14 | 77) && seed_kept(SEED_V14 | 77) == (marked_by_v14 | 77));

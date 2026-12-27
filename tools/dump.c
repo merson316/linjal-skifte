@@ -444,8 +444,8 @@ static void print_item(const Item *item, double share, enum Kind kind) {
 			Poly one = item->shape.v[k];
 			points += one.n;
 			/* Land by itself is no hollow in anything, though a line that bends under its own foot turns it round, and nor is a
-			 * strip of light, whichever way it winds. */
-			hollows += !((kind == K_RIDGELINES || kind == K_LIGHT_BARS) && item->shape.n == 1) && kind != K_BOTANICAL && runs_back(one);
+			 * strip of light or Truchet's arcs, whichever way they wind. */
+			hollows += !((kind == K_RIDGELINES || kind == K_LIGHT_BARS) && item->shape.n == 1) && kind != K_BOTANICAL && kind != K_TRUCHET && runs_back(one);
 			area += poly_area(one);
 			for (int at = 0; at < one.n; at++) add_to(&sums, one.p[at], one.p[(at + 1) % one.n]);
 		}

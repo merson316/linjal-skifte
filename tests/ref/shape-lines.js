@@ -140,7 +140,7 @@ export const croppedMeshLines = ([, mesh], w, h) => {
 export const linesOf = (all, w, h) => {
 	// What cuts a crop off draws nothing.
 	const shapes = all[0]?.name === "Margin edge" ? all.slice(1) : all;
-	const lines = [], isWoven = shapes[1]?.name === "Edge" && shapes[1].stroke.enabled;
+	const lines = [], isWoven = shapes[1]?.name === "Edge";
 	for (const made of shapes) {
 		const shape = shapeSeen(made);
 		if (shape.isHidden) continue;
@@ -186,7 +186,7 @@ export const linesOf = (all, w, h) => {
 		if (fill?.kind === "grain") {
 			lines.push([...blended, "grain", full(fill.color), fill.grainStrength, fill.grainSize]);
 		} else if (fill) {
-			const apart = APART.get(shape.edges[0]?.id), outlines = filledOf(apart ? (shape.seen ? movedBy(shape.seen, apart) : apart) : shape), all = outlines.flat();
+			const apart = /^Halves \d/.test(shape.name) ? undefined : APART.get(shape.edges[0]?.id), outlines = filledOf(apart ? (shape.seen ? movedBy(shape.seen, apart) : apart) : shape), all = outlines.flat();
 			lines.push([...blended, "fill", ...(fill.kind === "solid" ? [full(fill.color)] : paintOf(shape, fill)), opacity, outlines.length, all.length,
 				Object.values(shape.surfaces).filter((one) => one === null).length,
 				outlines.reduce((s, o) => s + Math.abs(areaOf(o)), 0),

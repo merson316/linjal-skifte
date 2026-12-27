@@ -503,9 +503,10 @@ static void add_halves(const Drawn *k) {
 		if (left == right) continue;
 		/* A hair past its square, so nothing shows between halves of one colour. */
 		const double lap = tight ? fmin(g.wide * 0.02, 0.5) : 0, dx = g.wide * share / 2 + lap, dy = g.tall * share / 2 + lap;
-		const double way = falls[i] ? 1 : -1;
+		/* All the same way round, or those that lap would take from each other. */
 		const int side = left > right ? -1 : 1;
-		polys_add(k->m->arena, &halves[(left > right ? left : right) - 1], (Vec[]){{at.x - way * dx, at.y - dy}, {at.x + way * dx, at.y + dy},
+		const double way = falls[i] ? -side : side, down = -side * dy;
+		polys_add(k->m->arena, &halves[(left > right ? left : right) - 1], (Vec[]){{at.x - way * dx, at.y - down}, {at.x + way * dx, at.y + down},
 			{at.x + side * dx, falls[i] == (side == 1) ? at.y - dy : at.y + dy}}, 3);
 	}
 	dots_draw(&dots);

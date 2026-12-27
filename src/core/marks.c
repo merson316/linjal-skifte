@@ -241,7 +241,15 @@ static void add_swollen(Maker *m, const uint8_t *flipped, int columns, int rows)
 			memcpy(lots[lot]->ramp, mark_colors(p), (size_t)mark_count(p) * sizeof(Rgba));
 			lots[lot]->ramp_angle = p->angle;
 			Paint *paint = arena_alloc(m->arena, sizeof *paint);
-			*paint = paint_of_ramp(m->arena, lots[lot], m->w, m->h);
+			/* Across the box and what laps its edges. */
+			Vec least = {0, 0}, most = {m->w, m->h};
+			for (int i = 0; i < arcs.n; i++)
+				for (int k = 0; k < arcs.v[i].n; k++) {
+					const Vec at = arcs.v[i].p[k];
+					least = (Vec){fmin(least.x, at.x), fmin(least.y, at.y)}, most = (Vec){fmax(most.x, at.x), fmax(most.y, at.y)};
+				}
+			*paint = paint_of_ramp(m->arena, lots[lot], most.x - least.x, most.y - least.y);
+			paint->from.x += least.x, paint->from.y += least.y, paint->to.x += least.x, paint->to.y += least.y;
 			lots[lot]->paint = paint;
 			lots[lot]->ramp_count = 0;
 		}
