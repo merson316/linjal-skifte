@@ -102,6 +102,9 @@ static inline Rgba mark_ramp(const Pattern *p, double share) {
 /* Whole pixels about this large over the box, with no colours yet. */
 PixelGrid pixel_screen(const Maker *m, double size);
 
+/* From 0 to 1 for a place, the same every time. */
+double throw_at(int x, int y, uint32_t seed);
+
 /* An ordered square of thresholds, each twice as fine as the last. */
 int bayer(int side, int x, int y);
 

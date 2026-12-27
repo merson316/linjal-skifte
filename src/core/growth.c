@@ -17,8 +17,7 @@ typedef struct {
 
 static double lerp(double a, double b, double t) { return a + (b - a) * t; }
 
-/* From 0 to 1 for a place, the same every time. */
-static double throw_at(int x, int y, uint32_t seed) {
+double throw_at(int x, int y, uint32_t seed) {
 	uint32_t h = ((uint32_t)x + 0x9e37u) * 0x85ebca6bu ^ ((uint32_t)y + 0x79b9u) * 0xc2b2ae35u ^ seed;
 	h = (h ^ h >> 15) * 0x2c1b3c6du;
 	h = (h ^ h >> 12) * 0x297a2d39u;
