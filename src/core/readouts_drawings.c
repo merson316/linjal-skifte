@@ -913,6 +913,9 @@ const Drawing DRAWINGS[INSTRUMENTS] = {
 };
 
 void instrument_draw(int instrument, Sheet sheet, Fact *facts) {
+	for (int i = 0; i < 3; i++) facts[i] = (Fact){.label = ""};
+	sheet.pen->stretched += fmax(sheet.box.width, sheet.box.height) / fmin(sheet.box.width, sheet.box.height);
+	if (sheet.pen->stretched > MOST_STRETCHED) return;
 	sheet.rng = rng_make(sheet.seed);
 	DRAWINGS[instrument].draw(&sheet, facts);
 }

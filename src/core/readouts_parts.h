@@ -46,9 +46,12 @@ typedef struct {
 	const Room *window; /* where drawing is let through, if not everywhere */
 	const Bend *bend;
 	bool is_mute;       /* writes nothing */
+	double stretched;   /* how long and thin what's drawn was, all added up */
 	Path bent, run;
 } Pen;
 
+/* The marks an instrument makes go by how many times longer than it's wide it is. Only a link that means harm comes to this many. */
+enum { MOST_STRETCHED = 6000 };
 enum { PEN_CLOSED = 1, PEN_ROUND = 2, PEN_GLOWS = 4, GLYPH_BOLD = 8 };
 enum { TO_LEFT, TO_MIDDLE, TO_RIGHT }; /* where type starts, stands round or ends */
 

@@ -208,6 +208,28 @@ static void reads_nothing_for_ever(void) {
 	}
 }
 
+/* Nor cards so thin that each has a great many marks, from a link or dealt. */
+static void reads_no_slivers_for_ever(void) {
+	for (int i = 0; i < 2 * INSTRUMENTS; i++) {
+		Pattern p = pattern_random_of(1, K_READOUTS);
+		Readouts *r = &p.readouts;
+		r->deals_cards = i % 2, r->instrument = i / 2 + 1, r->card_count = i % 2 ? 0 : MOST_CARDS;
+		p.variant = V_CARD_STRIP, p.count = 100;
+		r->detail = r->overlap = r->zoom = 1, r->captions = r->gap = r->padding = 0, r->echo_count = 12;
+		for (int k = 0; k < r->card_count; k++) {
+			r->cards[k] = USUAL_CARD;
+			r->cards[k].instrument = i / 2, r->cards[k].reading = k, r->cards[k].width = 2, r->cards[k].height = 0.03;
+		}
+		Arena *arena = arena_new();
+		Scene scene = scene_make(arena, &p, 1920, 1080);
+		double marks = 0;
+		for (int k = 0; k < scene.count; k++) marks += scene.items[k].spot_count;
+		if (marks > 12e6) printf("slivers of %d: %.0f marks\n", i / 2, marks);
+		CHECK(scene.count > 1 && marks <= 12e6);
+		arena_free(arena);
+	}
+}
+
 static uint64_t bits(int count, const enum Kind *kinds) {
 	uint64_t all = 0;
 	for (int i = 0; i < count; i++) all |= (uint64_t)1 << kinds[i];
@@ -233,6 +255,7 @@ int main(void) {
 	types_nothing_for_ever();
 	every_character_is_drawn();
 	reads_nothing_for_ever();
+	reads_no_slivers_for_ever();
 	rays_fill_the_picture();
 	keeps_chevrons_few();
 	joins_the_finest_dots();

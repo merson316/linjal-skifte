@@ -73,7 +73,7 @@ older ones, which keep the pictures they've had.
 
 **Readouts** deals at most 100 cards. A dealt card that's under 0.03 of the picture is drawn, though Linjal then makes no picture at all, and
 so does an instrument that its card's words leave no room, which Skifte leaves out.
-A link whose cards and their echoes cover the picture more than 150 times is refused.
+A link whose cards and their echoes cover the picture more than 150 times is refused, and past `MOST_STRETCHED` very thin cards stay empty.
 
 **Glow** reaches a little further than in a browser.
 
