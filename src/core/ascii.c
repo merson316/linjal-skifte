@@ -190,7 +190,7 @@ static void glyph_typed(Glyph *g, char letter, bool is_bold) {
 	glyph_end(g);
 }
 
-static Polys glyph_of(Maker *m, char letter, bool is_bold, double size) {
+Polys character_outline(Maker *m, char letter, bool is_bold, double size) {
 	Glyph g = {.m = m, .size = size};
 	if (letter < DRAWN_END) glyph_drawn(&g, letter);
 	else glyph_typed(&g, letter, is_bold);
@@ -428,7 +428,7 @@ void add_ascii(Maker *m) {
 				if (looks[n] != UINT16_MAX && (looks[n] & 0x7fff) == look) spots[item->spot_count++] = at[n];
 			item->spots = spots;
 			Polys *glyph = &known[k / swells][swell];
-			if (!glyph->n) *glyph = glyph_of(m, k / swells < count ? set[k / swells] : LEANS[k / swells - count], a->is_bold, item->size);
+			if (!glyph->n) *glyph = character_outline(m, k / swells < count ? set[k / swells] : LEANS[k / swells - count], a->is_bold, item->size);
 			item->shape = *glyph;
 		}
 	}

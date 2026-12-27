@@ -476,13 +476,7 @@ static enum LinkRead pattern_from(const Members *m, int version, Pattern *p) {
 	*p = (Pattern){.kind = K_TRIANGLES, .size = 40, .stray = 0.5, .count = 5, .height = 0.5, .angle = 45,
 		.line_width = 1, .center_x = 0.5, .center_y = 0.5, .seed = 1, .set = SET_LINK, .color_count = 4,
 		.colors = {{0x1d, 0x1b, 0x4b, 255}, {0x7a, 0x3c, 0xff, 255}, {0xff, 0x3d, 0x81, 255}, {0xff, 0xc5, 0x3d, 255}},
-		.finish = USUAL_FINISH, .dither = dither_default(), .heat = heat_default(),
-		.industrial = industrial_default(), .sashiko = sashiko_default(), .ridgelines = ridgelines_default(),
-		.weave = weave_default(), .one_line = one_line_default(), .op_art = op_art_default(),
-		.city = city_default(), .pixel_land = pixel_land_default(),
-		.guilloche = guilloche_default(), .engraving = engraving_default(),
-		.botanical = botanical_default(), .spectrogram = spectrogram_default(), .scanlines = scanlines_default(),
-		.growth = growth_default(), .split = split_color_default(), .light_bars = light_bars_default(), .glass_lights = glass_lights_default(), .ascii = ascii_default(), .swell_scale = 1};
+		.finish = USUAL_FINISH, .swell_scale = 1};
 	int kind = 0, coloring = 0, shape = 0, line = 0, mark = 0;
 	const char *kinds[KIND_COUNT];
 	for (int i = 0; i < KIND_COUNT; i++) kinds[i] = KINDS[i].id;
@@ -497,6 +491,8 @@ static enum LinkRead pattern_from(const Members *m, int version, Pattern *p) {
 		newer |= names[i] == LINK_NEWER;
 	}
 	if (newer) return LINK_NEWER;
+	p->kind = (enum Kind)kind;
+	own_default(p);
 	enum LinkRead own = finish_from(m, &p->finish);
 	if (own == LINK_READ && kind == K_HEATMAP) own = heat_from(m, &p->heat);
 	if (own == LINK_READ && kind == K_DITHER) own = dither_from(m, &p->dither);
@@ -525,7 +521,6 @@ static enum LinkRead pattern_from(const Members *m, int version, Pattern *p) {
 		p->has_lines = read_word(&r, "true");
 		if (!p->has_lines && !read_word(&r, "false")) return LINK_NOT;
 	}
-	p->kind = (enum Kind)kind;
 	const KindInfo *info = &KINDS[kind];
 	char variant[24] = "";
 	if (member(m, "variant", &r) && !read_string(&r, variant, sizeof variant)) return LINK_NOT;
@@ -583,6 +578,7 @@ static enum LinkRead pattern_from(const Members *m, int version, Pattern *p) {
 	case K_LIGHT_BARS: return light_bars_from(m, p);
 	case K_GLASS_LIGHTS: return glass_lights_from(m, p);
 	case K_ASCII: return ascii_from(m, p);
+	case K_READOUTS: return readouts_from(m, p);
 	default: return LINK_READ;
 	}
 }
@@ -829,6 +825,7 @@ bool link_make(const Pattern *pattern, int percent, int screen_w, int screen_h, 
 	if (p.kind == K_LIGHT_BARS) light_bars_put(&w, &p);
 	if (p.kind == K_GLASS_LIGHTS) glass_lights_put(&w, &p);
 	if (p.kind == K_ASCII) ascii_put(&w, &p);
+	if (p.kind == K_READOUTS) readouts_put(&w, &p);
 	if (p.kind == K_TRUCHET && p.swell > 0) put(&w, ",\"truchet\":{\"swell\":%.10g,\"swellScale\":%.10g}", p.swell, p.swell_scale);
 	if (!crop_is_whole(&p.crop)) {
 		put_own(&w, &OWN_CROP, &p.crop, ",\"crop\":{");

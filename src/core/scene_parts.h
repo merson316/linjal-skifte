@@ -79,6 +79,10 @@ void add_split_color(Maker *m);
 void add_light_bars(Maker *m);
 void add_glass_lights(Maker *m);
 void add_ascii(Maker *m);
+void add_readouts(Maker *m);
+
+/* The outline of a character `size` tall round 0, 0: one of ASCII_TYPED, or of those that ASCII draws. */
+Polys character_outline(Maker *m, char letter, bool is_bold, double size);
 
 /* What Light bars and Glass lights share. A shape laid as light or as ink, with a line of its own round it if lines are asked for: then as
  * one. Specks over all of it. And whether its colours add up as light. */
@@ -143,6 +147,8 @@ typedef struct {
 } Contour;
 Contour *box_contours(Arena *arena, const double *values, int columns, int rows, double w, double h, double level,
 	int *count);
+/* The same where samples are `step` apart from 0, 0 on, none taken to be further than `most` unless that's 0. */
+Contour *step_contours(Arena *arena, const double *values, int columns, int rows, double step, Vec most, double level, int *count);
 bool contour_holds(const Contour *outline, Vec at);
 
 #endif

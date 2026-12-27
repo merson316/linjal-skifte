@@ -1,8 +1,10 @@
-// Writes src/core/ascii_letters.c from the characters that Linjal types its ASCII with:
+// Writes src/core/ascii_letters.c from the characters that Linjal types its ASCII and Readouts with:
 // node tools/make_ascii_letters.mjs (after tests/ref/setup.sh)
 import { writeFileSync } from "node:fs";
 import { CHARACTER_OUTLINES } from "../reference/linjal/src/doc/characterOutlines.ts";
-const wanted = ".:-=+*ox#%@;/<{$&1742356908ilrcvnakSGRNWX'()[]}|\\";
+const wanted = ".:-=+*ox#%@;/<{$&1742356908ilrcvnakSGRNWX'()[]}|\\" +
+	// And what Readouts says besides, ~ for a degree sign and ^ for a times sign.
+	"ABCDEFHIKLMOPTUVY~^";
 const [MOVE, LINE, BEND] = [1, 2, 3];
 const steps = [];
 const push = (left) => {
@@ -44,7 +46,7 @@ const whole = (points) => {
 	}
 };
 for (const letter of wanted) {
-	const [bold, thin] = ["bold", "regular"].map((weight) => read(CHARACTER_OUTLINES[weight][letter].d));
+	const [bold, thin] = ["bold", "regular"].map((weight) => read(CHARACTER_OUTLINES[weight][{ "~": "°", "^": "×" }[letter] ?? letter].d));
 	whole(bold);
 	if (bold.map((one) => one.way).join() === thin.map((one) => one.way).join()) {
 		steps.push(0);

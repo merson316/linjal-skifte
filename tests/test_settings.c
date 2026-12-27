@@ -1,15 +1,20 @@
 #include "core/settings.h"
 
+#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "check.h"
+#include "core/link.h"
 
-/* Not the bytes between the fields: what's in those is up to the compiler. */
+/* Not the bytes between the fields: what's in those is up to the compiler. What only its own kind goes by is
+ * compared as a link has it. */
 static bool same(Pattern a, Pattern b) {
+	static char one[LINK_ROOM], other[LINK_ROOM];
 	__builtin_clear_padding(&a);
 	__builtin_clear_padding(&b);
-	return memcmp(&a, &b, sizeof a) == 0;
+	return memcmp(&a, &b, offsetof(Pattern, dither)) == 0 && link_make(&a, 100, 1920, 1080, one) && link_make(&b, 100, 1920, 1080, other) &&
+		strcmp(one, other) == 0;
 }
 
 static void puts_back_defaults(void) {

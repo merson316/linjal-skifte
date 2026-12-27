@@ -149,7 +149,7 @@ static void give_colors(const Settings *s, uint64_t seed, Pattern *p, int choice
 	if (p->kind == K_SCANLINES) scanlines_take_colors(p);
 	if (p->kind == K_BOTANICAL) botanical_wear(p);
 	/* Light can't shine on paper. */
-	if (color_lightness(p->colors[0]) > 0.62) p->heat.glow_strength = 0;
+	if (p->kind == K_HEATMAP && color_lightness(p->colors[0]) > 0.62) p->heat.glow_strength = 0;
 }
 
 Pattern settings_pick(const Settings *settings, uint64_t seed, uint64_t *used) {

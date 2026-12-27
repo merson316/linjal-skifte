@@ -100,4 +100,9 @@ void ascii_throw(Pattern *pattern, uint32_t thrown, Rng *rng, bool in_set);
 enum LinkRead ascii_from(const Members *top, Pattern *pattern);
 void ascii_put(Writer *w, const Pattern *pattern);
 
+Readouts readouts_default(void);
+void readouts_throw(Pattern *pattern, uint32_t thrown, Rng *rng, bool in_set);
+enum LinkRead readouts_from(const Members *top, Pattern *pattern);
+void readouts_put(Writer *w, const Pattern *pattern);
+
 #endif

@@ -18,7 +18,7 @@ Linjal's links say which version of its patterns they were made for (`"v"`), and
 as that version did, by taking it up one version at a time. Skifte draws as the Linjal in `PIN`
 does (`LINK_VERSION_FOLLOWED` in `src/core/link.h`), writes that version in its own links, and
 reads links up to `LINK_VERSION_READ`, taking each newer version's change back in `pattern_from`.
-Versions 5 to 13 and 15 to 21 only added kinds, marks and settings; 14 has each wave of Ridgelines say its own height,
+Versions 5 to 13 and 15 to 24 only added kinds, marks and settings; 14 has each wave of Ridgelines say its own height,
 where older ones shared one out (`ridgelines_from` takes them up).
 A link that's newer than that, or names a kind, style or other name Skifte doesn't know, is refused
 with a message that a newer Skifte will open it, never drawn as a guess.
@@ -26,8 +26,8 @@ with a message that a newer Skifte will open it, never drawn as a guess.
 Skifte's own Contours keep the names from before version 2: its `V_CONTOUR_MAP` is Linjal's Bands with
 contour lines, and its bands with outlines are Linjal's Outlined (`pattern_linjal_variant`). Every
 setting that only Heat map, Dither or Nu Industrial has is in the lists in `src/core/own.c`, which throws,
-reads and writes them. Sashiko, Ridgelines, Weave, One line, Op art, Isometric city, Pixel land, Guilloche, Engraving, Botanical, Spectrogram, Scanlines, Growth, Split color, Light bars, Glass lights and ASCII each have files of their own (`src/core/kinds.h`). Letters in Nu Industrial are Linjal's outlines: `tools/make_lettering.mjs` writes
-`src/core/lettering.c`. ASCII's are cut from the font the same way, by `tools/make_ascii_letters.mjs`. A pattern that moves is opened as it is when still, and margins, borders and finishes (grain, folds, light over the picture) are left out, which it says.
+reads and writes them. Sashiko, Ridgelines, Weave, One line, Op art, Isometric city, Pixel land, Guilloche, Engraving, Botanical, Spectrogram, Scanlines, Growth, Split color, Light bars, Glass lights, ASCII and Readouts each have files of their own (`src/core/kinds.h`). Letters in Nu Industrial are Linjal's outlines: `tools/make_lettering.mjs` writes
+`src/core/lettering.c`. ASCII's and Readouts' are cut from the font the same way, by `tools/make_ascii_letters.mjs`. A pattern that moves is opened as it is when still, and margins, borders and finishes (grain, folds, light over the picture) are left out, which it says.
 
 `tests/ref/link-cases.txt` holds links of each version. `link-read.mjs` has Linjal read and draw
 them, and `make test` has Skifte do the same. Its first line is the newest version Linjal makes, so
@@ -69,7 +69,11 @@ older ones, which keep the pictures they've had.
 (`src/core/crop.c`), so it's sharp however near. Dashes or dots that are too fine to draw one by one stay a fainter line in it.
 **Botanical's** breeze and growing are moving parts: a link of one part of the way is drawn as it stands there.
 
-**Light bars'** row ids, **Glass lights'** piece ids and **ASCII's** scene ids have to differ: a link that repeats one is refused, though Linjal opens it.
+**Light bars'** row ids, **Glass lights'** piece ids, **ASCII's** scene ids and **Readouts'** card ids have to differ: a link that repeats one is refused, though Linjal opens it.
+
+**Readouts** deals at most 100 cards. A dealt card that's under 0.03 of the picture is drawn, though Linjal then makes no picture at all, and
+so does an instrument that its card's words leave no room, which Skifte leaves out.
+A link whose cards and their echoes cover the picture more than 150 times is refused, and past `MOST_STRETCHED` very thin cards stay empty.
 
 **Glow** reaches a little further than in a browser.
 

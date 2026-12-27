@@ -200,7 +200,7 @@ static void reads_each_version(void) {
 		p.left_out == LEFT_FINISH);
 	CHECK(read_json("{\"v\":13,\"pattern\":{\"kind\":\"waves\",\"finishes\":[]}}", &p) == LINK_READ && p.left_out == 0);
 	/* Newer than Skifte knows: a version, a kind, a style or another name it hasn't met. */
-	CHECK(read_json("{\"v\":24,\"pattern\":{\"kind\":\"waves\",\"colors\":[\"#000000\"]}}", &p) == LINK_NEWER);
+	CHECK(read_json("{\"v\":25,\"pattern\":{\"kind\":\"waves\",\"colors\":[\"#000000\"]}}", &p) == LINK_NEWER);
 	/* Version 4 only added Nu Industrial: the others are as they were. */
 	CHECK(read_json("{\"v\":4,\"pattern\":{\"kind\":\"nuIndustrial\",\"variant\":\"sheet\",\"colors\":[\"#000000\"]}}", &p) == LINK_READ &&
 		p.kind == K_INDUSTRIAL && p.industrial.hero_count == 1 && p.industrial.composition == COMPOSED_AUTO);
@@ -255,6 +255,23 @@ static void copies_a_full_heat_map(void) {
 	CHECK(!link_make(&p, 100, 1920, 1080, link));
 }
 
+/* Cards over each other are fine, but not with so many echoes that they'd take minutes. */
+static void refuses_a_heap_of_cards(void) {
+	static char link[LINK_ROOM];
+	Pattern p = pattern_random_of(3, K_READOUTS), q;
+	Readouts *r = &p.readouts;
+	r->deals_cards = false, r->card_count = MOST_CARDS;
+	for (int i = 0; i < MOST_CARDS; i++) {
+		r->cards[i] = USUAL_CARD;
+		snprintf(r->cards[i].id, ID_ROOM, "c%d", i + 1);
+		r->cards[i].width = r->cards[i].height = 1;
+	}
+	r->echo_count = 2;
+	CHECK(link_make(&p, 100, 1920, 1080, link) && link_read(link, &q) && q.readouts.card_count == MOST_CARDS);
+	r->echo_count = 3;
+	CHECK(link_make(&p, 100, 1920, 1080, link) && link_read_how(link, &q) == LINK_OTHER);
+}
+
 /* Every link Linjal made for the fixtures reads, with nothing taken as newer. */
 static void reads_every_fixture(void) {
 	FILE *file = fopen("tests/fixtures/link.txt", "r");
@@ -278,6 +295,7 @@ int main(void) {
 	reads_each_version();
 	reads_every_fixture();
 	copies_a_full_heat_map();
+	refuses_a_heap_of_cards();
 	copies_large_shares();
 	reads_short_links();
 	reads_its_own();
