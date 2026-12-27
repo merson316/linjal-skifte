@@ -78,6 +78,7 @@ void add_growth(Maker *m);
 void add_split_color(Maker *m);
 void add_light_bars(Maker *m);
 void add_glass_lights(Maker *m);
+void add_ascii(Maker *m);
 
 /* What Light bars and Glass lights share. A shape laid as light or as ink, with a line of its own round it if lines are asked for: then as
  * one. Specks over all of it. And whether its colours add up as light. */

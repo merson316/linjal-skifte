@@ -3,6 +3,7 @@ import { resolvePaint } from "../src/doc/paint.ts";
 import { APART } from "../src/doc/patternParts.ts";
 import { chainsOf, localBoundsOf } from "../src/doc/displayList.ts";
 import { indexShape } from "../src/doc/topology.ts";
+import { characterMark, characterPath } from "../src/doc/characters.ts";
 import { profiledPolygons } from "../src/doc/widthProfile.ts";
 import { matrixOfShape } from "../src/doc/displayList.ts";
 import { applyMatrix } from "../src/lib/math.ts";
@@ -137,6 +138,22 @@ export const croppedMeshLines = ([, mesh], w, h) => {
 	return [["cells", cells.length, cells.flat().length, cells.reduce((s, o) => s + Math.abs(areaOf(o)), 0),
 		...sums(cells.flatMap((o) => o.map((a, i) => [a, o[(i + 1) % o.length]])))], ...linesOf([{ ...mesh, fill: null }], w, h)];
 };
+// How much of a square as large as itself a character inks, in hundredths: what tells one from another. Drawn large, so its
+// curves are cut finely.
+const inkOf = ({ character, isBold }) => {
+	let sum = 0, at = [0, 0];
+	const to = (spot) => { sum += at[0] * spot[1] - spot[0] * at[1]; at = spot; };
+	let start = at;
+	for (const [letter, ...units] of characterPath(characterMark(character, isBold))) {
+		const n = units.map((one) => one * 1000);
+		if (letter === "O") sum += 2 * Math.PI * n[2] * n[2];
+		else if (letter === "M") to(start), (start = at = n);
+		else if (letter === "L") to(n);
+		else if (letter === "C") for (const spot of [...flat(at, [n[0], n[1]], [n[2], n[3]], [n[4], n[5]]).slice(1), [n[4], n[5]]]) to(spot);
+	}
+	to(start);
+	return Math.abs(sum) * 50 / 1e6;
+};
 export const linesOf = (all, w, h) => {
 	// What cuts a crop off draws nothing.
 	const shapes = all[0]?.name === "Margin edge" ? all.slice(1) : all;
@@ -149,10 +166,12 @@ export const linesOf = (all, w, h) => {
 		// So does Botanical, whose leaves and flowers have yet to grow.
 		if (/^(Stems|Leaves|Flowers|Berries|Tendrils|Shadow)$/.test(shape.name) && shape.edges.length === 0) continue;
 		const { fill, stroke, opacity, dots, glow } = shape;
+		// And ASCII, whose characters come and go.
+		if (dots.enabled && shape.points.length === 0 && /^(Characters|Backlight) /.test(shape.name)) continue;
 		if (glow.enabled) lines.push(["glow", glow.radius, glow.strength]);
 		if (dots.enabled) {
-			lines.push(["dots", full(dots.color), dots.shape, dots.size, ...(dots.shape === "pill" ? [dots.stretch, shape.blend] : []), shape.points.length,
-				...["x", "y"].map((k) => shape.points.reduce((sum, p, i) => sum + p[k] * ((i % 7) + 1), 0) / 1000)]);
+			lines.push(["dots", full(dots.color), dots.shape, dots.size, ...(dots.shape === "pill" ? [dots.stretch, shape.blend] : dots.shape === "square" && dots.stretch !== undefined ? [dots.stretch] : []), shape.points.length,
+				...["x", "y"].map((k) => shape.points.reduce((sum, p, i) => sum + p[k] * ((i % 7) + 1), 0) / 1000), ...(dots.shape === "character" ? [inkOf(dots)] : [])]);
 			continue;
 		}
 		if (shape.edges[0]?.color && shape.name === "Specks") {

@@ -62,8 +62,8 @@ $kinds = 'Triangles', 'Shards', 'Splinters', 'Cells', 'Squares', 'Hexagons', 'Cu
     'Herringbone', 'Chevrons', 'Quilt', 'Penrose', 'Stripes', 'Rays', 'Waves', 'Peaks', 'Steps', 'Rings', 'Plaid', 'Scales',
     'Arches', 'Colour wash', 'Bubbles', 'Dots', 'Blobs', 'Confetti', 'Contours', 'Truchet', 'Flow', 'Heat map', 'Dither', 'Nu Industrial',
     'Sashiko', 'Ridgelines', 'Weave', 'One line', 'Op art', 'Isometric city', 'Pixel land', 'Guilloche', 'Engraving',
-    'Botanical', 'Spectrogram', 'Scanlines', 'Growth', 'Split color', 'Light bars', 'Glass lights'
-$seeds = 6, 13, 46, 4, 41, 16, 7, 19, 65, 89, 55, 47, 261, 63, 242, 1, 15, 10, 116, 12, 35, 72, 8, 0, 2, 9, 3, 45, 104, 23, 11, 27, 118, 187, 36, 114, 108, 155, 64, 21, 49, 32, 24, 37, 57, 81, 25, 5 # the first of each kind
+    'Botanical', 'Spectrogram', 'Scanlines', 'Growth', 'Split color', 'Light bars', 'Glass lights', 'ASCII'
+$seeds = 6, 13, 46, 4, 41, 16, 7, 19, 65, 89, 55, 47, 261, 63, 242, 1, 15, 10, 116, 12, 35, 72, 8, 212, 0, 94, 3, 45, 104, 23, 9, 11, 118, 187, 36, 114, 108, 155, 64, 21, 49, 27, 24, 32, 57, 81, 37, 25, 5 # the first of each kind
 for ($i = 0; $i -lt $kinds.Count; $i++) {
     # Cloth is drawn thread by thread, and ridges are fades over most of the picture, one on another. GitHub's slowest machines take twice as long as its fastest.
     $most = switch ($kinds[$i]) { 'Weave' { 6 } 'Guilloche' { 6 } 'Sashiko' { 4 } 'Ridgelines' { 4 } 'Scales' { 2 } 'Heat map' { 2 } 'Dither' { 2 } 'Engraving' { 2 } 'Botanical' { 2 } 'Spectrogram' { 2 } 'Scanlines' { 2 } 'Split color' { 2 } 'Light bars' { 2 } 'Glass lights' { 3 } default { 1 } }
@@ -580,7 +580,7 @@ Check (-not [Native]::IsWindowVisible([Native]::GetDlgItem((Dialog), 135))) 'and
 $null = [Native]::PostMessage((Dialog), 0x111, 2, 0)
 Check (Until { (Dialog) -eq 0 } 10) 'which Close closes, as there is nothing to save'
 function Seen { "$((Lines (Join-Path $data 'state.ini')) -match '^kinds-seen=')" }
-Check ((Seen) -eq 'kinds-seen=281474976710655') 'all the patterns there are are seen at the first start'
+Check ((Seen) -eq 'kinds-seen=562949953421311') 'all the patterns there are are seen at the first start'
 function Kinds { "$((Lines (Join-Path $data 'settings.ini')) -match '^kinds=')" }
 function Click-Settings([int[]]$ids) {
     $null = Start-Process $exe
@@ -601,12 +601,12 @@ $asked = Until { (Question) -ne 0 } 5
 $null = [Native]::PostMessage((Question), 0x111, 7, 0) # No
 Check ($asked -and (Until { (Dialog) -eq 0 } 10) -and (Kinds) -eq 'kinds=52161840939008') 'and closing without saving takes Only these back'
 Click-Settings 700, 701, 702, 703, 1
-Check (Until { (Kinds) -eq 'kinds=281474976710655' } 5) "the four styles are all the patterns ($(Kinds))"
+Check (Until { (Kinds) -eq 'kinds=562949953421311' } 5) "the four styles are all the patterns ($(Kinds))"
 $null = [Native]::PostMessage((Dialog), 0x111, 2, 0)
 $null = Until { (Dialog) -eq 0 } 10
 Start-Sleep 5 # for the wallpapers that saving may have asked for
 # As if Penrose had come with an update.
-$null = [Native]::WritePrivateProfileString('state', 'kinds-seen', '281474974613503', (Join-Path $data 'state.ini'))
+$null = [Native]::WritePrivateProfileString('state', 'kinds-seen', '562949951324159', (Join-Path $data 'state.ini'))
 $null = Start-Process $exe
 Check (Until { (Dialog) -ne 0 } 10) 'a second start opens the settings'
 Start-Sleep 1
@@ -637,7 +637,7 @@ $null = [Native]::PostMessage((Dialog), 0x100, 0x26, 0)
 $null = [Native]::PostMessage((Dialog), 0x100, 0x0d, 0)
 $copied = Until { "$(Get-Clipboard)" -like 'https://linjal.app/*' } 10
 Check ($menu -and $copied -and (Link-Json) -like '*"kind":"penrose"*') "a right click on the preview copies a link to it ($menu, $copied)"
-Check ((Seen) -eq 'kinds-seen=281474976710655') 'a new pattern is marked until it is tried'
+Check ((Seen) -eq 'kinds-seen=562949953421311') 'a new pattern is marked until it is tried'
 $null = [Native]::PostMessage((Dialog), 0x111, 401, 0)
 Start-Sleep 1
 1..20 | ForEach-Object { $null = [Native]::PostMessage((Dialog), 0x20a, -7864320, 0) }

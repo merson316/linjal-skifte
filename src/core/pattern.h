@@ -3,6 +3,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "ascii.h"
 #include "basics.h"
 #include "botanical.h"
 #include "city.h"
@@ -29,7 +30,7 @@ enum Kind {
 	K_PLAID, K_SCALES, K_ARCHES, K_CONFETTI, K_CONTOURS, K_TRUCHET, K_FLOW,
 	K_HEATMAP, K_DITHER, K_INDUSTRIAL, K_SASHIKO, K_RIDGELINES, K_WEAVE, K_ONE_LINE, K_OP_ART, K_CITY, K_PIXEL_LAND,
 	K_GUILLOCHE, K_ENGRAVING, K_BOTANICAL, K_SPECTROGRAM, K_SCANLINES,
-	K_GROWTH, K_SPLIT_COLOR, K_LIGHT_BARS, K_GLASS_LIGHTS, KIND_COUNT
+	K_GROWTH, K_SPLIT_COLOR, K_LIGHT_BARS, K_GLASS_LIGHTS, K_ASCII, KIND_COUNT
 };
 #define OLD_KIND_COUNT (K_WASH + 1)
 #define V13_KIND_COUNT (K_FLOW + 1) /* in Skifte 1.1 to 1.3 */
@@ -46,7 +47,8 @@ enum Shape { G_LINEAR, G_RADIAL, G_CONIC, G_SPIRAL };
 enum Line { L_SOLID, L_DASHED, L_DOTTED };
 enum Mark { M_MIXED, M_STRIP, M_CIRCLE, M_SQUARE, M_DIAMOND, M_TRIANGLE, M_HEXAGON, M_STAR, M_CROSS, M_RING,
 	M_DASH, M_SPLIT, M_HALF, /* of Dither alone: as long as it's light, split where there's more to see, and halved across */
-	M_PILL /* a stroke of light, of Scanlines alone: a link can't ask for one */ };
+	M_PILL /* a stroke of light, of Scanlines alone: a link can't ask for one */,
+	M_CHARACTER /* and a typed one, of ASCII alone */ };
 enum Ends { E_AUTO, E_ROUND, E_SQUARE, E_FLAT };
 enum Side { S_CENTER, S_INSIDE, S_OUTSIDE };
 
@@ -209,6 +211,7 @@ typedef struct {
 	SplitColor split;
 	LightBars light_bars;
 	GlassLights glass_lights;
+	Ascii ascii;
 } Pattern;
 
 typedef struct {
@@ -221,7 +224,7 @@ typedef struct {
 	enum Style style;
 	Span sizes, counts;
 	int variant_count;
-	const char *variants[14];
+	const char *variants[17];
 	int mark_count;
 	enum Mark marks[8]; /* the first is its usual one */
 	int since;          /* the first Skifte that has it, 14 for 1.4; 0 for those before that */

@@ -136,6 +136,56 @@ static void lights_no_glass_for_ever(void) {
 	arena_free(arena);
 }
 
+/* As many busts as there can be scenes, in the smallest characters, are still drawn in seconds. */
+static void types_nothing_for_ever(void) {
+	Pattern p = pattern_random_of(1, K_ASCII);
+	Ascii *a = &p.ascii;
+	a->deals_scenes = false, a->scene_count = MOST_ASCII_SCENES;
+	a->edge_strength = 1, a->swell = 2, a->color_by = COLORED_CHANCE, a->dust = 1;
+	for (int i = 0; i < MOST_ASCII_SCENES; i++) {
+		a->scenes[i] = USUAL_ASCII_PART;
+		a->scenes[i].scene = ASCII_HEAD;
+		a->scenes[i].size = 0.5 + i * 0.1;
+	}
+	p.size = 2;
+	Arena *arena = arena_new();
+	clock_t start = clock();
+	Scene scene = scene_make(arena, &p, 1920, 1080);
+	double seconds = (double)(clock() - start) / CLOCKS_PER_SEC;
+	if (seconds > SLOWEST) printf("ascii: %.1f s\n", seconds);
+	int typed = 0;
+	for (int i = 0; i < scene.count; i++) typed += scene.items[i].mark == M_CHARACTER ? scene.items[i].spot_count : 0;
+	CHECK(typed > 20000 && typed < 27000 && seconds <= SLOWEST);
+	arena_free(arena);
+}
+
+/* Every set in both weights has characters that ink something and stay by their cell, the darker sets' last more than their first. */
+static void every_character_is_drawn(void) {
+	for (int set = 0; set < ASCII_SETS; set++)
+		for (int bold = 0; bold < 2; bold++) {
+			Pattern p = pattern_random_of(1, K_ASCII);
+			p.variant = ASCII_CLOUDS;
+			p.ascii.characters = set, p.ascii.is_bold = bold, p.ascii.picked_by = PICKED_CHANCE, p.ascii.dust = 1;
+			Arena *arena = arena_new();
+			Scene scene = scene_make(arena, &p, 1920, 1080);
+			double least = INFINITY, most = 0, reach = 0;
+			for (int i = 0; i < scene.count; i++) {
+				const Item *item = &scene.items[i];
+				if (item->mark != M_CHARACTER) continue;
+				double ink = 0;
+				for (int k = 0; k < item->shape.n; k++) {
+					ink += poly_signed_area(item->shape.v[k]);
+					for (int at = 0; at < item->shape.v[k].n; at++)
+						reach = fmax(reach, fmax(fabs(item->shape.v[k].p[at].x), fabs(item->shape.v[k].p[at].y)) / item->size);
+				}
+				ink = fabs(ink) / (item->size * item->size);
+				least = fmin(least, ink), most = fmax(most, ink);
+			}
+			CHECK(least > 0.01 && most <= 0.6 + 1e-9 && reach > 0.1 && reach < 0.6);
+			arena_free(arena);
+		}
+}
+
 static uint64_t bits(int count, const enum Kind *kinds) {
 	uint64_t all = 0;
 	for (int i = 0; i < count; i++) all |= (uint64_t)1 << kinds[i];
@@ -144,7 +194,7 @@ static uint64_t bits(int count, const enum Kind *kinds) {
 
 static void every_pattern_has_a_style(void) {
 	const uint64_t scenes = bits(3, (enum Kind[]){K_CITY, K_PIXEL_LAND, K_BOTANICAL});
-	const uint64_t graphic = bits(8, (enum Kind[]){K_OP_ART, K_DITHER, K_INDUSTRIAL, K_HEATMAP, K_ENGRAVING, K_SPECTROGRAM, K_SCANLINES, K_SPLIT_COLOR});
+	const uint64_t graphic = bits(9, (enum Kind[]){K_OP_ART, K_DITHER, K_INDUSTRIAL, K_HEATMAP, K_ENGRAVING, K_SPECTROGRAM, K_SCANLINES, K_SPLIT_COLOR, K_ASCII});
 	const uint64_t fabric = bits(9, (enum Kind[]){K_BRICKS, K_HERRINGBONE, K_CHEVRONS, K_QUILT, K_PLAID, K_SCALES,
 		K_ARCHES, K_WEAVE, K_SASHIKO});
 	CHECK(kinds_of_style(STYLE_SCENES) == scenes);
@@ -158,6 +208,8 @@ int main(void) {
 	halves_run_one_way();
 	splits_no_colour_for_ever();
 	lights_no_glass_for_ever();
+	types_nothing_for_ever();
+	every_character_is_drawn();
 	rays_fill_the_picture();
 	keeps_chevrons_few();
 	joins_the_finest_dots();

@@ -61,7 +61,7 @@ typedef struct {
 	enum ItemType type;
 	Rgba color; /* `a` counts, but not of an I_RADIAL or an I_MESH_CELL */
 	double opacity;
-	Polys shape; /* of an I_LINE too, where it's been worked out what the line covers: that's filled, then */
+	Polys shape; /* of I_DOTS, that of a mark round 0, 0, if it has one of its own; of an I_LINE too, where it's been worked out what the line covers: that's filled, then */
 	const Chain *chains;
 	int chain_count;
 	double width, dash, gap; /* dash 0 is a solid line */
@@ -80,7 +80,7 @@ typedef struct {
 	const Polys *within;     /* a line only shows inside these outlines, if there are any */
 	enum Mark mark;
 	double size; /* of dots, across */
-	double stretch; /* how many times as tall as that a pill is */
+	double stretch; /* how many times as tall as that a pill or a square with a shape of its own is */
 	enum Blend blend; /* of pills, lines and I_FILL */
 	const Vec *spots;
 	const Speck *specks;

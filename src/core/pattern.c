@@ -91,12 +91,14 @@ const KindInfo KINDS[KIND_COUNT] = {
 		6, {"side", "fan", "bloom", "nested", "wave", "spiral"}, NO_MARKS, .since = 18},
 	[K_GLASS_LIGHTS] = {"Glass lights", "glassLights", F_STREWN, STYLE_ABSTRACT, {40, 40}, {3, 8},
 		6, {"loose", "horizon", "planet", "nested", "froth", "string"}, NO_MARKS, .since = 18},
+	[K_ASCII] = {"ASCII", "ascii", F_STREWN, STYLE_GRAPHIC, {12, 20}, {1, 1}, 17, {"planet", "fire", "rain", "donut", "links", "cube", "gem", "sea",
+		"tunnel", "clouds", "galaxy", "lava", "mountains", "heart", "eye", "ripples", "head"}, NO_MARKS, .since = 18},
 };
 
 const enum Kind KIND_ORDER[KIND_COUNT] = {K_TRIANGLES, K_SHARDS, K_SPLINTERS, K_CELLS, K_SQUARES,
 	K_HEXAGONS, K_CUBES, K_BRICKS, K_HERRINGBONE, K_CHEVRONS, K_QUILT, K_PENROSE, K_STRIPES, K_RAYS,
 	K_WAVES, K_PEAKS, K_STEPS, K_RINGS, K_PLAID, K_SCALES, K_ARCHES, K_WASH, K_OP_ART, K_CITY, K_WEAVE, K_PIXEL_LAND, K_GROWTH,
-	K_BUBBLES, K_DOTS, K_BLOBS, K_CONFETTI, K_DITHER, K_INDUSTRIAL, K_BOTANICAL, K_SCANLINES, K_LIGHT_BARS, K_GLASS_LIGHTS, K_CONTOURS, K_TRUCHET, K_FLOW, K_HEATMAP, K_RIDGELINES,
+	K_BUBBLES, K_DOTS, K_BLOBS, K_CONFETTI, K_DITHER, K_INDUSTRIAL, K_BOTANICAL, K_SCANLINES, K_LIGHT_BARS, K_GLASS_LIGHTS, K_ASCII, K_CONTOURS, K_TRUCHET, K_FLOW, K_HEATMAP, K_RIDGELINES,
 	K_SASHIKO, K_ONE_LINE, K_GUILLOCHE, K_ENGRAVING, K_SPECTROGRAM, K_SPLIT_COLOR};
 
 uint64_t kinds_of_style(enum Style style) {

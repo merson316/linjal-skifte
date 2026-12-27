@@ -95,4 +95,9 @@ void glass_lights_throw(Pattern *pattern, uint32_t thrown, Rng *rng, bool in_set
 enum LinkRead glass_lights_from(const Members *top, Pattern *pattern);
 void glass_lights_put(Writer *w, const Pattern *pattern);
 
+Ascii ascii_default(void);
+void ascii_throw(Pattern *pattern, uint32_t thrown, Rng *rng, bool in_set);
+enum LinkRead ascii_from(const Members *top, Pattern *pattern);
+void ascii_put(Writer *w, const Pattern *pattern);
+
 #endif

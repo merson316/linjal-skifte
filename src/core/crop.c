@@ -50,7 +50,7 @@ Paint paint_of_ramp(Arena *arena, const Item *item, double w, double h) {
 
 static void crop_item(Arena *arena, const Cropping *to, Item *item, double w, double h) {
 	const double zoom = to->zoom;
-	item->shape = outlines(arena, to, &item->shape);
+	if (item->type != I_DOTS) item->shape = outlines(arena, to, &item->shape); /* a mark is turned where it's drawn */
 	if (item->within) item->within = kept_outlines(arena, to, item->within);
 	Chain *chains = arena_alloc(arena, ((size_t)item->chain_count + 1) * sizeof(Chain));
 	for (int i = 0; i < item->chain_count; i++) {
