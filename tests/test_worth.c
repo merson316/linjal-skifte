@@ -139,6 +139,14 @@ static void passes_over_busy_ones(void) {
 	CHECK(pattern_is_busy(&p, 100));
 	p.variant = V_TARTAN;
 	CHECK(!pattern_is_busy(&p, 100));
+	/* Glass on paper is grey with a line round every fine ring, and not in the dark or without. */
+	p = pattern_random_of(3, K_GLASS_LIGHTS);
+	p.has_lines = true, p.colors[0] = (Rgba){0xf6, 0xf2, 0xe8, 0xff};
+	CHECK(pattern_is_busy(&p, 100));
+	p.has_lines = false;
+	CHECK(!pattern_is_busy(&p, 100));
+	p.has_lines = true, p.colors[0] = (Rgba){0x07, 0x06, 0x0f, 0xff};
+	CHECK(!pattern_is_busy(&p, 100));
 
 	Settings s = settings_default();
 	s.kinds = 1u << K_TRIANGLES | 1u << K_CUBES | 1u << K_QUILT | 1u << K_PENROSE;

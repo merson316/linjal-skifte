@@ -261,9 +261,9 @@ static Rgba light_at(const Pattern *p, double share, double *much) {
 }
 
 /* Specks that are random, softened with their neighbours, and then spread evenly from 0 to 1 and squared: most are faint. */
-static const float *grain_strengths(Arena *arena) {
+static const float *grain_strengths(Arena *arena, int seed) {
 	enum { ALL = GRAIN_TILE * GRAIN_TILE, LAST = GRAIN_TILE - 1, STEPS = 1 << 16 };
-	Rng rng = rng_make(2654435761.0 + 1);
+	Rng rng = rng_make(seed * 2654435761.0 + 1);
 	float *raw = arena_alloc(arena, ALL * sizeof(float)), *made = arena_alloc(arena, ALL * sizeof(float));
 	int *below = arena_alloc(arena, (STEPS + 1) * sizeof(int)); /* how many are fainter than each step */
 	for (int i = 0; i < ALL; i++) raw[i] = (float)rng_next(&rng);
@@ -311,7 +311,7 @@ static Paint *paint_of(Maker *m, const LightRow *row, const Copy *copy, bool is_
 }
 
 /* A shape laid as light or as ink, with a line of its own round it if lines are asked for: then as one. */
-static void add_laid(Maker *m, const Item *filled, enum Blend blend) {
+void add_blended(Maker *m, const Item *filled, enum Blend blend) {
 	if (!m->p->has_lines) {
 		Item *item = add_item(m, I_FILL, (Rgba){0});
 		*item = *filled;
@@ -323,11 +323,22 @@ static void add_laid(Maker *m, const Item *filled, enum Blend blend) {
 	end_layer(m);
 }
 
+void add_grain(Maker *m, Rgba color, double strength, double size, int seed, enum Blend blend) {
+	Grain *grain = arena_alloc(m->arena, sizeof *grain);
+	*grain = (Grain){.size = size, .strengths = grain_strengths(m->arena, seed), .turned = {1, 0}};
+	Item *all = arena_alloc(m->arena, sizeof *all);
+	*all = (Item){.type = I_FILL, .color = color, .opacity = strength, .grain = grain};
+	polys_add(m->arena, &all->shape, (Vec[]){{0, 0}, {m->w, 0}, {m->w, m->h}, {0, m->h}}, 4);
+	add_blended(m, all, blend);
+}
+
+/* As light on a dark ground, unless somebody has said. */
+bool adds_light(const Pattern *p, int mixing) { return mixing == MIXED_AUTO ? color_lightness(p->colors[0]) < 0.55 : mixing == MIXED_LIGHT; }
+
 void add_light_bars(Maker *m) {
 	const Pattern *p = m->p;
 	const LightBars *own = &p->light_bars;
-	/* As light on a dark ground, unless somebody has said. */
-	const bool is_light = own->mixing == MIXED_AUTO ? color_lightness(p->colors[0]) < 0.55 : own->mixing == MIXED_LIGHT;
+	const bool is_light = adds_light(p, own->mixing);
 	const enum Blend blend = is_light ? BLEND_ADD : BLEND_MULTIPLY;
 	LightRow dealt[4];
 	const LightRow *rows = own->deals_rows ? dealt : own->rows;
@@ -340,7 +351,7 @@ void add_light_bars(Maker *m) {
 			const Copy copy = copy_of(m, row, i, copies);
 			Item *filled = arena_alloc(m->arena, sizeof *filled);
 			*filled = (Item){.type = I_FILL, .opacity = 1, .shape = outlines_of(m, row->shape, &copy), .paint = paint_of(m, row, &copy, false, is_light)};
-			add_laid(m, filled, blend);
+			add_blended(m, filled, blend);
 			if (own->edge_strength <= 0) continue;
 			Item *edge = add_item(m, I_LINE, (Rgba){0});
 			Chain *chains = arena_alloc(m->arena, (size_t)filled->shape.n * sizeof *chains);
@@ -354,11 +365,5 @@ void add_light_bars(Maker *m) {
 		}
 	}
 	if (own->grain_strength <= 0) return;
-	Grain *grain = arena_alloc(m->arena, sizeof *grain);
-	*grain = (Grain){.size = own->grain_size, .strengths = grain_strengths(m->arena), .turned = {1, 0}};
-	Item *all = arena_alloc(m->arena, sizeof *all);
-	*all = (Item){.type = I_FILL, .color = is_light ? (Rgba){255, 255, 255, 255} : (Rgba){0x1d, 0x16, 0x26, 255}, .opacity = own->grain_strength * 0.32,
-		.grain = grain};
-	polys_add(m->arena, &all->shape, (Vec[]){{0, 0}, {m->w, 0}, {m->w, m->h}, {0, m->h}}, 4);
-	add_laid(m, all, blend);
+	add_grain(m, is_light ? (Rgba){255, 255, 255, 255} : (Rgba){0x1d, 0x16, 0x26, 255}, own->grain_strength * 0.32, own->grain_size, 1, blend);
 }

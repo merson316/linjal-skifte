@@ -116,6 +116,26 @@ static void splits_no_colour_for_ever(void) {
 	}
 }
 
+/* As many pieces of glass as there can be, each with all its copies and as large as can be, is still drawn in seconds. */
+static void lights_no_glass_for_ever(void) {
+	Pattern p = pattern_random_of(1, K_GLASS_LIGHTS);
+	GlassLights *g = &p.glass_lights;
+	g->deals_pieces = false, g->piece_count = MOST_GLASS_PIECES;
+	g->trail_count = 8, g->trail_step = 0.1, g->echo_count = MOST_GLASS_ECHOES, g->glow = 1, g->film = 1, g->spark_amount = 1, g->scale = 1.6;
+	for (int i = 0; i < MOST_GLASS_PIECES; i++) {
+		g->pieces[i] = USUAL_GLASS_PIECE;
+		g->pieces[i].shape = 1 + i % GLASS_SHAPES;
+		g->pieces[i].size = 3;
+	}
+	Arena *arena = arena_new();
+	clock_t start = clock();
+	Scene scene = scene_make(arena, &p, 1920, 1080);
+	double seconds = (double)(clock() - start) / CLOCKS_PER_SEC;
+	if (seconds > SLOWEST) printf("glass lights: %.1f s\n", seconds);
+	CHECK(scene.count > 10000 && seconds <= SLOWEST);
+	arena_free(arena);
+}
+
 static uint64_t bits(int count, const enum Kind *kinds) {
 	uint64_t all = 0;
 	for (int i = 0; i < count; i++) all |= (uint64_t)1 << kinds[i];
@@ -137,6 +157,7 @@ int main(void) {
 	every_pattern_has_a_style();
 	halves_run_one_way();
 	splits_no_colour_for_ever();
+	lights_no_glass_for_ever();
 	rays_fill_the_picture();
 	keeps_chevrons_few();
 	joins_the_finest_dots();

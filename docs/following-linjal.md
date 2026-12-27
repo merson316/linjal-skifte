@@ -26,7 +26,7 @@ with a message that a newer Skifte will open it, never drawn as a guess.
 Skifte's own Contours keep the names from before version 2: its `V_CONTOUR_MAP` is Linjal's Bands with
 contour lines, and its bands with outlines are Linjal's Outlined (`pattern_linjal_variant`). Every
 setting that only Heat map, Dither or Nu Industrial has is in the lists in `src/core/own.c`, which throws,
-reads and writes them. Sashiko, Ridgelines, Weave, One line, Op art, Isometric city, Pixel land, Guilloche, Engraving, Botanical, Spectrogram, Scanlines, Growth, Split color and Light bars each have files of their own (`src/core/kinds.h`). Letters in Nu Industrial are Linjal's outlines: `tools/make_lettering.mjs` writes
+reads and writes them. Sashiko, Ridgelines, Weave, One line, Op art, Isometric city, Pixel land, Guilloche, Engraving, Botanical, Spectrogram, Scanlines, Growth, Split color, Light bars and Glass lights each have files of their own (`src/core/kinds.h`). Letters in Nu Industrial are Linjal's outlines: `tools/make_lettering.mjs` writes
 `src/core/lettering.c`. A pattern that moves is opened as it is when still, and margins, borders and finishes (grain, folds, light over the picture) are left out, which it says.
 
 `tests/ref/link-cases.txt` holds links of each version. `link-read.mjs` has Linjal read and draw
@@ -69,7 +69,7 @@ older ones, which keep the pictures they've had.
 (`src/core/crop.c`), so it's sharp however near. Dashes or dots that are too fine to draw one by one stay a fainter line in it.
 **Botanical's** breeze and growing are moving parts: a link of one part of the way is drawn as it stands there.
 
-**Light bars'** row ids have to differ: a link that repeats one is refused, though Linjal opens it.
+**Light bars'** row ids and **Glass lights'** piece ids have to differ: a link that repeats one is refused, though Linjal opens it.
 
 **Glow** reaches a little further than in a browser.
 
@@ -78,7 +78,7 @@ older ones, which keep the pictures they've had.
 **Patterns with next to nothing to see** are passed over when a random one is chosen (`src/core/worth.c`), about 1 in 40.
 So are mosaics whose colours sweep once round the middle, as the last colour meets the first in a hard line, and
 those of very small cells in colours at random, which look like static, and One line's fine straight lines in black
-and cream, which flicker.
+and cream, which flicker, and Glass lights on paper with outlines on, which a line round every fine ring turns grey.
 How a seed or a link is drawn is the same as ever.
 
 **Splinters** in use from Skifte 1.4 and before keep the picture they had. Linjal shuffled the shards with a sort whose

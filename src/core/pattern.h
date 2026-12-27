@@ -7,6 +7,7 @@
 #include "botanical.h"
 #include "city.h"
 #include "engraving.h"
+#include "glasslights.h"
 #include "growth.h"
 #include "guilloche.h"
 #include "lightbars.h"
@@ -28,7 +29,7 @@ enum Kind {
 	K_PLAID, K_SCALES, K_ARCHES, K_CONFETTI, K_CONTOURS, K_TRUCHET, K_FLOW,
 	K_HEATMAP, K_DITHER, K_INDUSTRIAL, K_SASHIKO, K_RIDGELINES, K_WEAVE, K_ONE_LINE, K_OP_ART, K_CITY, K_PIXEL_LAND,
 	K_GUILLOCHE, K_ENGRAVING, K_BOTANICAL, K_SPECTROGRAM, K_SCANLINES,
-	K_GROWTH, K_SPLIT_COLOR, K_LIGHT_BARS, KIND_COUNT
+	K_GROWTH, K_SPLIT_COLOR, K_LIGHT_BARS, K_GLASS_LIGHTS, KIND_COUNT
 };
 #define OLD_KIND_COUNT (K_WASH + 1)
 #define V13_KIND_COUNT (K_FLOW + 1) /* in Skifte 1.1 to 1.3 */
@@ -207,6 +208,7 @@ typedef struct {
 	Growth growth;
 	SplitColor split;
 	LightBars light_bars;
+	GlassLights glass_lights;
 } Pattern;
 
 typedef struct {
