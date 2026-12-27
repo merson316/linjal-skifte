@@ -591,7 +591,7 @@ function Click-Settings([int[]]$ids) {
 Click-Settings 400, 720, 701 # Only Scenes, and all of Graphic
 Photo (Dialog) 'styles.png'
 $null = [Native]::PostMessage((Dialog), 0x111, 1, 0)
-Check (Until { (Kinds) -eq 'kinds=52161840939008' } 5) "Only these leaves one style, and Select all adds another ($(Kinds))"
+Check (Until { (Kinds) -eq 'kinds=333636817649664' } 5) "Only these leaves one style, and Select all adds another ($(Kinds))"
 $null = [Native]::PostMessage((Dialog), 0x111, 723, 0)
 Start-Sleep 1
 Photo (Dialog) 'only-abstract.png'
@@ -599,7 +599,7 @@ $null = [Native]::PostMessage((Dialog), 0x111, 2, 0)
 function Question { [Native]::FindWindow('#32770', 'Linjal: Skifte') }
 $asked = Until { (Question) -ne 0 } 5
 $null = [Native]::PostMessage((Question), 0x111, 7, 0) # No
-Check ($asked -and (Until { (Dialog) -eq 0 } 10) -and (Kinds) -eq 'kinds=52161840939008') 'and closing without saving takes Only these back'
+Check ($asked -and (Until { (Dialog) -eq 0 } 10) -and (Kinds) -eq 'kinds=333636817649664') 'and closing without saving takes Only these back'
 Click-Settings 700, 701, 702, 703, 1
 Check (Until { (Kinds) -eq 'kinds=562949953421311' } 5) "the four styles are all the patterns ($(Kinds))"
 $null = [Native]::PostMessage((Dialog), 0x111, 2, 0)
