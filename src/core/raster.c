@@ -552,8 +552,8 @@ static Vec turned_by(Vec at, Vec turned) {
 	return (Vec){at.x * turned.x - at.y * turned.y, at.x * turned.y + at.y * turned.x};
 }
 
-/* Pills are small and there can be a hundred lots of them, so only the blocks they're in are gone through. */
-static void sweep_pills(Band *b, const Item *item) {
+/* Small marks can come in a hundred lots, so only the blocks they're in are gone through. */
+static void sweep_blocks(Band *b, const Item *item) {
 	const Ink ink = {item->color.r, item->color.g, item->color.b, 255};
 	const float whole = (float)(item->opacity * item->color.a / 255);
 	const int blocks = b->width / BLOCK + 1;
@@ -583,13 +583,42 @@ static void sweep_pills(Band *b, const Item *item) {
 	}
 }
 
+/* A mark's outlines at each of its places: `across` and `down` are what a step each way of theirs is in pixels. */
+static void draw_shapes(Band *b, const Item *item, const Polys *shape, Vec across, Vec down) {
+	const int blocks = b->width / BLOCK + 1;
+	double rx = 0, ry = 0;
+	for (int i = 0; i < shape->n; i++)
+		for (int k = 0; k < shape->v[i].n; k++) {
+			const Vec p = shape->v[i].p[k];
+			rx = most(fabs(p.x * across.x + p.y * down.x), rx), ry = most(fabs(p.x * across.y + p.y * down.y), ry);
+		}
+	clear_rows(b);
+	for (int i = 0; i < item->spot_count; i++) {
+		const Vec at = {item->spots[i].x * b->scale_x, item->spots[i].y * b->scale_y - b->top};
+		if (at.y + ry <= 0 || at.y - ry >= b->rows || at.x + rx <= 0 || at.x - rx >= b->width) continue;
+		for (int j = 0; j < shape->n; j++) {
+			const Poly *one = &shape->v[j];
+			Vec from = {0, 0};
+			for (int k = -1; k < one->n; k++) {
+				const Vec p = one->p[k < 0 ? one->n - 1 : k], to = {at.x + p.x * across.x + p.y * down.x, at.y + p.x * across.y + p.y * down.y};
+				if (k >= 0) add_side(b, from, to);
+				from = to;
+			}
+		}
+		const int low = (int)fmax(at.x - rx, 0) / BLOCK, high = (int)fmin(at.x + rx + 1, b->width) / BLOCK;
+		for (int row = (int)fmax(at.y - ry, 0); row < b->rows && row < at.y + ry; row++)
+			for (int k = low; k <= high; k++) b->touched[row * blocks + k] = true;
+	}
+	sweep_blocks(b, item);
+}
+
 /* Strokes whose sides are all but straight and whose ends taper. */
 static void draw_pills(Band *b, const Item *item) {
 	enum { MOST_STEPS = 16 };
 	const double near = hypot(item->turned.x, item->turned.y), grown = near > 0 ? near : 1;
-	double rx = item->size / 2 * b->scale_x * grown, ry = item->size * item->stretch / 2 * b->scale_y * grown;
-	const int steps = (int)fmin(fmax(ceil(sqrt(fmin(rx, ry) * 7.5)), 2), MOST_STEPS), n = steps * 4, blocks = b->width / BLOCK + 1;
-	Vec outline[4 * MOST_STEPS], spot[4 * MOST_STEPS];
+	const double rx = item->size / 2 * b->scale_x * grown, ry = item->size * item->stretch / 2 * b->scale_y * grown;
+	const int steps = (int)fmin(fmax(ceil(sqrt(fmin(rx, ry) * 7.5)), 2), MOST_STEPS), n = steps * 4;
+	Vec outline[4 * MOST_STEPS];
 	for (int i = 0; i < steps; i++) {
 		/* A quarter, from the top to the widest, and the same the other ways. */
 		const double t = (double)i / steps, u = 1 - t;
@@ -602,30 +631,21 @@ static void draw_pills(Band *b, const Item *item) {
 	}
 	outline[steps] = (Vec){rx, 0};
 	outline[3 * steps] = (Vec){-rx, 0};
-	if (near > 0) {
-		/* Turned as well, by a crop, they reach as far as the corners of the box they're in. */
-		const Vec way = {item->turned.x / near, item->turned.y / near};
-		for (int k = 0; k < n; k++) outline[k] = turned_by(outline[k], way);
-		const double across = fabs(rx * way.x) + fabs(ry * way.y), down = fabs(rx * way.y) + fabs(ry * way.x);
-		rx = across, ry = down;
-	}
-	clear_rows(b);
-	for (int i = 0; i < item->spot_count; i++) {
-		const Vec at = {item->spots[i].x * b->scale_x, item->spots[i].y * b->scale_y - b->top};
-		if (at.y + ry <= 0 || at.y - ry >= b->rows || at.x + rx <= 0 || at.x - rx >= b->width) continue;
-		for (int k = 0; k < n; k++) spot[k] = (Vec){at.x + outline[k].x, at.y + outline[k].y};
-		for (int k = 0; k < n; k++) add_side(b, spot[k], spot[k + 1 < n ? k + 1 : 0]);
-		const int low = (int)fmax(at.x - rx, 0) / BLOCK, high = (int)fmin(at.x + rx + 1, b->width) / BLOCK;
-		for (int row = (int)fmax(at.y - ry, 0); row < b->rows && row < at.y + ry; row++)
-			for (int k = low; k <= high; k++) b->touched[row * blocks + k] = true;
-	}
-	sweep_pills(b, item);
+	Poly pill = {outline, n};
+	const Polys shape = {&pill, 1, 1};
+	const Vec way = near > 0 ? (Vec){item->turned.x / near, item->turned.y / near} : (Vec){1, 0};
+	draw_shapes(b, item, &shape, way, (Vec){-way.y, way.x});
 }
 
 /* Marks alike, all together: where two meet there's no seam. */
 static void draw_dots(Band *b, const Item *item) {
 	if (item->mark == M_PILL) {
 		draw_pills(b, item);
+		return;
+	}
+	if (item->shape.n) {
+		const Vec way = item->turned.x || item->turned.y ? item->turned : (Vec){1, 0};
+		draw_shapes(b, item, &item->shape, (Vec){way.x * b->scale_x, way.y * b->scale_y}, (Vec){-way.y * b->scale_x, way.x * b->scale_y});
 		return;
 	}
 	double size = item->size, half = size / 2, line = fmax(size * 0.22, 0.5), near = hypot(item->turned.x, item->turned.y);

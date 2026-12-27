@@ -26,8 +26,8 @@ with a message that a newer Skifte will open it, never drawn as a guess.
 Skifte's own Contours keep the names from before version 2: its `V_CONTOUR_MAP` is Linjal's Bands with
 contour lines, and its bands with outlines are Linjal's Outlined (`pattern_linjal_variant`). Every
 setting that only Heat map, Dither or Nu Industrial has is in the lists in `src/core/own.c`, which throws,
-reads and writes them. Sashiko, Ridgelines, Weave, One line, Op art, Isometric city, Pixel land, Guilloche, Engraving, Botanical, Spectrogram, Scanlines, Growth, Split color, Light bars and Glass lights each have files of their own (`src/core/kinds.h`). Letters in Nu Industrial are Linjal's outlines: `tools/make_lettering.mjs` writes
-`src/core/lettering.c`. A pattern that moves is opened as it is when still, and margins, borders and finishes (grain, folds, light over the picture) are left out, which it says.
+reads and writes them. Sashiko, Ridgelines, Weave, One line, Op art, Isometric city, Pixel land, Guilloche, Engraving, Botanical, Spectrogram, Scanlines, Growth, Split color, Light bars, Glass lights and ASCII each have files of their own (`src/core/kinds.h`). Letters in Nu Industrial are Linjal's outlines: `tools/make_lettering.mjs` writes
+`src/core/lettering.c`. ASCII's are cut from the font the same way, by `tools/make_ascii_letters.mjs`. A pattern that moves is opened as it is when still, and margins, borders and finishes (grain, folds, light over the picture) are left out, which it says.
 
 `tests/ref/link-cases.txt` holds links of each version. `link-read.mjs` has Linjal read and draw
 them, and `make test` has Skifte do the same. Its first line is the newest version Linjal makes, so
@@ -69,7 +69,7 @@ older ones, which keep the pictures they've had.
 (`src/core/crop.c`), so it's sharp however near. Dashes or dots that are too fine to draw one by one stay a fainter line in it.
 **Botanical's** breeze and growing are moving parts: a link of one part of the way is drawn as it stands there.
 
-**Light bars'** row ids and **Glass lights'** piece ids have to differ: a link that repeats one is refused, though Linjal opens it.
+**Light bars'** row ids, **Glass lights'** piece ids and **ASCII's** scene ids have to differ: a link that repeats one is refused, though Linjal opens it.
 
 **Glow** reaches a little further than in a browser.
 

@@ -297,6 +297,7 @@ void own_throw(Pattern *p, Rng *rng, bool in_set) {
 	case K_SPLIT_COLOR: p->split = split_color_default(), split_color_throw(p, thrown, rng, in_set); return;
 	case K_LIGHT_BARS: p->light_bars = light_bars_default(), light_bars_throw(p, thrown, rng, in_set); return;
 	case K_GLASS_LIGHTS: p->glass_lights = glass_lights_default(), glass_lights_throw(p, thrown, rng, in_set); return;
+	case K_ASCII: p->ascii = ascii_default(), ascii_throw(p, thrown, rng, in_set); return;
 	default: break;
 	}
 	if (p->kind == K_INDUSTRIAL) {

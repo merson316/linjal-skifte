@@ -20,7 +20,7 @@ static const char *const COLORINGS[] = {"gradient", "palette", "facets", "tiled"
 static const char *const SHAPES[] = {"linear", "radial", "conic", "spiral"};
 static const char *const LINES[] = {"solid", "dashed", "dotted"};
 static const char *const MARKS[] = {"mixed", "strip", "circle", "square", "diamond", "triangle",
-	"hexagon", "star", "cross", "ring", "dash", "split", "half", "pill"};
+	"hexagon", "star", "cross", "ring", "dash", "split", "half", "pill", "character"};
 static const char *const CAPS[] = {"butt", "round", "square"};
 
 static void print_color(Rgba c) { printf(" #%02x%02x%02x%02x", c.r, c.g, c.b, c.a); }
@@ -109,6 +109,7 @@ static void print_options(uint32_t seed, const Pattern *p, enum Age age) {
 		if (p->kind == K_SPLIT_COLOR) split_color_put(&w, p);
 		if (p->kind == K_LIGHT_BARS) light_bars_put(&w, p);
 		if (p->kind == K_GLASS_LIGHTS) glass_lights_put(&w, p);
+		if (p->kind == K_ASCII) ascii_put(&w, p);
 		for (char *at = text; *at; at++)
 			if (strchr("{}[],:\"", *at)) *at = ' ';
 		/* A link has these under shorter names than the kind's. */
@@ -122,7 +123,7 @@ static void print_options(uint32_t seed, const Pattern *p, enum Age age) {
 /* Linjal lists its newer kinds after the first ones, whatever family they're of. */
 static enum Kind listed_kind(int i, enum Age age) {
 	static const enum Kind LATER[] = {K_HEATMAP, K_RIDGELINES, K_DITHER, K_INDUSTRIAL, K_BOTANICAL, K_SASHIKO, K_CITY, K_WEAVE, K_ONE_LINE,
-		K_PIXEL_LAND, K_GUILLOCHE, K_ENGRAVING, K_SPECTROGRAM, K_SCANLINES, K_GROWTH, K_SPLIT_COLOR, K_LIGHT_BARS, K_GLASS_LIGHTS};
+		K_PIXEL_LAND, K_GUILLOCHE, K_ENGRAVING, K_SPECTROGRAM, K_SCANLINES, K_GROWTH, K_SPLIT_COLOR, K_LIGHT_BARS, K_GLASS_LIGHTS, K_ASCII};
 	_Static_assert(sizeof LATER / sizeof *LATER == KIND_COUNT - V13_KIND_COUNT - 1, "all of them are listed");
 	/* Op art is in among the older ones. */
 	enum { OP_ART_AT = 22 };
@@ -406,7 +407,15 @@ static void print_item(const Item *item, double share, enum Kind kind) {
 		double near = hypot(item->turned.x, item->turned.y);
 		printf(" %s %.17g", MARKS[item->mark], item->size * (near > 0 ? near : 1));
 		if (item->mark == M_PILL) printf(" %.17g %s", item->stretch, (const char *[]){"normal", "screen", "multiply"}[item->blend]);
-		printf(" %d %.17g %.17g\n", item->spot_count, sums.x, sums.y);
+		if (item->mark == M_SQUARE && item->shape.n) printf(" %.17g", item->stretch);
+		printf(" %d %.17g %.17g", item->spot_count, sums.x, sums.y);
+		if (item->mark == M_CHARACTER) {
+			/* How much of a square as large as itself it inks, in hundredths. */
+			double ink = 0;
+			for (int i = 0; i < item->shape.n; i++) ink += poly_signed_area(item->shape.v[i]);
+			printf(" %.17g", fabs(ink) * 100 / (item->size * item->size));
+		}
+		printf("\n");
 		return;
 	}
 	if (item->type == I_SPECKS && kind == K_SPECTROGRAM) {
@@ -476,7 +485,8 @@ static void print_blend(enum Blend blend, const Item *item) {
 
 static const Layer *glow_before(const Scene *scene, int item) {
 	for (int i = 0; i < scene->layer_count; i++)
-		if (scene->layers[i].first == item && scene->layers[i].glow_radius > 0) return &scene->layers[i];
+		if (scene->layers[i].glow_radius > 0 && (scene->layers[i].first == item || (scene->items[item].mark == M_CHARACTER &&
+			item > scene->layers[i].first && item < scene->layers[i].first + scene->layers[i].count))) return &scene->layers[i];
 	return NULL;
 }
 
