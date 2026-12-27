@@ -41,6 +41,7 @@ Guide guide_default(void);
 
 /* Throws the settings of the pattern's own kind, if it has any, and what goes with them. `in_set` leaves
  * it the colours it has, where the kind may have some of its own. */
+void own_default(Pattern *pattern);
 void own_throw(Pattern *pattern, Rng *rng, bool in_set);
 
 /* The parts of a throw, for the kinds that are in files of their own. `thrown` goes with the path and

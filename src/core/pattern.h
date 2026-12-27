@@ -15,6 +15,7 @@
 #include "oneline.h"
 #include "opart.h"
 #include "pixelland.h"
+#include "readouts.h"
 #include "ridgelines.h"
 #include "sashiko.h"
 #include "scanlines.h"
@@ -30,7 +31,7 @@ enum Kind {
 	K_PLAID, K_SCALES, K_ARCHES, K_CONFETTI, K_CONTOURS, K_TRUCHET, K_FLOW,
 	K_HEATMAP, K_DITHER, K_INDUSTRIAL, K_SASHIKO, K_RIDGELINES, K_WEAVE, K_ONE_LINE, K_OP_ART, K_CITY, K_PIXEL_LAND,
 	K_GUILLOCHE, K_ENGRAVING, K_BOTANICAL, K_SPECTROGRAM, K_SCANLINES,
-	K_GROWTH, K_SPLIT_COLOR, K_LIGHT_BARS, K_GLASS_LIGHTS, K_ASCII, KIND_COUNT
+	K_GROWTH, K_SPLIT_COLOR, K_LIGHT_BARS, K_GLASS_LIGHTS, K_ASCII, K_READOUTS, KIND_COUNT
 };
 #define OLD_KIND_COUNT (K_WASH + 1)
 #define V13_KIND_COUNT (K_FLOW + 1) /* in Skifte 1.1 to 1.3 */
@@ -48,7 +49,7 @@ enum Line { L_SOLID, L_DASHED, L_DOTTED };
 enum Mark { M_MIXED, M_STRIP, M_CIRCLE, M_SQUARE, M_DIAMOND, M_TRIANGLE, M_HEXAGON, M_STAR, M_CROSS, M_RING,
 	M_DASH, M_SPLIT, M_HALF, /* of Dither alone: as long as it's light, split where there's more to see, and halved across */
 	M_PILL /* a stroke of light, of Scanlines alone: a link can't ask for one */,
-	M_CHARACTER /* and a typed one, of ASCII alone */ };
+	M_CHARACTER /* and a typed one, of ASCII and Readouts alone */ };
 enum Ends { E_AUTO, E_ROUND, E_SQUARE, E_FLAT };
 enum Side { S_CENTER, S_INSIDE, S_OUTSIDE };
 
@@ -64,6 +65,7 @@ enum { V_EVEN, V_TAPERED };
 enum { V_TRAILS, V_ARCS_OVER, V_ORBITS, V_STREETS };
 enum { V_CLOUDS, V_ORBS, V_BALLS, V_RIPPLES, V_SPIRAL, V_MARBLE, V_RIDGES, V_SEA, V_SWEEP };
 enum { V_SHEET, V_POSTER, V_PANELS, V_ICONS, V_TAPE };
+enum { V_CARD_SHEET, V_SINGLE_CARD, V_CARD_STRIP, V_CARD_BOARD };
 enum { V_UP, V_DOWN, V_CLASSIC }; /* the last as Skifte 1.0 had them: only its seeds give it */
 
 #define SET_COUNT 17
@@ -192,26 +194,29 @@ typedef struct {
 	uint32_t seed;
 	double swell, swell_scale; /* of Truchet's arcs, only from a link: 0 and 1 */
 	Finish finish;
-	Dither dither;
-	Heat heat;
-	Industrial industrial;
-	Sashiko sashiko;
-	Ridgelines ridgelines;
-	Weave weave;
-	OneLine one_line;
-	OpArt op_art;
-	City city;
-	PixelLand pixel_land;
-	Guilloche guilloche;
-	Engraving engraving;
-	Botanical botanical;
-	Spectrogram spectrogram;
-	Scanlines scanlines;
-	Growth growth;
-	SplitColor split;
-	LightBars light_bars;
-	GlassLights glass_lights;
-	Ascii ascii;
+	union { /* what only its own kind goes by */
+		Dither dither;
+		Heat heat;
+		Industrial industrial;
+		Sashiko sashiko;
+		Ridgelines ridgelines;
+		Weave weave;
+		OneLine one_line;
+		OpArt op_art;
+		City city;
+		PixelLand pixel_land;
+		Guilloche guilloche;
+		Engraving engraving;
+		Botanical botanical;
+		Spectrogram spectrogram;
+		Scanlines scanlines;
+		Growth growth;
+		SplitColor split;
+		LightBars light_bars;
+		GlassLights glass_lights;
+		Ascii ascii;
+		Readouts readouts;
+	};
 } Pattern;
 
 typedef struct {

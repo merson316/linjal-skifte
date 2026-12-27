@@ -186,6 +186,28 @@ static void every_character_is_drawn(void) {
 		}
 }
 
+/* As many cards as there can be, each full, bent, with as many echoes as a link may have and another instrument under it, are still drawn in seconds. */
+static void reads_nothing_for_ever(void) {
+	for (int instrument = 0; instrument < INSTRUMENTS; instrument++) {
+		Pattern p = pattern_random_of(1, K_READOUTS);
+		Readouts *r = &p.readouts;
+		r->deals_cards = false, r->card_count = MOST_CARDS;
+		r->detail = r->overlap = r->wobble = r->stepped = r->bulge = r->grid_strength = 1, r->captions = 0, r->echo_count = 2, r->echo_step = 0.05, r->zoom = 1;
+		for (int i = 0; i < MOST_CARDS; i++) {
+			r->cards[i] = USUAL_CARD;
+			r->cards[i].instrument = instrument, r->cards[i].reading = i;
+			r->cards[i].x = r->cards[i].y = 0.5, r->cards[i].width = r->cards[i].height = 1;
+		}
+		Arena *arena = arena_new();
+		clock_t start = clock();
+		Scene scene = scene_make(arena, &p, 1920, 1080);
+		double seconds = (double)(clock() - start) / CLOCKS_PER_SEC;
+		if (seconds > SLOWEST) printf("readouts %d: %.1f s\n", instrument, seconds);
+		CHECK(scene.count > 2 && seconds <= SLOWEST);
+		arena_free(arena);
+	}
+}
+
 static uint64_t bits(int count, const enum Kind *kinds) {
 	uint64_t all = 0;
 	for (int i = 0; i < count; i++) all |= (uint64_t)1 << kinds[i];
@@ -194,7 +216,7 @@ static uint64_t bits(int count, const enum Kind *kinds) {
 
 static void every_pattern_has_a_style(void) {
 	const uint64_t scenes = bits(3, (enum Kind[]){K_CITY, K_PIXEL_LAND, K_BOTANICAL});
-	const uint64_t graphic = bits(9, (enum Kind[]){K_OP_ART, K_DITHER, K_INDUSTRIAL, K_HEATMAP, K_ENGRAVING, K_SPECTROGRAM, K_SCANLINES, K_SPLIT_COLOR, K_ASCII});
+	const uint64_t graphic = bits(10, (enum Kind[]){K_OP_ART, K_DITHER, K_INDUSTRIAL, K_HEATMAP, K_ENGRAVING, K_SPECTROGRAM, K_SCANLINES, K_SPLIT_COLOR, K_ASCII, K_READOUTS});
 	const uint64_t fabric = bits(9, (enum Kind[]){K_BRICKS, K_HERRINGBONE, K_CHEVRONS, K_QUILT, K_PLAID, K_SCALES,
 		K_ARCHES, K_WEAVE, K_SASHIKO});
 	CHECK(kinds_of_style(STYLE_SCENES) == scenes);
@@ -210,6 +232,7 @@ int main(void) {
 	lights_no_glass_for_ever();
 	types_nothing_for_ever();
 	every_character_is_drawn();
+	reads_nothing_for_ever();
 	rays_fill_the_picture();
 	keeps_chevrons_few();
 	joins_the_finest_dots();

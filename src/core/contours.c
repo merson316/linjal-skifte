@@ -103,7 +103,7 @@ typedef struct {
 	int columns, rows, pad; /* squares; samples are one more each way */
 	const double *values;
 	double w, h;
-	bool clamps; /* samples outside the box are taken to be on its edge */
+	Vec most; /* samples further than this, or before 0, are taken to be there; unless it's 0 */
 } Grid;
 
 typedef struct {
@@ -116,7 +116,7 @@ typedef struct {
 
 static Vec place_of(const Grid *g, int c, int r) {
 	Vec at = {(c - g->pad) * g->w / (g->columns - g->pad * 2), (r - g->pad) * g->h / (g->rows - g->pad * 2)};
-	return g->clamps ? (Vec){fmin(fmax(at.x, 0), g->w), fmin(fmax(at.y, 0), g->h)} : at;
+	return g->most.x > 0 ? (Vec){fmin(fmax(at.x, 0), g->most.x), fmin(fmax(at.y, 0), g->most.y)} : at;
 }
 
 static int side_across(const Grid *g, int c, int r) { return r * (g->columns + 1) + c; }
@@ -212,7 +212,12 @@ static Contour *contours_at(Arena *arena, const Grid *g, double level, int *coun
 
 Contour *box_contours(Arena *arena, const double *values, int columns, int rows, double w, double h, double level,
 	int *count) {
-	Grid grid = {columns, rows, 1, values, w, h, true};
+	Grid grid = {columns, rows, 1, values, w, h, {w, h}};
+	return contours_at(arena, &grid, level, count);
+}
+
+Contour *step_contours(Arena *arena, const double *values, int columns, int rows, double step, Vec most, double level, int *count) {
+	Grid grid = {columns, rows, 0, values, columns * step, rows * step, most};
 	return contours_at(arena, &grid, level, count);
 }
 

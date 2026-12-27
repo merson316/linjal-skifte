@@ -168,6 +168,8 @@ export const linesOf = (all, w, h) => {
 		const { fill, stroke, opacity, dots, glow } = shape;
 		// And ASCII, whose characters come and go.
 		if (dots.enabled && shape.points.length === 0 && /^(Characters|Backlight) /.test(shape.name)) continue;
+		// And Readouts, whose instruments may have nothing to draw in one of their colors.
+		if (shape.points.length === 0 && /^(Lines|Dots|Type .|Card|Sector|Swept area|Body|Middle|Seam|Opening|Moons|Tonight's|Glass|Bob|Pointer|Peak|Peak's middle)$/.test(shape.name)) continue;
 		if (glow.enabled) lines.push(["glow", glow.radius, glow.strength]);
 		if (dots.enabled) {
 			lines.push(["dots", full(dots.color), dots.shape, dots.size, ...(dots.shape === "pill" ? [dots.stretch, shape.blend] : dots.shape === "square" && dots.stretch !== undefined ? [dots.stretch] : []), shape.points.length,
@@ -213,7 +215,7 @@ export const linesOf = (all, w, h) => {
 		}
 		if (stroke.enabled) {
 			const sides = partsOf(shape).flatMap(({ spots, to }) => spots.map((a, i) => [a, spots[i + 1] ?? to]));
-			lines.push([...blended, "line", opacity, stroke.width, stroke.cap, stroke.dashLength, stroke.dashGap,
+			lines.push([...blended, "line", opacity, stroke.width, stroke.cap, stroke.dashLength, stroke.dashGap || (shape.name === "Lines" ? stroke.dashLength : 0),
 				stroke.widthProfile.length, ...(stroke.paint.kind !== "solid" && (shape.seen || !isRamp(stroke.paint)) ? paintOf(shape, stroke.paint) : stroke.paint.kind === "linear"
 					? [stroke.paint.gradientAngle, ...stroke.paint.stops.map((stop) => full(stop.color))] : [full(stroke.paint.color)]),
 				...sums(sides)]);

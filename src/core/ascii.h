@@ -31,7 +31,7 @@ typedef struct {
 
 extern const AsciiPart USUAL_ASCII_PART;
 
-/* The characters of a keyboard, and their outlines one after another: 1,000 units to a character's height, y down, from
+/* The characters of a keyboard, ~ for a degree sign and ^ for a times sign, and their outlines one after another: 1,000 units to a character's height, y down, from
  * the middle of its cell. Steps are as in lettering.h. First comes the bold one, and after its end how much further on
  * each point of the thin one lies, from how much the one before did; or, where the end has 1 in it, the thin one whole. */
 extern const char ASCII_TYPED[];
