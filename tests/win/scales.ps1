@@ -162,7 +162,7 @@ foreach ($scale in 100, 125, 150, 175) {
             $photo.Dispose()
         }
     }
-    Check ($seen.Count -eq 44 -and $blank.Count -eq 0) "its $($seen.Count) tiles have pictures at $scale% (blank: $blank)"
+    Check ($seen.Count -eq 47 -and $blank.Count -eq 0) "its $($seen.Count) tiles have pictures at $scale% (blank: $blank)"
     # Scrolling moves what's on the screen: it has to be as if all were painted again.
     $stale = @()
     foreach ($page in 401, 404, 400) {

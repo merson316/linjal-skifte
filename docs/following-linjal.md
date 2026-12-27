@@ -1,7 +1,7 @@
 # Following Linjal
 
 Skifte's patterns are a port of Linjal's, as they were at the commit in `tests/ref/PIN`. The files in
-`tests/fixtures` are that commit's own output, and `make test` compares Skifte with them. (Those named `old-*`, `v1-*`, `v13-*`, `v14-*`, `v15-*` and `v16-*` are what earlier versions
+`tests/fixtures` are that commit's own output, and `make test` compares Skifte with them. (Those named `old-*`, `v1-*`, `v13-*`, `v14-*`, `v15-*`, `v16-*` and `v17-*` are what earlier versions
 gave, whose seeds are still in use.) `tests/look` draws some seeds with both and says how far apart the
 pictures are, which is the only check of glow and the like. (Mosaics differ there: Skifte strays its
 cells' colours by numbers of its own.)
@@ -18,7 +18,7 @@ Linjal's links say which version of its patterns they were made for (`"v"`), and
 as that version did, by taking it up one version at a time. Skifte draws as the Linjal in `PIN`
 does (`LINK_VERSION_FOLLOWED` in `src/core/link.h`), writes that version in its own links, and
 reads links up to `LINK_VERSION_READ`, taking each newer version's change back in `pattern_from`.
-Versions 5 to 13 and 15 to 17 only added kinds; 14 has each wave of Ridgelines say its own height,
+Versions 5 to 13 and 15 to 21 only added kinds, marks and settings; 14 has each wave of Ridgelines say its own height,
 where older ones shared one out (`ridgelines_from` takes them up).
 A link that's newer than that, or names a kind, style or other name Skifte doesn't know, is refused
 with a message that a newer Skifte will open it, never drawn as a guess.
@@ -26,7 +26,7 @@ with a message that a newer Skifte will open it, never drawn as a guess.
 Skifte's own Contours keep the names from before version 2: its `V_CONTOUR_MAP` is Linjal's Bands with
 contour lines, and its bands with outlines are Linjal's Outlined (`pattern_linjal_variant`). Every
 setting that only Heat map, Dither or Nu Industrial has is in the lists in `src/core/own.c`, which throws,
-reads and writes them. Sashiko, Ridgelines, Weave, One line, Op art, Isometric city, Pixel land, Guilloche, Engraving, Botanical, Spectrogram and Scanlines each have files of their own (`src/core/kinds.h`). Letters in Nu Industrial are Linjal's outlines: `tools/make_lettering.mjs` writes
+reads and writes them. Sashiko, Ridgelines, Weave, One line, Op art, Isometric city, Pixel land, Guilloche, Engraving, Botanical, Spectrogram, Scanlines, Growth, Split color and Light bars each have files of their own (`src/core/kinds.h`). Letters in Nu Industrial are Linjal's outlines: `tools/make_lettering.mjs` writes
 `src/core/lettering.c`. A pattern that moves is opened as it is when still, and margins, borders and finishes (grain, folds, light over the picture) are left out, which it says.
 
 `tests/ref/link-cases.txt` holds links of each version. `link-read.mjs` has Linjal read and draw
@@ -63,11 +63,13 @@ weaves or 1,100 numbers of its own is refused. No seed gives any of these.
 **Dashes that a line's end cuts short** are flat in Sashiko, Ridgelines, Weave and One line, as in Linjal, and rounded in the
 older ones, which keep the pictures they've had.
 
-**Ridgelines' Waves and rims** are only in links: no seed throws them, in Linjal or in Skifte.
+**Ridgelines' Waves and rims, and arcs that swell in Truchet,** are only in links: no seed throws them, in Linjal or in Skifte.
 
 **A crop** (a part of the pattern nearer, turned and moved) is only in links too. The finished scene is moved, not its pixels
 (`src/core/crop.c`), so it's sharp however near. Dashes or dots that are too fine to draw one by one stay a fainter line in it.
 **Botanical's** breeze and growing are moving parts: a link of one part of the way is drawn as it stands there.
+
+**Light bars'** row ids have to differ: a link that repeats one is refused, though Linjal opens it.
 
 **Glow** reaches a little further than in a browser.
 
