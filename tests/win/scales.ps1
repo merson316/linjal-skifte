@@ -83,6 +83,20 @@ public static class Screen {
     public static int Colors(Rectangle at) {
         using (var b = Take(at)) return new HashSet<int>(Pixels(b, new Rectangle(Point.Empty, at.Size))).Count;
     }
+    [DllImport("user32.dll")] static extern bool RedrawWindow(IntPtr window, IntPtr part, IntPtr region, uint how);
+    // How many pixels of a window change when all of it is painted again.
+    public static int Stale(IntPtr window) {
+        var at = Of(window); var all = new Rectangle(Point.Empty, at.Size); int stale = 0;
+        using (var before = Take(at)) {
+            RedrawWindow(window, IntPtr.Zero, IntPtr.Zero, 0x1 | 0x80 | 0x100);
+            System.Threading.Thread.Sleep(150);
+            using (var after = Take(at)) {
+                int[] a = Pixels(before, all), b = Pixels(after, all);
+                for (int i = 0; i < a.Length; i++) if (((a[i] ^ b[i]) & 0xffffff) != 0) stale++;
+            }
+        }
+        return stale;
+    }
     // How often a part of the screen changes in the time after the mouse is moved or its wheel turned.
     public static int Changes(Rectangle at, Rectangle part, int x, int y, int wheel, int ms, string file) {
         var frames = new List<Bitmap>(); int[] last = null; int changes = 0;
@@ -149,6 +163,25 @@ foreach ($scale in 100, 125, 150, 175) {
         }
     }
     Check ($seen.Count -eq 44 -and $blank.Count -eq 0) "its $($seen.Count) tiles have pictures at $scale% (blank: $blank)"
+    # Scrolling moves what's on the screen: it has to be as if all were painted again.
+    $stale = @()
+    foreach ($page in 401, 404, 400) {
+        $null = [Screen]::PostMessage((Dialog), 0x111, $page, 0)
+        Start-Sleep -Milliseconds 300
+        foreach ($wheel in 3600, -120, -47, -7, -333, 61, -3600, 95) {
+            1..3 | ForEach-Object { [Screen]::mouse_event(0x800, 0, 0, $wheel, 0) }
+            Start-Sleep -Milliseconds 150
+            $stale += [Screen]::Stale($scroller)
+        }
+    }
+    Check (($stale | Measure-Object -Sum).Sum -eq 0) "what is scrolled leaves nothing behind at $scale% ($stale)"
+    1..20 | ForEach-Object { [Screen]::mouse_event(0x800, 0, 0, 120, 0) }
+    Start-Sleep -Milliseconds 300
+    $before = [Screen]::Of([Screen]::GetDlgItem($scroller, 600)).Y
+    1..120 | ForEach-Object { $null = [Screen]::PostMessage($scroller, 0x20a, -65536, 0) } # Windows loses some of the mouse's own
+    Start-Sleep -Milliseconds 300
+    $moved = $before - [Screen]::Of([Screen]::GetDlgItem($scroller, 600)).Y
+    Check ([Math]::Abs($moved - 60 * $scale / 100) -le 1) "the smallest steps of a touchpad add up at $scale% ($moved)"
     1..20 | ForEach-Object { [Screen]::mouse_event(0x800, 0, 0, 120, 0) }
     Start-Sleep 1
     $null = [Screen]::SetCursorPos(1, 1)

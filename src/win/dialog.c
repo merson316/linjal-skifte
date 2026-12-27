@@ -248,6 +248,7 @@ static void start_artist(void) {
 	InitializeCriticalSection(&artist.lock);
 	artist.wake = CreateEventW(NULL, FALSE, FALSE, NULL);
 	artist.thread = CreateThread(NULL, 0, draw_pictures, dialog.window, 0, NULL);
+	SetThreadPriority(artist.thread, THREAD_PRIORITY_BELOW_NORMAL); /* the window goes first */
 }
 
 static void stop_artist(void) {
@@ -1009,17 +1010,28 @@ static void scroll_to(int value) {
 	if (value > most) value = most;
 	if (value < 0) value = 0;
 	if (value == dialog.scroll[page]) return;
+	/* What's on the screen moves, and only what comes into view is painted, once there's nothing else to
+	 * do: a touchpad sends many small steps. The scroll bar stays where it is. */
+	RECT rest, bar;
+	GetClientRect(dialog.scroller, &rest);
+	bar = rest;
+	bar.left = rest.right -= px(20);
+	ScrollWindowEx(dialog.scroller, 0, dialog.scroll[page] - value, NULL, &rest, NULL, NULL, SW_SCROLLCHILDREN | SW_INVALIDATE);
+	InvalidateRect(dialog.scroller, &bar, FALSE);
 	dialog.scroll[page] = value;
-	SendMessageW(dialog.scroller, WM_SETREDRAW, FALSE, 0);
-	for (int i = 0; i < dialog.count; i++)
-		if (dialog.controls[i].page == page) place(&dialog.controls[i]);
-	SendMessageW(dialog.scroller, WM_SETREDRAW, TRUE, 0);
-	RedrawWindow(dialog.scroller, NULL, NULL, RDW_INVALIDATE | RDW_ALLCHILDREN | RDW_UPDATENOW);
 	if (page == P_GALLERY) want_more_gallery();
 }
 
 static void scroll_by(int pixels) {
 	if (scrolls(dialog.page)) scroll_to(dialog.scroll[dialog.page] + pixels);
+}
+
+/* A touchpad turns the wheel by less than a pixel at times: what's left counts with the next. */
+static void on_wheel(WPARAM w) {
+	static int left;
+	left -= GET_WHEEL_DELTA_WPARAM(w) * px(60);
+	scroll_by(left / WHEEL_DELTA);
+	left %= WHEEL_DELTA;
 }
 
 /* Brings a control that has the focus into view, with its group's heading if that fits. */
@@ -1120,7 +1132,7 @@ static LRESULT CALLBACK on_scroller(HWND window, UINT message, WPARAM w, LPARAM 
 		if (((NMHDR *)l)->code == NM_CUSTOMDRAW) return custom_draw((const NMCUSTOMDRAW *)l);
 		break;
 	case WM_COMMAND: on_command(LOWORD(w), HIWORD(w)); return 0;
-	case WM_MOUSEWHEEL: scroll_by(-GET_WHEEL_DELTA_WPARAM(w) * px(60) / WHEEL_DELTA); return 0;
+	case WM_MOUSEWHEEL: on_wheel(w); return 0;
 	case WM_LBUTTONDOWN:
 		if (!scroll_thumb(&thumb) || x < thumb.left - px(6)) return 0;
 		if (y >= thumb.top && y < thumb.bottom) {
@@ -2235,7 +2247,7 @@ static INT_PTR CALLBACK on_message(HWND window, UINT message, WPARAM w, LPARAM l
 		return TRUE;
 	case WM_CLOSE: close_window(); return TRUE;
 	case WM_COMMAND: on_command(LOWORD(w), HIWORD(w)); return TRUE;
-	case WM_MOUSEWHEEL: scroll_by(-GET_WHEEL_DELTA_WPARAM(w) * px(60) / WHEEL_DELTA); return TRUE;
+	case WM_MOUSEWHEEL: on_wheel(w); return TRUE;
 	case WM_HSCROLL: slid((HWND)l); return TRUE;
 	case WM_CONTEXTMENU: show_menu((HWND)w, l); return TRUE;
 	case PICTURE: keep_picture(w, (uint32_t *)l); return TRUE;
