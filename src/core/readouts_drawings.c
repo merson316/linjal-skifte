@@ -1,4 +1,3 @@
-#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -18,14 +17,6 @@ static double reach_in(const Room *box) { return fmin(box->width, box->height) /
 static Vec out_from(Vec at, double angle, double far) { return (Vec){at.x + cos(angle) * far, at.y + sin(angle) * far}; }
 static double in_degrees(double angle) { return angle * 180 / M_PI; }
 
-__attribute__((format(printf, 3, 4))) static void say(Fact *fact, const char *label, const char *format, ...) {
-	va_list values;
-	va_start(values, format);
-	const bool is_live = *format == '!'; /* it changes as the instrument moves */
-	vsnprintf(fact->value, sizeof fact->value, format + is_live, values);
-	va_end(values);
-	fact->label = label, fact->is_live = is_live;
-}
 /* So that none is below 0 only by a hair. */
 static double hundredths(double x) { return fabs(x) < 0.005 ? 0 : x; }
 static double tenths(double x) { return fabs(x) < 0.05 ? 0 : x; }

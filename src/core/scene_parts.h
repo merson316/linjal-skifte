@@ -80,6 +80,7 @@ void add_light_bars(Maker *m);
 void add_glass_lights(Maker *m);
 void add_ascii(Maker *m);
 void add_readouts(Maker *m);
+void add_figures(Maker *m);
 
 /* The outline of a character `size` tall round 0, 0: one of ASCII_TYPED, or of those that ASCII draws. */
 Polys character_outline(Maker *m, char letter, bool is_bold, double size);

@@ -764,3 +764,25 @@ double letters_width(const char *text, int font, double spacing) {
 	}
 	return fmax(x - spacing, 0);
 }
+
+double letter_cut(Arena *arena, char letter, int font, int pieces, Polys *out) {
+	Glyphs *glyphs = arena_alloc(arena, sizeof *glyphs);
+	const char text[2] = {letter};
+	const Loops loops = letters_of(arena, glyphs, text, font, 0);
+	for (int i = 0; i < loops.n; i++) {
+		const Loop *loop = &loops.v[i];
+		Vec *spots = arena_alloc(arena, (size_t)(loop->n * pieces) * sizeof *spots);
+		int n = 0;
+		for (int k = 0; k < loop->n; k++) {
+			const Node *a = &loop->v[k], *b = &loop->v[(k + 1) % loop->n];
+			const Vec c1 = {a->at.x + a->out.x, a->at.y + a->out.y}, c2 = {b->at.x + b->into.x, b->at.y + b->into.y};
+			for (int j = 0; j < (a->has_out ? pieces : 1); j++) {
+				const double t = (double)j / pieces, u = 1 - t;
+				spots[n++] = (Vec){u * u * u * a->at.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * b->at.x,
+					u * u * u * a->at.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * b->at.y};
+			}
+		}
+		polys_add(arena, out, spots, n);
+	}
+	return letters_width(text, font, 0);
+}

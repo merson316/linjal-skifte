@@ -105,4 +105,9 @@ void readouts_throw(Pattern *pattern, uint32_t thrown, Rng *rng, bool in_set);
 enum LinkRead readouts_from(const Members *top, Pattern *pattern);
 void readouts_put(Writer *w, const Pattern *pattern);
 
+Figures figures_default(void);
+void figures_throw(Pattern *pattern, Rng *rng, bool in_set); /* all of it at once */
+enum LinkRead figures_from(const Members *top, Pattern *pattern);
+void figures_put(Writer *w, const Pattern *pattern);
+
 #endif

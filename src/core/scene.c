@@ -235,7 +235,7 @@ void add_outlined(Maker *m, const Item *filled) {
 	enum Side side = m->p->finish.side;
 	if (side != S_OUTSIDE) *add_item(m, I_FILL, (Rgba){0}) = *filled;
 	/* Arches that touch are one shape, with no line between them; what's seen of a city's houses is in pieces. */
-	int how = m->p->kind == K_ARCHES ? T_DROP_SHARED : m->p->kind == K_CITY || m->p->kind == K_GLASS_LIGHTS || m->p->kind == K_READOUTS ? T_APART : 0;
+	int how = m->p->kind == K_ARCHES ? T_DROP_SHARED : m->p->kind == K_CITY || m->p->kind == K_GLASS_LIGHTS || m->p->kind == K_READOUTS || m->p->kind == K_FIGURES ? T_APART : 0;
 	Item *line = add_lines(m, filled->shape, how, outline_color(m->p), m->p->line_width);
 	line->opacity *= filled->paint || filled->grain ? 1 : filled->opacity;
 	if (side != S_CENTER) line->width *= 2;
@@ -612,9 +612,10 @@ Scene scene_make(Arena *arena, const Pattern *pattern, double w, double h) {
 	case K_GLASS_LIGHTS: add_glass_lights(&m); break;
 	case K_ASCII: add_ascii(&m); break;
 	case K_READOUTS: add_readouts(&m); break;
+	case K_FIGURES: add_figures(&m); break;
 	default: add_mesh(&m);
 	}
-	if (own.has_lines && pattern_takes_outlines(&own) && own.kind != K_BOTANICAL && own.kind != K_LIGHT_BARS && own.kind != K_GLASS_LIGHTS && own.kind != K_ASCII && own.kind != K_READOUTS) add_outlines(&m);
+	if (own.has_lines && pattern_takes_outlines(&own) && own.kind != K_BOTANICAL && own.kind != K_LIGHT_BARS && own.kind != K_GLASS_LIGHTS && own.kind != K_ASCII && own.kind != K_READOUTS && own.kind != K_FIGURES) add_outlines(&m);
 	end_layer(&m);
 	/* Older ones keep the pictures they've had. */
 	for (int i = 0; own.kind >= V16_KIND_COUNT && i < m.scene.count; i++) m.scene.items[i].cuts_dashes = true;

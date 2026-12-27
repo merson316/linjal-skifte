@@ -27,5 +27,6 @@ typedef struct {
 } Readouts;
 
 extern const ReadoutCard USUAL_CARD;
+extern const char *const CARD_FRAMES[6], *const CARD_GROUNDS[3];
 
 #endif

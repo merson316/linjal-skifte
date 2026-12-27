@@ -149,8 +149,8 @@ foreach ($scale in 100, 125, 150, 175) {
     foreach ($turn in 0..7) {
         if ($turn) { 1..3 | ForEach-Object { [Screen]::mouse_event(0x800, 0, 0, -120, 0) } }
         Start-Sleep -Milliseconds 700
-        foreach ($kind in 0..49) {
-            $tile = [Screen]::Of([Screen]::GetDlgItem($scroller, 600 + $kind))
+        foreach ($kind in 0..50) {
+            $tile = [Screen]::Of([Screen]::GetDlgItem($scroller, 550 + $kind))
             if ($tile.Bottom -gt $view.Bottom -or $tile.Top -lt $view.Top -or $seen[$kind]) { continue }
             $seen[$kind] = $true
             $middle = New-Object Drawing.Rectangle ($tile.X + $tile.Width / 4), ($tile.Y + $tile.Height / 4), ($tile.Width / 2), ($tile.Height / 3)
@@ -162,7 +162,7 @@ foreach ($scale in 100, 125, 150, 175) {
             $photo.Dispose()
         }
     }
-    Check ($seen.Count -eq 50 -and $blank.Count -eq 0) "its $($seen.Count) tiles have pictures at $scale% (blank: $blank)"
+    Check ($seen.Count -eq 51 -and $blank.Count -eq 0) "its $($seen.Count) tiles have pictures at $scale% (blank: $blank)"
     # Scrolling moves what's on the screen: it has to be as if all were painted again.
     $stale = @()
     foreach ($page in 401, 404, 400) {
@@ -177,19 +177,19 @@ foreach ($scale in 100, 125, 150, 175) {
     Check (($stale | Measure-Object -Sum).Sum -eq 0) "what is scrolled leaves nothing behind at $scale% ($stale)"
     1..20 | ForEach-Object { [Screen]::mouse_event(0x800, 0, 0, 120, 0) }
     Start-Sleep -Milliseconds 300
-    $before = [Screen]::Of([Screen]::GetDlgItem($scroller, 600)).Y
+    $before = [Screen]::Of([Screen]::GetDlgItem($scroller, 550)).Y
     1..120 | ForEach-Object { $null = [Screen]::PostMessage($scroller, 0x20a, -65536, 0) } # Windows loses some of the mouse's own
     Start-Sleep -Milliseconds 300
-    $moved = $before - [Screen]::Of([Screen]::GetDlgItem($scroller, 600)).Y
+    $moved = $before - [Screen]::Of([Screen]::GetDlgItem($scroller, 550)).Y
     Check ([Math]::Abs($moved - 60 * $scale / 100) -le 1) "the smallest steps of a touchpad add up at $scale% ($moved)"
     1..20 | ForEach-Object { [Screen]::mouse_event(0x800, 0, 0, 120, 0) }
     Start-Sleep 1
     $null = [Screen]::SetCursorPos(1, 1)
     Start-Sleep 1
     foreach ($kind in 0, 1) {
-        $tile = [Screen]::Of([Screen]::GetDlgItem($scroller, 600 + $kind))
+        $tile = [Screen]::Of([Screen]::GetDlgItem($scroller, 550 + $kind))
         $tick = [Screen]::Of([Screen]::GetDlgItem($scroller, 200 + $kind))
-        if ($kind -eq 0) { Write-Host "---  regions: tile $([Screen]::Region([Screen]::GetDlgItem($scroller, 600))), tick $([Screen]::Region([Screen]::GetDlgItem($scroller, 200)))" }
+        if ($kind -eq 0) { Write-Host "---  regions: tile $([Screen]::Region([Screen]::GetDlgItem($scroller, 550))), tick $([Screen]::Region([Screen]::GetDlgItem($scroller, 200)))" }
         $middle = New-Object Drawing.Rectangle ($tick.X + $tick.Width / 3), ($tick.Y + $tick.Height / 3), ($tick.Width / 4), ($tick.Height / 4)
         $x = [int]($tile.X + $tile.Width / 3); $y = [int]($tile.Y + $tile.Height / 2)
         $first = [Screen]::Changes($tile, $middle, $x, $y, 0, 700, "$pictures\hover-$scale-$kind-on.png")

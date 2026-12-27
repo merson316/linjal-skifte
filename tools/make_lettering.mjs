@@ -2,7 +2,8 @@
 // node tools/make_lettering.mjs (after tests/ref/setup.sh)
 import { writeFileSync } from "node:fs";
 import { LETTERING } from "../reference/linjal/src/doc/starters/lettering.ts";
-const wanted = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-./";
+// The plain one is only for the words of Figures.
+const wanted = (font) => (font === "plain" ? "ABCDEFGHIKLMNOPQRSTUVWXYZ" : "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-./");
 const tenths = (number) => {
 	const tens = Math.round(number * 10);
 	if (tens / 10 !== Number(number)) throw new Error(`${number} is finer than a tenth`);
@@ -17,10 +18,10 @@ const add = (number, way) => {
 };
 let text = "/* Written by tools/make_lettering.mjs from Linjal's starters/lettering.ts: don't edit by hand. */\n";
 text += '#include "lettering.h"\n\nconst Font FONTS[FONT_COUNT] = {\n';
-for (const font of ["poster", "grotesk", "mono"]) {
+for (const font of ["poster", "grotesk", "mono", "plain"]) {
 	const { capHeight, glyphs } = LETTERING[font];
 	text += `\t[FONT_${font.toUpperCase()}] = {${tenths(capHeight)}, {\n`;
-	for (const letter of wanted) {
+	for (const letter of wanted(font)) {
 		text += `\t\t['${letter}' - FIRST_LETTER] = {${tenths(glyphs[letter].advance)}, ${steps.length}},\n`;
 		let at = [0, 0];
 		for (const [, command, rest] of glyphs[letter].d.matchAll(/([A-Z])([^A-Z]*)/g)) {

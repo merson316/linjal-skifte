@@ -1,6 +1,8 @@
+#include <stdarg.h>
+#include <stdio.h>
 #include <string.h>
 
-#include "readouts_parts.h"
+#include "cards.h"
 
 static double rounded(double x) { return js_round(x * 1000) / 1000 + 0.0; }
 
@@ -21,7 +23,7 @@ static Gathered *gathered(Pen *pen, Gatherings *in, const Gathered *like) {
 }
 
 static Vec bent(const Bend *bend, Vec at) {
-	const Readouts *own = bend->own;
+	const Bends *own = &bend->by;
 	Vec p = at;
 	for (int i = 0; own->wobble > 0 && i < 5; i++) {
 		const double by = sin((at.x * bend->shakes[i].cos + at.y * bend->shakes[i].sin) * bend->shakes[i].often + bend->shakes[i].from);
@@ -33,6 +35,10 @@ static Vec bent(const Bend *bend, Vec at) {
 		/* What's by the rim stays there; what's inside is drawn out from the middle, or in to it. */
 		const double grown = own->bulge == 0 ? 1 : pow(fmax(far, 1e-6), -own->bulge * 0.45 * (1 - far)), c = cos(by) * grown, s = sin(by) * grown;
 		p = (Vec){bend->middle.x + dx * c - dy * s, bend->middle.y + dx * s + dy * c};
+	}
+	if (own->sliced != 0) {
+		const double strip = floor(((p.y - bend->middle.y) / bend->reach / 2 + 0.5) * own->slice_count);
+		p.x += bend->slices[(int)between(strip, 0, own->slice_count - 1)] * own->sliced * bend->reach;
 	}
 	if (own->stepped > 0) {
 		p.x = bend->middle.x + js_round((p.x - bend->middle.x) / bend->step) * bend->step;
@@ -54,6 +60,22 @@ static void bend_spots(Pen *pen, const Vec **spots, int *count, bool closed) {
 	}
 	if (!closed) path_add(pen->m, path, bent(pen->bend, (*spots)[*count - 1]));
 	*spots = path->p, *count = path->n;
+}
+
+static Vec turned(const Turned *by, Vec at) {
+	const double x = at.x - by->middle.x, y = at.y - by->middle.y, c = by->cos * by->scale, s = by->sin * by->scale;
+	return (Vec){by->middle.x + x * c - y * s, by->middle.y + x * s + y * c};
+}
+
+/* Where it lies on the paper: turned with it, and then bent. */
+static void lay_spots(Pen *pen, const Vec **spots, int *count, bool closed) {
+	if (pen->turned) {
+		pen->laid.n = 0;
+		for (int i = 0; i < *count; i++) path_add(pen->m, &pen->laid, turned(pen->turned, (*spots)[i]));
+		*spots = pen->laid.p;
+	}
+	bend_spots(pen, spots, count, closed);
+	pen->work += *count;
 }
 
 static bool is_shown(const Room *w, Vec at, double reach) {
@@ -88,12 +110,13 @@ static bool inside_of(Vec a, Vec b, const Room *w, double *from, double *to) {
 }
 
 void pen_line(Pen *pen, const Vec *spots, int count, Rgba color, double width, double dash, int how) {
+	width = fmin(width, 200);
 	Gathered *into = gathered(pen, &pen->drawn, &(Gathered){.what = GATHERED_LINES, .areas = pen->areas, .how = how & ~PEN_CLOSED, .color = color,
 		.size = rounded(width), .dash = rounded(dash * width)});
 	const bool closed = how & PEN_CLOSED;
 	const Room *w = pen->window;
 	if (!count) return;
-	bend_spots(pen, &spots, &count, closed);
+	lay_spots(pen, &spots, &count, closed);
 	bool whole = true;
 	for (int i = 0; i < count && whole; i++) whole = is_shown(w, spots[i], 0);
 	if (whole) {
@@ -120,8 +143,13 @@ void pen_area(Pen *pen, Rgba color) {
 	gathered(pen, &pen->drawn, &(Gathered){.what = GATHERED_AREA, .areas = pen->areas, .color = color});
 }
 
-void pen_outline(Pen *pen, const Vec *spots, int count) {
-	bend_spots(pen, &spots, &count, true);
+void pen_two(Pen *pen, double x1, double y1, double x2, double y2, Rgba color, double width) {
+	pen_line(pen, (Vec[]){{x1, y1}, {x2, y2}}, 2, color, width, 0, 0);
+}
+
+/* Holes run the other way round. */
+static void add_side(Pen *pen, const Vec *spots, int count, bool is_hole) {
+	lay_spots(pen, &spots, &count, true);
 	/* A cut copies what it's given, so that may be anyone's. */
 	Poly left = {(Vec *)(uintptr_t)spots, count};
 	const Room *w = pen->window;
@@ -133,8 +161,14 @@ void pen_outline(Pen *pen, const Vec *spots, int count) {
 	Polys *outlines = &pen->drawn.v[pen->drawn.n - 1].outlines;
 	polys_add(pen->m->arena, outlines, left.p, left.n);
 	Vec *kept = outlines->v[outlines->n - 1].p;
-	for (int i = 0; i < left.n; i++) kept[i] = (Vec){rounded(kept[i].x), rounded(kept[i].y)};
+	const bool turns = (poly_signed_area(left) < 0) != is_hole;
+	for (int i = 0; i < left.n; i++) {
+		const Vec at = left.p[turns ? left.n - 1 - i : i];
+		kept[i] = (Vec){rounded(at.x), rounded(at.y)};
+	}
 }
+void pen_outline(Pen *pen, const Vec *spots, int count) { add_side(pen, spots, count, false); }
+void pen_hole(Pen *pen, const Vec *spots, int count) { add_side(pen, spots, count, true); }
 
 static Gathered *dots_of(Pen *pen, Rgba color, double most, int step, int steps) {
 	return gathered(pen, &pen->drawn, &(Gathered){.what = GATHERED_DOTS, .areas = pen->areas, .color = color,
@@ -148,6 +182,7 @@ void pen_dots(Pen *pen, Rgba color, double most, int steps) {
 void pen_dot(Pen *pen, Vec at, double share, Rgba color, double most, int steps) {
 	pen_dots(pen, color, most, steps);
 	const int step = (int)js_round(share * steps) - 1;
+	if (pen->turned) at = turned(pen->turned, at);
 	if (pen->bend) at = bent(pen->bend, at);
 	if (step < 0 || !is_shown(pen->window, at, most * share / 2)) return;
 	path_add(pen->m, &dots_of(pen, color, most, step < steps ? step : steps - 1, steps)->spots, (Vec){rounded(at.x), rounded(at.y)});
@@ -205,4 +240,13 @@ int arc_of(Vec *out, Vec at, double rx, double ry, double from, double to, int p
 		out[i] = (Vec){at.x + cos(angle) * rx, at.y + sin(angle) * ry};
 	}
 	return count;
+}
+
+void say(Fact *fact, const char *label, const char *format, ...) {
+	va_list values;
+	va_start(values, format);
+	const bool is_live = *format == '!'; /* it changes as the instrument moves */
+	vsnprintf(fact->value, sizeof fact->value, format + is_live, values);
+	va_end(values);
+	fact->label = label, fact->is_live = is_live;
 }
