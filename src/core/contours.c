@@ -11,11 +11,11 @@
 
 Noise noise_make(Arena *arena, double seed, double scale, double roughness) {
 	Noise noise = {arena_alloc(arena, SIDE * SIDE * sizeof(double)), fmax(scale, 1),
-		0.25 + roughness * 0.35, 0, {{0, 0}}};
+		{0}, 0, {{0, 0}}};
 	Rng rng = rng_make(seed * 92821 + 3);
 	for (int i = 0; i < SIDE * SIDE; i++) noise.values[i] = rng_next(&rng);
-	double gain = 1;
-	for (int i = 0; i < OCTAVES; i++, gain *= noise.gain) noise.whole += gain;
+	/* As powers: multiplied on, the last digit differs, and what grows by it goes another way. */
+	for (int i = 0; i < OCTAVES; i++) noise.whole += noise.share[i] = pow(0.25 + roughness * 0.35, i);
 	return noise;
 }
 
@@ -40,10 +40,10 @@ static double noise_once(const Noise *noise, double x, double y) {
 }
 
 double noise_at(const Noise *noise, double x, double y) {
-	double sum = 0, gain = 1, fine = 1 / noise->scale;
+	double sum = 0, fine = 1 / noise->scale;
 	/* Each octave is moved a little so their grids don't line up. */
-	for (int i = 0; i < OCTAVES; i++, gain *= noise->gain, fine *= 2)
-		sum += noise_once(noise, x * fine + i * 31.7 + noise->drift[i].x, y * fine - i * 17.3 + noise->drift[i].y) * gain;
+	for (int i = 0; i < OCTAVES; i++, fine *= 2)
+		sum += noise_once(noise, x * fine + i * 31.7 + noise->drift[i].x, y * fine - i * 17.3 + noise->drift[i].y) * noise->share[i];
 	return sum / noise->whole;
 }
 
@@ -104,6 +104,7 @@ typedef struct {
 	const double *values;
 	double w, h;
 	Vec most; /* samples further than this, or before 0, are taken to be there; unless it's 0 */
+	bool is_centered; /* 0, 0 is its middle */
 } Grid;
 
 typedef struct {
@@ -115,6 +116,7 @@ typedef struct {
 } Crossings;
 
 static Vec place_of(const Grid *g, int c, int r) {
+	if (g->is_centered) return (Vec){((double)(c - g->pad) / (g->columns - g->pad * 2) - 0.5) * g->w, ((double)(r - g->pad) / (g->rows - g->pad * 2) - 0.5) * g->h};
 	Vec at = {(c - g->pad) * g->w / (g->columns - g->pad * 2), (r - g->pad) * g->h / (g->rows - g->pad * 2)};
 	return g->most.x > 0 ? (Vec){fmin(fmax(at.x, 0), g->most.x), fmin(fmax(at.y, 0), g->most.y)} : at;
 }
@@ -212,12 +214,17 @@ static Contour *contours_at(Arena *arena, const Grid *g, double level, int *coun
 
 Contour *box_contours(Arena *arena, const double *values, int columns, int rows, double w, double h, double level,
 	int *count) {
-	Grid grid = {columns, rows, 1, values, w, h, {w, h}};
+	Grid grid = {columns, rows, 1, values, w, h, {w, h}, false};
 	return contours_at(arena, &grid, level, count);
 }
 
 Contour *step_contours(Arena *arena, const double *values, int columns, int rows, double step, Vec most, double level, int *count) {
-	Grid grid = {columns, rows, 0, values, columns * step, rows * step, most};
+	Grid grid = {columns, rows, 0, values, columns * step, rows * step, most, false};
+	return contours_at(arena, &grid, level, count);
+}
+
+Contour *field_contours(Arena *arena, const double *values, int columns, int rows, double wide, double tall, bool has_rim, double level, int *count) {
+	Grid grid = {columns, rows, has_rim, values, wide, tall, {0, 0}, true};
 	return contours_at(arena, &grid, level, count);
 }
 

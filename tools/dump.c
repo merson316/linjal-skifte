@@ -112,6 +112,10 @@ static void print_options(uint32_t seed, const Pattern *p, enum Age age) {
 		if (p->kind == K_ASCII) ascii_put(&w, p);
 		if (p->kind == K_READOUTS) readouts_put(&w, p);
 		if (p->kind == K_FIGURES) figures_put(&w, p);
+		if (p->kind == K_TURING) turing_put(&w, p);
+		if (p->kind == K_CIRCUIT) circuit_put(&w, p);
+		if (p->kind == K_CORAL) coral_put(&w, p);
+		if (p->kind == K_MAP) map_put(&w, p);
 		for (char *at = text; *at; at++)
 			if (strchr("{}[],:\"", *at)) *at = ' ';
 		/* A link has these under shorter names than the kind's. */
@@ -125,7 +129,7 @@ static void print_options(uint32_t seed, const Pattern *p, enum Age age) {
 /* Linjal lists its newer kinds after the first ones, whatever family they're of. */
 static enum Kind listed_kind(int i, enum Age age) {
 	static const enum Kind LATER[] = {K_HEATMAP, K_RIDGELINES, K_DITHER, K_INDUSTRIAL, K_BOTANICAL, K_SASHIKO, K_CITY, K_WEAVE, K_ONE_LINE,
-		K_PIXEL_LAND, K_GUILLOCHE, K_ENGRAVING, K_SPECTROGRAM, K_SCANLINES, K_GROWTH, K_SPLIT_COLOR, K_LIGHT_BARS, K_GLASS_LIGHTS, K_ASCII, K_READOUTS, K_FIGURES};
+		K_PIXEL_LAND, K_GUILLOCHE, K_ENGRAVING, K_SPECTROGRAM, K_SCANLINES, K_GROWTH, K_SPLIT_COLOR, K_LIGHT_BARS, K_GLASS_LIGHTS, K_ASCII, K_READOUTS, K_FIGURES, K_TURING, K_CIRCUIT, K_CORAL, K_MAP};
 	_Static_assert(sizeof LATER / sizeof *LATER == KIND_COUNT - V13_KIND_COUNT - 1, "all of them are listed");
 	/* Op art is in among the older ones. */
 	enum { OP_ART_AT = 22 };
@@ -590,7 +594,7 @@ static void dump_shapes(void) {
 		Pattern p = pattern_random_of(seed, kind);
 		/* To Linjal, bands with contour lines or without have no outlines. */
 		bool bands = kind == K_CONTOURS && p.variant != V_CONTOUR_LINES && !p.has_lines;
-		if (pattern_takes_outlines(&p) && !bands && kind != K_BOTANICAL) p.has_lines = seed % 3 == 0;
+		if (pattern_takes_outlines(&p) && !bands && kind != K_BOTANICAL && kind != K_MAP) p.has_lines = seed % 3 == 0;
 		Scene scene = scene_make(arena, &p, tall ? 1080 : 1920, tall ? 1920 : 1080);
 		printf("%s %g %g %u", KINDS[kind].id, scene.w, scene.h, seed);
 		print_scene(&scene, kind);

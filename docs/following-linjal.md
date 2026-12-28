@@ -18,7 +18,7 @@ Linjal's links say which version of its patterns they were made for (`"v"`), and
 as that version did, by taking it up one version at a time. Skifte draws as the Linjal in `PIN`
 does (`LINK_VERSION_FOLLOWED` in `src/core/link.h`), writes that version in its own links, and
 reads links up to `LINK_VERSION_READ`, taking each newer version's change back in `pattern_from`.
-Versions 5 to 13 and 15 to 25 only added kinds, marks and settings; 14 has each wave of Ridgelines say its own height,
+Versions 5 to 13 and 15 to 29 only added kinds, marks and settings; 14 has each wave of Ridgelines say its own height,
 where older ones shared one out (`ridgelines_from` takes them up).
 A link that's newer than that, or names a kind, style or other name Skifte doesn't know, is refused
 with a message that a newer Skifte will open it, never drawn as a guess.
@@ -26,8 +26,8 @@ with a message that a newer Skifte will open it, never drawn as a guess.
 Skifte's own Contours keep the names from before version 2: its `V_CONTOUR_MAP` is Linjal's Bands with
 contour lines, and its bands with outlines are Linjal's Outlined (`pattern_linjal_variant`). Every
 setting that only Heat map, Dither or Nu Industrial has is in the lists in `src/core/own.c`, which throws,
-reads and writes them. Sashiko, Ridgelines, Weave, One line, Op art, Isometric city, Pixel land, Guilloche, Engraving, Botanical, Spectrogram, Scanlines, Growth, Split color, Light bars, Glass lights, ASCII, Readouts and Figures each have files of their own (`src/core/kinds.h`). Letters in Nu Industrial and Figures are Linjal's outlines: `tools/make_lettering.mjs` writes
-`src/core/lettering.c`. ASCII's and Readouts', and Figures' small type, are cut from the font the same way, by `tools/make_ascii_letters.mjs`. A pattern that moves is opened as it is when still, and margins, borders and finishes (grain, folds, light over the picture) are left out, which it says.
+reads and writes them. Sashiko, Ridgelines, Weave, One line, Op art, Isometric city, Pixel land, Guilloche, Engraving, Botanical, Spectrogram, Scanlines, Growth, Split color, Light bars, Glass lights, ASCII, Readouts, Figures, Turing, Circuit board, Coral and Map each have files of their own (`src/core/kinds.h`). Letters in Nu Industrial and Figures are Linjal's outlines: `tools/make_lettering.mjs` writes
+`src/core/lettering.c`. ASCII's and Readouts', and Figures' small type, are cut from the font the same way, by `tools/make_ascii_letters.mjs`, and Map's three typefaces from Linjal's own by `tools/make_map_letters.mjs`, which has only the characters that maps write: a new word on them may need more. A pattern that moves is opened as it is when still, and margins, borders and finishes (grain, folds, light over the picture) are left out, which it says.
 
 `tests/ref/link-cases.txt` holds links of each version. `link-read.mjs` has Linjal read and draw
 them, and `make test` has Skifte do the same. Its first line is the newest version Linjal makes, so
@@ -43,7 +43,7 @@ when Linjal adds one, the weekly check says so (`link-read`: other output). Then
 
 ### Exceptions
 
-**Colours of their own.** Most seeds give Nu Industrial, Sashiko, Ridgelines, Weave, One line, Op art, Isometric city, Pixel land, Engraving, Spectrogram and Scanlines colours made for them, and all of them give Botanical its own, as in
+**Colours of their own.** Most seeds give Nu Industrial, Sashiko, Ridgelines, Weave, One line, Op art, Isometric city, Pixel land, Engraving, Spectrogram and Scanlines colours made for them, and all of them give Botanical and Map their own, as in
 Linjal. Skifte uses those only while all colour sets are chosen; otherwise it takes one of the chosen sets. A Spectrogram goes from quiet to loud through its colours, so a chosen set's are put in
 order after the ground, those most like it first. Scanlines puts it in the order a screen needs, as Linjal does (`takesColors`). A Botanical wears
 it as Linjal's does: its greens on the leaves, its warm colours on the flowers and its palest in them (`botanical_wear`).
@@ -77,6 +77,15 @@ A link whose cards and their echoes cover the picture more than 150 times is ref
 
 **Figures** shares its cards, frames, inks and pen with Readouts (`src/core/cards.c`, `pen.c`) and the same 100 dealt cards. A link whose figures and
 their copies cover the picture more than 75 times is refused, and past `MOST_FIGURE_WORK` drawn places the cards that are left stay empty.
+
+**Turing** can stray a little from Linjal's outlines where two places in a folded picture are as far from a line and rounding decides, so
+`tests/compare.py` allows it a few places more or fewer. **Circuit board's**, **Coral's** and **Map's** part and piece ids have to differ as well.
+
+The noise behind Contours, Coral and Map (`src/core/contours.c`) weighs each octave by a power, not by multiplying on, since
+the last bit can decide where a branch goes. **Map** writes with the pen of Readouts and Figures. What each of its shores adds up to is rounded, so
+`tests/compare.py` compares those within a twentieth.
+
+**What a button throws** in Linjal (one more setting now and then in Randomize and Remix, `patternExtraThrows.ts`) isn't in its seeds, so Skifte has no part of it.
 
 **Glow** reaches a little further than in a browser.
 

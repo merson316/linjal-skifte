@@ -17,12 +17,14 @@ typedef struct {
 	enum { GATHERED_LINES, GATHERED_AREA, GATHERED_DOTS } what;
 	int areas, how;
 	Rgba color;
-	double size, dash; /* how wide a line, or how large a dot or a character */
+	double size, dash, gap; /* how wide a line, or how large a dot or a character */
 	char letter;       /* with GLYPH_BOLD in `how` */
 	Chain *chains;
 	int chain_count, chain_room;
 	Path spots;
 	Polys outlines;
+	Rgba rim; /* of a line round an area */
+	double turn; /* of type, in degrees */
 } Gathered;
 
 typedef struct {
@@ -53,20 +55,25 @@ typedef struct {
 
 typedef struct {
 	Maker *m;
-	Gatherings drawn, typed;
+	Gatherings drawn, halos, typed;
 	int areas;
 	const Room *window; /* where drawing is let through, if not everywhere */
 	const Bend *bend;
+	Vec (*melt)(const void *melted, Vec at); /* in place of the bend, if there is one */
+	const void *melted;
 	const Turned *turned; /* if it is: all but type */
+	double dash, gap;     /* of lines, in widths, if they're not to be as long as each other */
+	bool draws_squares;   /* dots are */
 	bool is_mute;       /* writes nothing */
 	double stretched;   /* how long and thin what's drawn was, all added up */
 	double work; /* how many places it has drawn through, bent ones and all */
 	Path laid, bent, run;
+	Arena *scratch;     /* for lines whose width changes */
 } Pen;
 
 /* The marks an instrument makes go by how many times longer than it's wide it is. Only a link that means harm comes to this many. */
 enum { MOST_STRETCHED = 6000 };
-enum { PEN_CLOSED = 1, PEN_ROUND = 2, PEN_GLOWS = 4, GLYPH_BOLD = 8 };
+enum { PEN_CLOSED = 1, PEN_ROUND = 2, PEN_GLOWS = 4, GLYPH_BOLD = 8, PEN_SQUARES = 16, PEN_SMOOTH = 32, PEN_OWN = 64, PEN_FACE = 128 };
 enum { TO_LEFT, TO_MIDDLE, TO_RIGHT }; /* where type starts, stands round or ends */
 
 void pen_line(Pen *pen, const Vec *spots, int count, Rgba color, double width, double dash, int how);
@@ -77,6 +84,26 @@ void pen_two(Pen *pen, double x1, double y1, double x2, double y2, Rgba color, d
 void pen_dot(Pen *pen, Vec at, double share, Rgba color, double most, int steps);
 void pen_dots(Pen *pen, Rgba color, double most, int steps); /* their place in the order, before there are any */
 void pen_text(Pen *pen, const char *words, Vec at, Rgba color, double size, int align, bool is_bold, bool is_live);
+/* What Map asks for besides: curved through its places, as wide at each as its share says, or in the pattern's own style (PEN_OWN). It's
+ * neither bent nor cut, and dashes and gaps are in widths. */
+typedef struct {
+	Rgba color;
+	double width, dash, gap;
+	const double *shares;
+	int how;
+} PenLine;
+void pen_curve(Pen *pen, const Vec *spots, int count, const PenLine *as);
+void pen_rimmed_area(Pen *pen, Rgba color, Rgba rim, double width); /* with a line round it, if that has a width */
+void pen_curved_outline(Pen *pen, const Vec *spots, int count, bool is_hole);
+typedef struct {
+	Rgba color, halo; /* no halo if that's see-through */
+	double size, spacing, turn; /* the room between letters is in sizes, and the turn in degrees, round where they're put */
+	int align, face;
+	bool is_bold;
+} PenType;
+void pen_ready(Pen *pen, const PenType *as, const char *letters); /* their place in the order, before there are any */
+void pen_type(Pen *pen, const char *words, Vec at, const PenType *as);
+double type_width(const char *words, double size, int face, double spacing);
 void pen_end(Pen *pen, double glow, double glow_radius);     /* and it's all in the scene */
 
 /* A circle, or part of one: how many places. With `pieces` 0 as many as it needs, up to 160. */

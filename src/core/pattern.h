@@ -17,6 +17,10 @@
 #include "pixelland.h"
 #include "readouts.h"
 #include "figures.h"
+#include "turing.h"
+#include "circuit.h"
+#include "coral.h"
+#include "map.h"
 #include "ridgelines.h"
 #include "sashiko.h"
 #include "scanlines.h"
@@ -32,7 +36,7 @@ enum Kind {
 	K_PLAID, K_SCALES, K_ARCHES, K_CONFETTI, K_CONTOURS, K_TRUCHET, K_FLOW,
 	K_HEATMAP, K_DITHER, K_INDUSTRIAL, K_SASHIKO, K_RIDGELINES, K_WEAVE, K_ONE_LINE, K_OP_ART, K_CITY, K_PIXEL_LAND,
 	K_GUILLOCHE, K_ENGRAVING, K_BOTANICAL, K_SPECTROGRAM, K_SCANLINES,
-	K_GROWTH, K_SPLIT_COLOR, K_LIGHT_BARS, K_GLASS_LIGHTS, K_ASCII, K_READOUTS, K_FIGURES, KIND_COUNT
+	K_GROWTH, K_SPLIT_COLOR, K_LIGHT_BARS, K_GLASS_LIGHTS, K_ASCII, K_READOUTS, K_FIGURES, K_TURING, K_CIRCUIT, K_CORAL, K_MAP, KIND_COUNT
 };
 #define OLD_KIND_COUNT (K_WASH + 1)
 #define V13_KIND_COUNT (K_FLOW + 1) /* in Skifte 1.1 to 1.3 */
@@ -218,6 +222,10 @@ typedef struct {
 		Ascii ascii;
 		Readouts readouts;
 		Figures figures;
+		Turing turing;
+		Circuit circuit;
+		Coral coral;
+		Map map;
 	};
 } Pattern;
 

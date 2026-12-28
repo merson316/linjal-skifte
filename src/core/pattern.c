@@ -96,13 +96,21 @@ const KindInfo KINDS[KIND_COUNT] = {
 	[K_READOUTS] = {"Readouts", "readouts", F_STREWN, STYLE_GRAPHIC, {40, 40}, {6, 6}, 4, {"sheet", "single", "strip", "board"}, NO_MARKS, .since = 18},
 	[K_FIGURES] = {"Figures", "figures", F_STREWN, STYLE_GRAPHIC, {40, 40}, {1, 1}, 14, {"rosette", "rings", "nested", "blocks", "dots", "pleats", "orb", "knot",
 		"whorl", "burst", "stack", "slats", "moire", "emblem"}, NO_MARKS, .since = 18},
+	[K_TURING] = {"Turing", "turing", F_LAYERS, STYLE_ABSTRACT, {12, 40}, USUAL_COUNTS, 12, {"maze", "spots", "holes", "stripes", "fingerprint", "rosettes",
+		"circuit", "honey", "rings", "fade", "ridges", "scales"}, NO_MARKS, .since = 18},
+	[K_CIRCUIT] = {"Circuit board", "circuitBoard", F_LINES, STYLE_GRAPHIC, {16, 38}, {1, 7}, 12, {"board", "processor", "round", "modules", "traces", "bus",
+		"ribbon", "vortex", "windings", "streets", "honey", "calm"}, NO_MARKS, .since = 18},
+	[K_CORAL] = {"Coral", "coral", F_STREWN, STYLE_ABSTRACT, {14, 34}, {3, 9}, 13, {"coral", "brain", "colony", "snowflake", "polyps", "ages", "ring",
+		"heart", "reef", "ripples", "frame", "beads", "small"}, NO_MARKS, .since = 18},
+	[K_MAP] = {"Map", "map", F_STREWN, STYLE_GRAPHIC, {80, 130}, {14, 30}, 16, {"hiking", "military", "flight", "sea", "orienteering", "atlas", "geology", "ski",
+		"oldWorld", "weather", "survey", "relief", "cutPaper", "laserScan", "recon", "moon"}, NO_MARKS, .since = 18},
 };
 
 const enum Kind KIND_ORDER[KIND_COUNT] = {K_TRIANGLES, K_SHARDS, K_SPLINTERS, K_CELLS, K_SQUARES,
 	K_HEXAGONS, K_CUBES, K_BRICKS, K_HERRINGBONE, K_CHEVRONS, K_QUILT, K_PENROSE, K_STRIPES, K_RAYS,
-	K_WAVES, K_PEAKS, K_STEPS, K_RINGS, K_PLAID, K_SCALES, K_ARCHES, K_WASH, K_OP_ART, K_CITY, K_WEAVE, K_PIXEL_LAND, K_GROWTH,
-	K_BUBBLES, K_DOTS, K_BLOBS, K_CONFETTI, K_DITHER, K_INDUSTRIAL, K_BOTANICAL, K_SCANLINES, K_LIGHT_BARS, K_GLASS_LIGHTS, K_ASCII, K_READOUTS, K_FIGURES, K_CONTOURS, K_TRUCHET, K_FLOW, K_HEATMAP, K_RIDGELINES,
-	K_SASHIKO, K_ONE_LINE, K_GUILLOCHE, K_ENGRAVING, K_SPECTROGRAM, K_SPLIT_COLOR};
+	K_WAVES, K_PEAKS, K_STEPS, K_RINGS, K_PLAID, K_SCALES, K_ARCHES, K_WASH, K_OP_ART, K_CITY, K_WEAVE, K_PIXEL_LAND, K_GROWTH, K_TURING,
+	K_BUBBLES, K_DOTS, K_BLOBS, K_CONFETTI, K_DITHER, K_INDUSTRIAL, K_BOTANICAL, K_SCANLINES, K_LIGHT_BARS, K_GLASS_LIGHTS, K_ASCII, K_READOUTS, K_FIGURES, K_CORAL, K_MAP, K_CONTOURS, K_TRUCHET, K_FLOW, K_HEATMAP, K_RIDGELINES,
+	K_SASHIKO, K_ONE_LINE, K_GUILLOCHE, K_ENGRAVING, K_SPECTROGRAM, K_SPLIT_COLOR, K_CIRCUIT};
 
 uint64_t kinds_of_style(enum Style style) {
 	uint64_t kinds = 0;

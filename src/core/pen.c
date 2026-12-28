@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "cards.h"
+#include "oneline_parts.h"
 
 static double rounded(double x) { return js_round(x * 1000) / 1000 + 0.0; }
 
@@ -10,7 +11,7 @@ static double rounded(double x) { return js_round(x * 1000) / 1000 + 0.0; }
 static Gathered *gathered(Pen *pen, Gatherings *in, const Gathered *like) {
 	for (int i = in->n - 1; i >= 0 && in->v[i].areas == like->areas; i--) {
 		Gathered *one = &in->v[i];
-		if (one->what == like->what && one->how == like->how && one->size == like->size && one->dash == like->dash && one->letter == like->letter &&
+		if (one->what == like->what && one->how == like->how && one->size == like->size && one->dash == like->dash && one->gap == like->gap && one->letter == like->letter && one->turn == like->turn &&
 			memcmp(&one->color, &like->color, sizeof(Rgba)) == 0) return one;
 	}
 	if (in->n == in->room) {
@@ -47,18 +48,20 @@ static Vec bent(const Bend *bend, Vec at) {
 	return p;
 }
 
+static Vec bent_by(const Pen *pen, Vec at) { return pen->melt ? pen->melt(pen->melted, at) : pen->bend ? bent(pen->bend, at) : at; }
+
 /* What's drawn as it's bent, in as many pieces as that needs to show. */
 static void bend_spots(Pen *pen, const Vec **spots, int *count, bool closed) {
-	if (!pen->bend) return;
+	if (!pen->bend && !pen->melt) return;
 	Path *path = &pen->bent;
 	path->n = 0;
 	for (int i = 0; i < *count - !closed; i++) {
 		const Vec a = (*spots)[i], b = (*spots)[(i + 1) % *count];
 		const int pieces = (int)between(ceil(hypot(b.x - a.x, b.y - a.y) / 7), 1, 200);
 		for (int k = 0; k < pieces; k++)
-			path_add(pen->m, path, bent(pen->bend, (Vec){part_way(a.x, b.x, (double)k / pieces), part_way(a.y, b.y, (double)k / pieces)}));
+			path_add(pen->m, path, bent_by(pen, (Vec){part_way(a.x, b.x, (double)k / pieces), part_way(a.y, b.y, (double)k / pieces)}));
 	}
-	if (!closed) path_add(pen->m, path, bent(pen->bend, (*spots)[*count - 1]));
+	if (!closed) path_add(pen->m, path, bent_by(pen, (*spots)[*count - 1]));
 	*spots = path->p, *count = path->n;
 }
 
@@ -112,7 +115,7 @@ static bool inside_of(Vec a, Vec b, const Room *w, double *from, double *to) {
 void pen_line(Pen *pen, const Vec *spots, int count, Rgba color, double width, double dash, int how) {
 	width = fmin(width, 200);
 	Gathered *into = gathered(pen, &pen->drawn, &(Gathered){.what = GATHERED_LINES, .areas = pen->areas, .how = how & ~PEN_CLOSED, .color = color,
-		.size = rounded(width), .dash = rounded(dash * width)});
+		.size = rounded(width), .dash = rounded((pen->dash ? pen->dash : dash) * width), .gap = rounded((pen->gap ? pen->gap : dash) * width)});
 	const bool closed = how & PEN_CLOSED;
 	const Room *w = pen->window;
 	if (!count) return;
@@ -138,10 +141,58 @@ void pen_line(Pen *pen, const Vec *spots, int count, Rgba color, double width, d
 	if (run->n > 1) put_chain(pen, into, run->p, run->n, false);
 }
 
-void pen_area(Pen *pen, Rgba color) {
-	pen->areas++;
-	gathered(pen, &pen->drawn, &(Gathered){.what = GATHERED_AREA, .areas = pen->areas, .color = color});
+/* The two handles of the side from place `i` to the next. */
+static Curve side_of(const Vec *spots, int count, bool closed, int i) {
+	const int next = (i + 1) % count;
+	Vec handles[2];
+	for (int k = 0; k < 2; k++) {
+		const int at = k ? next : i, last = count - 1, before = at ? at - 1 : closed ? last : 0, after = at < last ? at + 1 : closed ? 0 : last;
+		const Vec from = spots[at], to = spots[k ? i : next];
+		const double dx = spots[after].x - spots[before].x, dy = spots[after].y - spots[before].y, ex = to.x - from.x, ey = to.y - from.y;
+		const double across = sqrt(dx * dx + dy * dy), by = sqrt(ex * ex + ey * ey) / 3 / (across ? across : 1) * (k ? -1 : 1);
+		handles[k] = (Vec){rounded(from.x) + rounded(dx * by), rounded(from.y) + rounded(dy * by)};
+	}
+	return (Curve){{{rounded(spots[i].x), rounded(spots[i].y)}, handles[0], handles[1], {rounded(spots[next].x), rounded(spots[next].y)}}};
 }
+
+static void curve_through(Pen *pen, const Vec **spots, int *count, bool closed) {
+	Path *path = &pen->laid;
+	path->n = 0;
+	for (int i = 0; i < *count - !closed; i++) {
+		const Curve side = side_of(*spots, *count, closed, i);
+		path_curve(pen->m, path, side.p[0], side.p[1], side.p[2], side.p[3]);
+	}
+	if (!closed) path_add(pen->m, path, (*spots)[*count - 1]);
+	*spots = path->p, *count = path->n;
+	pen->work += *count;
+}
+
+void pen_curve(Pen *pen, const Vec *spots, int count, const PenLine *as) {
+	const double width = fmin(as->width, 200);
+	Gathered *into = gathered(pen, &pen->drawn, &(Gathered){.what = GATHERED_LINES, .areas = pen->areas, .how = as->how & (PEN_ROUND | PEN_OWN), .color = as->color,
+		.size = rounded(width), .dash = rounded(as->dash * width), .gap = rounded(as->gap * width)});
+	const bool closed = as->how & PEN_CLOSED && count > 2;
+	if (count < 2) return;
+	if (as->shares) {
+		Curve *curves = arena_alloc(pen->scratch, (size_t)count * sizeof *curves);
+		for (int i = 0; i < count - 1; i++) curves[i] = side_of(spots, count, false, i);
+		Item outline = {.shape = into->outlines};
+		add_strand(pen->m, pen->scratch, &outline, &(Strand){.curves = curves, .shares = as->shares, .count = count - 1}, into->size / 2,
+			as->how & PEN_ROUND ? CAP_ROUND : CAP_BUTT, false);
+		into->outlines = outline.shape;
+		pen->work += count * 8;
+		return;
+	}
+	if (as->how & PEN_SMOOTH) curve_through(pen, &spots, &count, closed);
+	else pen->work += count;
+	put_chain(pen, into, spots, count, closed);
+}
+
+void pen_rimmed_area(Pen *pen, Rgba color, Rgba rim, double width) {
+	pen->areas++;
+	gathered(pen, &pen->drawn, &(Gathered){.what = GATHERED_AREA, .areas = pen->areas, .color = color, .rim = rim, .size = rounded(width)});
+}
+void pen_area(Pen *pen, Rgba color) { pen_rimmed_area(pen, color, color, 0); }
 
 void pen_two(Pen *pen, double x1, double y1, double x2, double y2, Rgba color, double width) {
 	pen_line(pen, (Vec[]){{x1, y1}, {x2, y2}}, 2, color, width, 0, 0);
@@ -169,9 +220,14 @@ static void add_side(Pen *pen, const Vec *spots, int count, bool is_hole) {
 }
 void pen_outline(Pen *pen, const Vec *spots, int count) { add_side(pen, spots, count, false); }
 void pen_hole(Pen *pen, const Vec *spots, int count) { add_side(pen, spots, count, true); }
+void pen_curved_outline(Pen *pen, const Vec *spots, int count, bool is_hole) {
+	if (count < 3) return;
+	curve_through(pen, &spots, &count, true);
+	add_side(pen, spots, count, is_hole);
+}
 
 static Gathered *dots_of(Pen *pen, Rgba color, double most, int step, int steps) {
-	return gathered(pen, &pen->drawn, &(Gathered){.what = GATHERED_DOTS, .areas = pen->areas, .color = color,
+	return gathered(pen, &pen->drawn, &(Gathered){.what = GATHERED_DOTS, .areas = pen->areas, .how = pen->draws_squares ? PEN_SQUARES : 0, .color = color,
 		.size = fmax(rounded(most * (step + 1) / steps), 0.5)});
 }
 
@@ -183,7 +239,7 @@ void pen_dot(Pen *pen, Vec at, double share, Rgba color, double most, int steps)
 	pen_dots(pen, color, most, steps);
 	const int step = (int)js_round(share * steps) - 1;
 	if (pen->turned) at = turned(pen->turned, at);
-	if (pen->bend) at = bent(pen->bend, at);
+	at = bent_by(pen, at);
 	if (step < 0 || !is_shown(pen->window, at, most * share / 2)) return;
 	path_add(pen->m, &dots_of(pen, color, most, step < steps ? step : steps - 1, steps)->spots, (Vec){rounded(at.x), rounded(at.y)});
 }
@@ -202,32 +258,90 @@ void pen_text(Pen *pen, const char *words, Vec at, Rgba color, double size, int 
 		if (words[i] != ' ') path_add(pen->m, &type_of(pen, words[i], color, size, is_bold)->spots, (Vec){rounded(start + (i + 0.5) * step), rounded(at.y)});
 }
 
+static Gathered *letter_of(Pen *pen, Gatherings *in, char letter, Rgba color, const PenType *as) {
+	return gathered(pen, in, &(Gathered){.what = GATHERED_DOTS, .how = (as->is_bold ? GLYPH_BOLD : 0) + as->face * PEN_FACE, .color = color,
+		.letter = letter, .size = fmax(rounded(as->size), 0.5), .turn = as->turn});
+}
+
+void pen_ready(Pen *pen, const PenType *as, const char *letters) {
+	for (; *letters; letters++) {
+		letter_of(pen, &pen->typed, *letters, as->color, as);
+		if (as->halo.a) letter_of(pen, &pen->halos, *letters, as->halo, as);
+	}
+}
+
+double type_width(const char *words, double size, int face, double spacing) {
+	double wide = 0;
+	for (; *words; words++) wide += (letter_width(*words, face) + spacing) * size;
+	return wide - spacing * size;
+}
+
+void pen_type(Pen *pen, const char *words, Vec at, const PenType *as) {
+	const double size = as->size, turn = as->turn / 180 * M_PI, c = cos(turn), s = sin(turn), by = size * 0.085;
+	double along = -type_width(words, size, as->face, as->spacing) * as->align / 2;
+	for (; *words; along += (letter_width(*words++, as->face) + as->spacing) * size) {
+		if (*words == ' ') continue;
+		const double middle = along + letter_width(*words, as->face) * size * 0.5;
+		for (int i = as->halo.a ? 0 : 4; i < 5; i++) {
+			const double x = i == 4 ? middle : middle + (i & 1 ? by : -by), y = i == 4 ? 0 : i & 2 ? by : -by;
+			Gathered *into = i == 4 ? letter_of(pen, &pen->typed, *words, as->color, as) : letter_of(pen, &pen->halos, *words, as->halo, as);
+			path_add(pen->m, &into->spots, (Vec){rounded(at.x + x * c - y * s), rounded(at.y + x * s + y * c)});
+		}
+	}
+}
+
+/* The letters of a face, turned as they're written. */
+static Polys letters_shape(Maker *m, const Gathered *one) {
+	Polys shape = letter_outline(m, one->letter, one->how / PEN_FACE, one->how & GLYPH_BOLD, one->size);
+	const double turn = one->turn / 180 * M_PI, c = cos(turn), s = sin(turn);
+	for (int i = 0; i < shape.n && one->turn != 0; i++)
+		for (int k = 0; k < shape.v[i].n; k++) {
+			const Vec at = shape.v[i].p[k];
+			shape.v[i].p[k] = (Vec){at.x * c - at.y * s, at.x * s + at.y * c};
+		}
+	return shape;
+}
+
+static void add_rim(Maker *m, const Gathered *one) {
+	Item *item = add_item(m, I_LINE, one->rim);
+	Chain *chains = arena_alloc(m->arena, (size_t)one->outlines.n * sizeof *chains);
+	for (int i = 0; i < one->outlines.n; i++) chains[i] = (Chain){one->outlines.v[i].p, one->outlines.v[i].n, true};
+	item->chains = chains, item->chain_count = one->outlines.n, item->width = one->size, item->cap = CAP_ROUND;
+}
+
 void pen_end(Pen *pen, double glow, double glow_radius) {
 	Maker *m = pen->m;
-	for (int k = 0; k < pen->drawn.n + pen->typed.n; k++) {
-		const Gathered *one = k < pen->drawn.n ? &pen->drawn.v[k] : &pen->typed.v[k - pen->drawn.n];
+	const Gatherings *const all[] = {&pen->drawn, &pen->halos, &pen->typed};
+	for (int in = 0, k = 0; in < 3; k++) {
+		if (k == all[in]->n) {
+			in++, k = -1;
+			continue;
+		}
+		const Gathered *one = &all[in]->v[k];
 		if (!one->chain_count && !one->spots.n && !one->outlines.n) continue;
 		const bool glows = one->how & PEN_GLOWS && glow > 0;
 		if (glows) {
 			Layer *layer = add_layer(m);
 			layer->glow_radius = glow_radius, layer->glow_strength = glow;
 		}
-		if (one->what == GATHERED_AREA && m->p->has_lines) {
+		if (one->what == GATHERED_AREA && m->p->has_lines && m->p->kind != K_MAP) {
 			add_outlined(m, &(Item){.type = I_FILL, .color = one->color, .opacity = 1, .shape = one->outlines});
 			continue;
 		}
-		Item *item = add_item(m, one->what == GATHERED_LINES ? I_LINE : one->what == GATHERED_AREA ? I_FILL : I_DOTS, one->color);
-		if (one->what == GATHERED_LINES) {
+		Item *item = add_item(m, one->outlines.n ? I_FILL : one->what == GATHERED_LINES ? I_LINE : I_DOTS, one->color);
+		if (one->outlines.n) item->shape = one->outlines;
+		else if (one->what == GATHERED_LINES) {
 			item->chains = one->chains, item->chain_count = one->chain_count;
-			item->width = one->size, item->dash = item->gap = one->dash;
+			item->width = one->size, item->dash = one->dash, item->gap = one->gap;
 			item->cap = one->how & PEN_ROUND ? CAP_ROUND : CAP_BUTT;
-		} else if (one->what == GATHERED_AREA) item->shape = one->outlines;
-		else {
-			item->mark = one->letter ? M_CHARACTER : M_CIRCLE;
+			if (one->how & PEN_OWN) set_stroke(item, m->p, one->size);
+		} else {
+			item->mark = one->letter ? M_CHARACTER : one->how & PEN_SQUARES ? M_SQUARE : M_CIRCLE;
 			item->size = one->size;
 			item->spots = one->spots.p, item->spot_count = one->spots.n;
-			if (one->letter) item->shape = character_outline(m, one->letter, one->how & GLYPH_BOLD, one->size);
+			if (one->letter) item->shape = letters_shape(m, one);
 		}
+		if (one->what == GATHERED_AREA && one->size > 0) add_rim(m, one);
 		if (glows) end_layer(m);
 	}
 }

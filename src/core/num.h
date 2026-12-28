@@ -16,4 +16,7 @@ double js_round(double x);
 double number_at(const char *text, char **end);
 double hash_unit(const char *text); /* 0 to 1, the same for the same text */
 
+/* As V8 works it out, to the last bit: what's as far one way as the other has to stay so. */
+double js_hypot(double x, double y);
+
 #endif

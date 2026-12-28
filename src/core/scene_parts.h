@@ -81,9 +81,22 @@ void add_glass_lights(Maker *m);
 void add_ascii(Maker *m);
 void add_readouts(Maker *m);
 void add_figures(Maker *m);
+void add_turing(Maker *m);
+void add_circuit_board(Maker *m);
+void add_coral(Maker *m);
+void add_map(Maker *m);
+
+void industrial_code(Rng *rng, char out[8]); /* a code as Nu Industrial prints them */
 
 /* The outline of a character `size` tall round 0, 0: one of ASCII_TYPED, or of those that ASCII draws. */
 Polys character_outline(Maker *m, char letter, bool is_bold, double size);
+/* The same in a face that maps are lettered in, where that has it, and how wide it's set then, for its size. */
+enum { FACE_TYPED, FACE_PLAIN, FACE_SERIF, FACE_ITALIC };
+Polys letter_outline(Maker *m, char letter, int face, bool is_bold, double size);
+double letter_width(char letter, int face);
+extern const char MAP_LETTERS[];
+extern const uint16_t MAP_WIDTHS[3][61];
+extern const uint8_t MAP_STEPS[];
 
 /* What Light bars and Glass lights share. A shape laid as light or as ink, with a line of its own round it if lines are asked for: then as
  * one. Specks over all of it. And whether its colours add up as light. */
@@ -123,7 +136,7 @@ int bayer(int side, int x, int y);
 
 /* A smooth field of noise, about 0 to 1 anywhere, with hills `scale` apart. */
 typedef struct {
-	double *values, scale, gain, whole;
+	double *values, scale, share[4], whole;
 	Vec drift[4]; /* of each octave, in its own grid's squares */
 } Noise;
 Noise noise_make(Arena *arena, double seed, double scale, double roughness);
@@ -150,6 +163,8 @@ Contour *box_contours(Arena *arena, const double *values, int columns, int rows,
 	int *count);
 /* The same where samples are `step` apart from 0, 0 on, none taken to be further than `most` unless that's 0. */
 Contour *step_contours(Arena *arena, const double *values, int columns, int rows, double step, Vec most, double level, int *count);
+/* And where they're spread evenly over a rectangle round 0, 0. With a rim, another sample lies past each side, on no line. */
+Contour *field_contours(Arena *arena, const double *values, int columns, int rows, double wide, double tall, bool has_rim, double level, int *count);
 bool contour_holds(const Contour *outline, Vec at);
 
 #endif

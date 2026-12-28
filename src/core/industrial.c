@@ -348,7 +348,7 @@ static void plain_of(Rng *rng, void (*made)(Rng *, char *), char out[CODE_ROOM])
 	strcpy(out, "07");
 }
 
-static void code_of(Rng *rng, char out[CODE_ROOM]) { plain_of(rng, any_code, out); }
+void industrial_code(Rng *rng, char out[CODE_ROOM]) { plain_of(rng, any_code, out); }
 
 typedef struct {
 	int font;
@@ -658,7 +658,7 @@ static void ribs(const Pen *pen, Rect r) {
 /* A code in letters as large as fit. */
 static void code(const Pen *pen, Rect r) {
 	char text[CODE_ROOM];
-	code_of(pen->rng, text);
+	industrial_code(pen->rng, text);
 	double unit = pen->unit;
 	bool upright = r.h > r.w * 1.4;
 	double along = upright ? r.h : r.w, across = upright ? r.w : r.h;
@@ -685,7 +685,7 @@ static void label(const Pen *pen, Rect r) {
 		char text[TEXT_ROOM], number[4], its[CODE_ROOM];
 		const char *about = word_of(pen->rng);
 		digits_of(pen->rng, 3, number);
-		code_of(pen->rng, its);
+		industrial_code(pen->rng, its);
 		snprintf(text, sizeof text, "%s %s/%s", about, number, its);
 		double off = tall + unit * 0.6 + i * small * 1.7, fit = fmax(floor(along / (small * 0.83)), 1);
 		if (fit < (double)strlen(text)) text[(int)fit] = 0;
@@ -861,7 +861,7 @@ static void add_callouts(const Pen *pen, Rect r) {
 	double tall = unit * 0.6;
 	char text[TEXT_ROOM], its[CODE_ROOM];
 	const char *name = word_of(pen->rng);
-	code_of(pen->rng, its);
+	industrial_code(pen->rng, its);
 	snprintf(text, sizeof text, "%s %s", name, its);
 	double left = fmax(r.x, unit), top = fmax(r.y, unit);
 	write_text(pen, text, left + unit * 0.7, top + unit * 0.7, (Lettering){.font = FONT_MONO, .tall = tall});
@@ -883,7 +883,7 @@ static void add_callouts(const Pen *pen, Rect r) {
 	line(s, 4, pen->accent, thin * 1.4, (Vec[]){from, bend, {end, bend.y}}, 3, false);
 	fill_one(s, 4, pen->accent, loop_circle(s->arena, from, unit * 0.35, false));
 	fill_one(s, 4, pen->accent, box(pen, end, bend.y - unit * 0.35, unit * 0.7, unit * 0.7));
-	code_of(pen->rng, its);
+	industrial_code(pen->rng, its);
 	write_text(pen, its, end + unit * 1.1, bend.y - tall / 2, (Lettering){.font = FONT_MONO, .tall = tall});
 }
 
@@ -972,7 +972,7 @@ static void add_hero(Sheet *s, const Hero *hero, Grid *under) {
 	case SUBJECT_NUMBER: {
 		char text[CODE_ROOM];
 		if (rng_next(&rng) < 0.5) plain_of(&rng, two_digits, text);
-		else code_of(&rng, text);
+		else industrial_code(&rng, text);
 		int font = pick(&rng, 3) == 0 ? FONT_GROTESK : FONT_POSTER;
 		double wide = letters_width(text, font, 0), tall = fmin(1.7, (s->w * 0.92) / wide / half);
 		Loops loops = letters_of(s->arena, s->glyphs, text, font, 0);
@@ -1051,7 +1051,7 @@ static void add_small_print(const Pen *pen, Rect r) {
 	double tall = pen->unit * 0.45;
 	char text[CODE_ROOM];
 	Lettering how = {.font = FONT_MONO, .tall = tall};
-	code_of(pen->rng, text);
+	industrial_code(pen->rng, text);
 	write_text(pen, text, r.x, r.y, how);
 	digits_of(pen->rng, 2, text);
 	if (r.w > pen->unit * 6) write_text(pen, text, r.x + r.w - letters_width(text, FONT_MONO, 0) * tall, r.y, how);
@@ -1101,7 +1101,7 @@ static double poster_heading(Poster *o, const char *text, double x, double y, do
 static void line_of(Poster *o, char out[TEXT_ROOM]) {
 	char its[CODE_ROOM];
 	const char *word = word_of(&o->rng);
-	code_of(&o->rng, its);
+	industrial_code(&o->rng, its);
 	snprintf(out, TEXT_ROOM, "%s %s", word, its);
 }
 
@@ -1139,7 +1139,7 @@ static void add_poster(Sheet *s) {
 	}
 	const char *word = word_of(rng);
 	char number[CODE_ROOM], one[TEXT_ROOM], two[TEXT_ROOM];
-	code_of(rng, number);
+	industrial_code(rng, number);
 	bool low_right = true; /* which end of the right margin is left for what else there is */
 	switch (composition) {
 	case COMPOSED_CORNER: {

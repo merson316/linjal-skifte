@@ -140,11 +140,11 @@ export const croppedMeshLines = ([, mesh], w, h) => {
 };
 // How much of a square as large as itself a character inks, in hundredths: what tells one from another. Drawn large, so its
 // curves are cut finely.
-const inkOf = ({ character, isBold }) => {
+const inkOf = ({ character, isBold, face }) => {
 	let sum = 0, at = [0, 0];
 	const to = (spot) => { sum += at[0] * spot[1] - spot[0] * at[1]; at = spot; };
 	let start = at;
-	for (const [letter, ...units] of characterPath(characterMark(character, isBold))) {
+	for (const [letter, ...units] of characterPath(characterMark(character, isBold, face))) {
 		const n = units.map((one) => one * 1000);
 		if (letter === "O") sum += 2 * Math.PI * n[2] * n[2];
 		else if (letter === "M") to(start), (start = at = n);
@@ -169,7 +169,13 @@ export const linesOf = (all, w, h) => {
 		// And ASCII, whose characters come and go.
 		if (dots.enabled && shape.points.length === 0 && /^(Characters|Backlight) /.test(shape.name)) continue;
 		// And Readouts and Figures, that may have nothing to draw in one of their colors.
-		if (shape.points.length === 0 && /^(Lines|Dots|Type .|Card|Sector|Swept area|Body|Middle|Seam|Opening|Moons|Tonight's|Glass|Bob|Pointer|Peak|Peak's middle|Blocks|Gap|Plate|Slat|Ring|Band|Edge|Tops|Tiles|Folds|Letter|Word|Lines|Rays|Arms|(Tops|Tiles|Folds|Lines|Rays|Arms|Blades) in the accent)$/.test(shape.name)) continue;
+		if (shape.points.length === 0 && /^(Lines|Dots|Type .|Card|Sector|Swept area|Body|Middle|Seam|Opening|Moons|Tonight's|Glass|Bob|Pointer|Peak|Peak's middle|Blocks|Gap|Plate|Slat|Ring|Band|Edge|Tops|Tiles|Folds|Letter|Word|Part|Chip|Hole|Shadow|Lines|Rays|Arms|(Tops|Tiles|Folds|Lines|Rays|Arms|Blades) in the accent)$/.test(shape.name)) continue;
+		// And Coral, that may have none of a color.
+		if (shape.points.length === 0 && /^((Coral|Age \d+)(, color \d+)?|Bristles)$/.test(shape.name)) continue;
+		// And Turing, whose inks may have no island.
+		if (shape.points.length === 0 && /^((Ink|Layer \d+)(, color \d+)?|Middles|Dots \d+)$/.test(shape.name)) continue;
+		// And Map, that may have none of what's in one of its inks. What its sheet is cut off by draws nothing either.
+		if (shape.points.length === 0 && /^(Area|Height|Light|Water|Woods|Rain|Bed|Trees|Houses|Tops|Towns|Built up|Cloud|Mare|Open|Thicket|Front|Sheet|Travelers)$/.test(shape.name)) continue;
 		if (glow.enabled) lines.push(["glow", glow.radius, glow.strength]);
 		if (dots.enabled) {
 			lines.push(["dots", full(dots.color), dots.shape, dots.size, ...(dots.shape === "pill" ? [dots.stretch, shape.blend] : dots.shape === "square" && dots.stretch !== undefined ? [dots.stretch] : []), shape.points.length,

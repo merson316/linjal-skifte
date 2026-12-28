@@ -580,6 +580,10 @@ static enum LinkRead pattern_from(const Members *m, int version, Pattern *p) {
 	case K_ASCII: return ascii_from(m, p);
 	case K_READOUTS: return readouts_from(m, p);
 	case K_FIGURES: return figures_from(m, p);
+	case K_TURING: return turing_from(m, p);
+	case K_CIRCUIT: return circuit_from(m, p);
+	case K_CORAL: return coral_from(m, p);
+	case K_MAP: return map_from(m, p);
 	default: return LINK_READ;
 	}
 }
@@ -828,6 +832,10 @@ bool link_make(const Pattern *pattern, int percent, int screen_w, int screen_h, 
 	if (p.kind == K_ASCII) ascii_put(&w, &p);
 	if (p.kind == K_READOUTS) readouts_put(&w, &p);
 	if (p.kind == K_FIGURES) figures_put(&w, &p);
+	if (p.kind == K_TURING) turing_put(&w, &p);
+	if (p.kind == K_CIRCUIT) circuit_put(&w, &p);
+	if (p.kind == K_CORAL) coral_put(&w, &p);
+	if (p.kind == K_MAP) map_put(&w, &p);
 	if (p.kind == K_TRUCHET && p.swell > 0) put(&w, ",\"truchet\":{\"swell\":%.10g,\"swellScale\":%.10g}", p.swell, p.swell_scale);
 	if (!crop_is_whole(&p.crop)) {
 		put_own(&w, &OWN_CROP, &p.crop, ",\"crop\":{");
