@@ -11,11 +11,11 @@
 
 Noise noise_make(Arena *arena, double seed, double scale, double roughness) {
 	Noise noise = {arena_alloc(arena, SIDE * SIDE * sizeof(double)), fmax(scale, 1),
-		0.25 + roughness * 0.35, 0, {{0, 0}}};
+		{0}, 0, {{0, 0}}};
 	Rng rng = rng_make(seed * 92821 + 3);
 	for (int i = 0; i < SIDE * SIDE; i++) noise.values[i] = rng_next(&rng);
-	double gain = 1;
-	for (int i = 0; i < OCTAVES; i++, gain *= noise.gain) noise.whole += gain;
+	/* As powers: multiplied on, the last digit differs, and what grows by it goes another way. */
+	for (int i = 0; i < OCTAVES; i++) noise.whole += noise.share[i] = pow(0.25 + roughness * 0.35, i);
 	return noise;
 }
 
@@ -40,10 +40,10 @@ static double noise_once(const Noise *noise, double x, double y) {
 }
 
 double noise_at(const Noise *noise, double x, double y) {
-	double sum = 0, gain = 1, fine = 1 / noise->scale;
+	double sum = 0, fine = 1 / noise->scale;
 	/* Each octave is moved a little so their grids don't line up. */
-	for (int i = 0; i < OCTAVES; i++, gain *= noise->gain, fine *= 2)
-		sum += noise_once(noise, x * fine + i * 31.7 + noise->drift[i].x, y * fine - i * 17.3 + noise->drift[i].y) * gain;
+	for (int i = 0; i < OCTAVES; i++, fine *= 2)
+		sum += noise_once(noise, x * fine + i * 31.7 + noise->drift[i].x, y * fine - i * 17.3 + noise->drift[i].y) * noise->share[i];
 	return sum / noise->whole;
 }
 

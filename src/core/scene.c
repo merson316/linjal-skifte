@@ -615,9 +615,10 @@ Scene scene_make(Arena *arena, const Pattern *pattern, double w, double h) {
 	case K_FIGURES: add_figures(&m); break;
 	case K_TURING: add_turing(&m); break;
 	case K_CIRCUIT: add_circuit_board(&m); break;
+	case K_CORAL: add_coral(&m); break;
 	default: add_mesh(&m);
 	}
-	if (own.has_lines && pattern_takes_outlines(&own) && own.kind != K_BOTANICAL && own.kind != K_LIGHT_BARS && own.kind != K_GLASS_LIGHTS && own.kind != K_ASCII && own.kind != K_READOUTS && own.kind != K_FIGURES && own.kind != K_TURING && own.kind != K_CIRCUIT) add_outlines(&m);
+	if (own.has_lines && pattern_takes_outlines(&own) && own.kind != K_BOTANICAL && own.kind != K_LIGHT_BARS && own.kind != K_GLASS_LIGHTS && own.kind != K_ASCII && own.kind != K_READOUTS && own.kind != K_FIGURES && own.kind != K_TURING && own.kind != K_CIRCUIT && own.kind != K_CORAL) add_outlines(&m);
 	end_layer(&m);
 	/* Older ones keep the pictures they've had. */
 	for (int i = 0; own.kind >= V16_KIND_COUNT && i < m.scene.count; i++) m.scene.items[i].cuts_dashes = true;

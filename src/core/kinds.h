@@ -120,4 +120,9 @@ void circuit_throw(Pattern *pattern, uint32_t thrown, Rng *rng, bool in_set); /*
 enum LinkRead circuit_from(const Members *top, Pattern *pattern);
 void circuit_put(Writer *w, const Pattern *pattern);
 
+Coral coral_default(void);
+void coral_throw(Pattern *pattern, uint32_t thrown, Rng *rng, bool in_set);
+enum LinkRead coral_from(const Members *top, Pattern *pattern);
+void coral_put(Writer *w, const Pattern *pattern);
+
 #endif

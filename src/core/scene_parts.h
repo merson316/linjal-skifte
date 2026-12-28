@@ -83,6 +83,7 @@ void add_readouts(Maker *m);
 void add_figures(Maker *m);
 void add_turing(Maker *m);
 void add_circuit_board(Maker *m);
+void add_coral(Maker *m);
 
 void industrial_code(Rng *rng, char out[8]); /* a code as Nu Industrial prints them */
 
@@ -127,7 +128,7 @@ int bayer(int side, int x, int y);
 
 /* A smooth field of noise, about 0 to 1 anywhere, with hills `scale` apart. */
 typedef struct {
-	double *values, scale, gain, whole;
+	double *values, scale, share[4], whole;
 	Vec drift[4]; /* of each octave, in its own grid's squares */
 } Noise;
 Noise noise_make(Arena *arena, double seed, double scale, double roughness);
