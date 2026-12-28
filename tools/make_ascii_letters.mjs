@@ -3,8 +3,8 @@
 import { writeFileSync } from "node:fs";
 import { CHARACTER_OUTLINES } from "../reference/linjal/src/doc/characterOutlines.ts";
 const wanted = ".:-=+*ox#%@;/<{$&1742356908ilrcvnakSGRNWX'()[]}|\\" +
-	// And what Readouts says besides, ~ for a degree sign and ^ for a times sign.
-	"ABCDEFHIKLMOPTUVY~^";
+	// And what Readouts says besides, ~ for a degree sign and ^ for a times sign, and the rest of Circuit board's codes.
+	"ABCDEFHIKLMOPTUVY~^JZ";
 const [MOVE, LINE, BEND] = [1, 2, 3];
 const steps = [];
 const push = (left) => {

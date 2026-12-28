@@ -199,19 +199,6 @@ static void by_clearness(Tone *tones, int count) {
 	}
 }
 
-/* As V8 has it, to the last digit: which of two places as good as each other is taken goes by it. */
-static double js_hypot(double x, double y) {
-	double most = fmax(fabs(x), fabs(y)), sum = 0, missed = 0;
-	if (most == 0) return 0;
-	const double parts[2] = {fabs(x) / most, fabs(y) / most};
-	for (int i = 0; i < 2; i++) {
-		double part = parts[i] * parts[i] - missed, next = sum + part;
-		missed = next - sum - part;
-		sum = next;
-	}
-	return sqrt(sum) * most;
-}
-
 typedef struct {
 	double size, x, y, room;
 } Place;

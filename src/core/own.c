@@ -302,6 +302,7 @@ void own_default(Pattern *p) {
 	case K_READOUTS: p->readouts = readouts_default(); return;
 	case K_FIGURES: p->figures = figures_default(); return;
 	case K_TURING: p->turing = turing_default(); return;
+	case K_CIRCUIT: p->circuit = circuit_default(); return;
 	default: return;
 	}
 }
@@ -332,6 +333,7 @@ void own_throw(Pattern *p, Rng *rng, bool in_set) {
 	case K_READOUTS: readouts_throw(p, thrown, rng, in_set); return;
 	case K_FIGURES: figures_throw(p, rng, in_set); return;
 	case K_TURING: turing_throw(p, rng, in_set); return;
+	case K_CIRCUIT: circuit_throw(p, thrown, rng, in_set); return;
 	default: break;
 	}
 	if (p->kind == K_INDUSTRIAL) {

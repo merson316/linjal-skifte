@@ -115,4 +115,9 @@ void turing_throw(Pattern *pattern, Rng *rng, bool in_set); /* all of it at once
 enum LinkRead turing_from(const Members *top, Pattern *pattern);
 void turing_put(Writer *w, const Pattern *pattern);
 
+Circuit circuit_default(void);
+void circuit_throw(Pattern *pattern, uint32_t thrown, Rng *rng, bool in_set); /* all of it at once */
+enum LinkRead circuit_from(const Members *top, Pattern *pattern);
+void circuit_put(Writer *w, const Pattern *pattern);
+
 #endif

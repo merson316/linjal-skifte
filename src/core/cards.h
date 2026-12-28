@@ -17,7 +17,7 @@ typedef struct {
 	enum { GATHERED_LINES, GATHERED_AREA, GATHERED_DOTS } what;
 	int areas, how;
 	Rgba color;
-	double size, dash; /* how wide a line, or how large a dot or a character */
+	double size, dash, gap; /* how wide a line, or how large a dot or a character */
 	char letter;       /* with GLYPH_BOLD in `how` */
 	Chain *chains;
 	int chain_count, chain_room;
@@ -57,7 +57,11 @@ typedef struct {
 	int areas;
 	const Room *window; /* where drawing is let through, if not everywhere */
 	const Bend *bend;
+	Vec (*melt)(const void *melted, Vec at); /* in place of the bend, if there is one */
+	const void *melted;
 	const Turned *turned; /* if it is: all but type */
+	double dash, gap;     /* of lines, in widths, if they're not to be as long as each other */
+	bool draws_squares;   /* dots are */
 	bool is_mute;       /* writes nothing */
 	double stretched;   /* how long and thin what's drawn was, all added up */
 	double work; /* how many places it has drawn through, bent ones and all */
@@ -66,7 +70,7 @@ typedef struct {
 
 /* The marks an instrument makes go by how many times longer than it's wide it is. Only a link that means harm comes to this many. */
 enum { MOST_STRETCHED = 6000 };
-enum { PEN_CLOSED = 1, PEN_ROUND = 2, PEN_GLOWS = 4, GLYPH_BOLD = 8 };
+enum { PEN_CLOSED = 1, PEN_ROUND = 2, PEN_GLOWS = 4, GLYPH_BOLD = 8, PEN_SQUARES = 16 };
 enum { TO_LEFT, TO_MIDDLE, TO_RIGHT }; /* where type starts, stands round or ends */
 
 void pen_line(Pen *pen, const Vec *spots, int count, Rgba color, double width, double dash, int how);

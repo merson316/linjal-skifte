@@ -75,3 +75,14 @@ double hash_unit(const char *text) {
 	for (; *text; text++) hash = (hash ^ (uint8_t)*text) * 16777619u;
 	return hash / 4294967296.0;
 }
+
+double js_hypot(double x, double y) {
+	double most = fmax(fabs(x), fabs(y)), sum = 0, left = 0;
+	if (most == 0) return 0;
+	const double v[] = {fabs(x), fabs(y)};
+	for (int i = 0; i < 2; i++) {
+		double n = v[i] / most, add = n * n - left, next = sum + add;
+		left = (next - sum) - add, sum = next;
+	}
+	return sqrt(sum) * most;
+}

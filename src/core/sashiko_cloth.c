@@ -33,20 +33,6 @@ Vec outline_middle(Poly outline) {
 	return (Vec){(low.x + high.x) / 2, (low.y + high.y) / 2};
 }
 
-/* A length to the last bit as JavaScript has it (Math.hypot in V8). Beside a long slanting side the place that says
- * which way is in can lie right on it, and then that bit decides. */
-static double js_hypot(double x, double y) {
-	const double parts[2] = {fabs(x), fabs(y)}, most = fmax(parts[0], parts[1]);
-	double sum = 0, lost = 0;
-	if (most == 0) return 0;
-	for (int i = 0; i < 2; i++) {
-		double part = parts[i] / most, more = part * part - lost, next = sum + more;
-		lost = next - sum - more;
-		sum = next;
-	}
-	return sqrt(sum) * most;
-}
-
 bool edge_of(Vec from, Vec to, Vec middle, Edge *edge) {
 	double length = js_hypot(from.x - to.x, from.y - to.y);
 	if (length < 1e-6) return false;

@@ -42,7 +42,7 @@ for number, (a, b) in enumerate(zip(want, got), 1):
     tol = 0.05 if name == "shapes.txt" and left[0] == "line" else TOL
     # Readouts' and Figures' places are rounded to a thousandth, and what lies right between two may go either way.
     if name == "shapes.txt" and len(left) == 5 and left[1] in ("1920", "1080") or name == "link-read.txt" and left[0].isdigit():
-        is_rounded = "readouts" in left[:2] or "figures" in left[:2]
+        is_rounded = any(kind in left[:2] for kind in ("readouts", "figures", "circuitBoard"))
         # In a folded picture two places can be as far from a line, and rounding says which of them Turing's outline keeps.
         is_grown = "turing" in left[:2]
     if is_rounded and left[0] in ("line", "dots"):

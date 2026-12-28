@@ -82,6 +82,9 @@ void add_ascii(Maker *m);
 void add_readouts(Maker *m);
 void add_figures(Maker *m);
 void add_turing(Maker *m);
+void add_circuit_board(Maker *m);
+
+void industrial_code(Rng *rng, char out[8]); /* a code as Nu Industrial prints them */
 
 /* The outline of a character `size` tall round 0, 0: one of ASCII_TYPED, or of those that ASCII draws. */
 Polys character_outline(Maker *m, char letter, bool is_bold, double size);
