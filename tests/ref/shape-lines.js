@@ -170,6 +170,8 @@ export const linesOf = (all, w, h) => {
 		if (dots.enabled && shape.points.length === 0 && /^(Characters|Backlight) /.test(shape.name)) continue;
 		// And Readouts and Figures, that may have nothing to draw in one of their colors.
 		if (shape.points.length === 0 && /^(Lines|Dots|Type .|Card|Sector|Swept area|Body|Middle|Seam|Opening|Moons|Tonight's|Glass|Bob|Pointer|Peak|Peak's middle|Blocks|Gap|Plate|Slat|Ring|Band|Edge|Tops|Tiles|Folds|Letter|Word|Lines|Rays|Arms|(Tops|Tiles|Folds|Lines|Rays|Arms|Blades) in the accent)$/.test(shape.name)) continue;
+		// And Turing, whose inks may have no island.
+		if (shape.points.length === 0 && /^((Ink|Layer \d+)(, color \d+)?|Middles|Dots \d+)$/.test(shape.name)) continue;
 		if (glow.enabled) lines.push(["glow", glow.radius, glow.strength]);
 		if (dots.enabled) {
 			lines.push(["dots", full(dots.color), dots.shape, dots.size, ...(dots.shape === "pill" ? [dots.stretch, shape.blend] : dots.shape === "square" && dots.stretch !== undefined ? [dots.stretch] : []), shape.points.length,

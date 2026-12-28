@@ -110,4 +110,9 @@ void figures_throw(Pattern *pattern, Rng *rng, bool in_set); /* all of it at onc
 enum LinkRead figures_from(const Members *top, Pattern *pattern);
 void figures_put(Writer *w, const Pattern *pattern);
 
+Turing turing_default(void);
+void turing_throw(Pattern *pattern, Rng *rng, bool in_set); /* all of it at once */
+enum LinkRead turing_from(const Members *top, Pattern *pattern);
+void turing_put(Writer *w, const Pattern *pattern);
+
 #endif

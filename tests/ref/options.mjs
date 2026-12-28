@@ -7,7 +7,7 @@ const weaveSaid = ({ finishes, ...rest }) =>
 const tenDigits = (_, value) => (typeof value === "number" ? Number(value.toPrecision(10)) : value);
 const own = (p) => {
 	const { kind, heat, dither, nuIndustrial } = p;
-	if (["sashiko", "ridgelines", "weave", "oneLine", "opArt", "isometricCity", "pixelLand", "guilloche", "engraving", "botanical", "spectrogram", "scanlines", "growth", "splitColor", "lightBars", "glassLights", "ascii", "readouts", "figures"].includes(kind)) return [JSON.stringify({ [kind]: kind === "weave" ? weaveSaid(p.weave) : kind === "isometricCity" ? p.city : kind === "splitColor" ? p.split : p[kind] }, tenDigits).replace(/[{}[\],:"]+/g, " ")];
+	if (["sashiko", "ridgelines", "weave", "oneLine", "opArt", "isometricCity", "pixelLand", "guilloche", "engraving", "botanical", "spectrogram", "scanlines", "growth", "splitColor", "lightBars", "glassLights", "ascii", "readouts", "figures", "turing"].includes(kind)) return [JSON.stringify({ [kind]: kind === "weave" ? weaveSaid(p.weave) : kind === "isometricCity" ? p.city : kind === "splitColor" ? p.split : p[kind] }, tenDigits).replace(/[{}[\],:"]+/g, " ")];
 	if (kind === "nuIndustrial") {
 		const { heroes: [{ id, ...hero }, ...heroes], grids: [grid, ...grids], ...rest } = nuIndustrial;
 		if (heroes.length || grids.length || id !== "h1" || grid.id !== "g1") throw new Error("thrown with more");

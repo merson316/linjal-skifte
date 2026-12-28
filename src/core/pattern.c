@@ -96,11 +96,13 @@ const KindInfo KINDS[KIND_COUNT] = {
 	[K_READOUTS] = {"Readouts", "readouts", F_STREWN, STYLE_GRAPHIC, {40, 40}, {6, 6}, 4, {"sheet", "single", "strip", "board"}, NO_MARKS, .since = 18},
 	[K_FIGURES] = {"Figures", "figures", F_STREWN, STYLE_GRAPHIC, {40, 40}, {1, 1}, 14, {"rosette", "rings", "nested", "blocks", "dots", "pleats", "orb", "knot",
 		"whorl", "burst", "stack", "slats", "moire", "emblem"}, NO_MARKS, .since = 18},
+	[K_TURING] = {"Turing", "turing", F_LAYERS, STYLE_ABSTRACT, {12, 40}, USUAL_COUNTS, 12, {"maze", "spots", "holes", "stripes", "fingerprint", "rosettes",
+		"circuit", "honey", "rings", "fade", "ridges", "scales"}, NO_MARKS, .since = 18},
 };
 
 const enum Kind KIND_ORDER[KIND_COUNT] = {K_TRIANGLES, K_SHARDS, K_SPLINTERS, K_CELLS, K_SQUARES,
 	K_HEXAGONS, K_CUBES, K_BRICKS, K_HERRINGBONE, K_CHEVRONS, K_QUILT, K_PENROSE, K_STRIPES, K_RAYS,
-	K_WAVES, K_PEAKS, K_STEPS, K_RINGS, K_PLAID, K_SCALES, K_ARCHES, K_WASH, K_OP_ART, K_CITY, K_WEAVE, K_PIXEL_LAND, K_GROWTH,
+	K_WAVES, K_PEAKS, K_STEPS, K_RINGS, K_PLAID, K_SCALES, K_ARCHES, K_WASH, K_OP_ART, K_CITY, K_WEAVE, K_PIXEL_LAND, K_GROWTH, K_TURING,
 	K_BUBBLES, K_DOTS, K_BLOBS, K_CONFETTI, K_DITHER, K_INDUSTRIAL, K_BOTANICAL, K_SCANLINES, K_LIGHT_BARS, K_GLASS_LIGHTS, K_ASCII, K_READOUTS, K_FIGURES, K_CONTOURS, K_TRUCHET, K_FLOW, K_HEATMAP, K_RIDGELINES,
 	K_SASHIKO, K_ONE_LINE, K_GUILLOCHE, K_ENGRAVING, K_SPECTROGRAM, K_SPLIT_COLOR};
 

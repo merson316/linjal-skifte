@@ -252,7 +252,7 @@ static void picks_unlike_the_last(void) {
 	Settings s = settings_default();
 	Repeats r = repeats_in(&s, 4000, RECENT_COUNT);
 	CHECK(r.kinds == 0 && r.sets == 0);
-	for (int i = 0; i < FAMILY_COUNT; i++) CHECK(r.families[i] > 750 && r.families[i] < 1250); /* the largest a little more often */
+	for (int i = 0; i < FAMILY_COUNT; i++) CHECK(r.families[i] > 700 && r.families[i] < 1350); /* the largest a little more often */
 	/* Own and made up colours are sets like others. */
 	s.sets = 1 | 1u << 4;
 	s.made_up = true, s.own = 1;

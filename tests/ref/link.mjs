@@ -31,11 +31,11 @@ for (let seed = 0; seed < 400; seed++) show(seed, randomPattern(seed));
 const { shadeStrength, marginPaint, borders, clipsToMargin, lineOpacity, heavyLineEvery, lineEnds, lineGapScale, lineDashScale,
 	linePosition, lineDashOffset, colorOffset, fieldShift, fieldShiftReach, flowShift, heat, dither, nuIndustrial,
 	truchet, sashiko, ridgelines, city, weave, oneLine, opArt, pixelLand, guilloche, botanical, engraving,
-	spectrogram, scanlines, growth, split, lightBars, glassLights, ascii, readouts, figures, repeats, repeatLayout, finishes, crop } = DEFAULT_PATTERN;
+	spectrogram, scanlines, growth, split, lightBars, glassLights, ascii, readouts, figures, turing, repeats, repeatLayout, finishes, crop } = DEFAULT_PATTERN;
 const REST = { shadeStrength, marginPaint, borders, clipsToMargin, lineOpacity, heavyLineEvery, lineEnds, lineGapScale,
 	lineDashScale, linePosition, lineDashOffset, colorOffset, fieldShift, fieldShiftReach, flowShift, heat, dither, nuIndustrial,
 	truchet, sashiko, ridgelines, city, weave, oneLine, opArt, pixelLand, guilloche, botanical, engraving,
-	spectrogram, scanlines, growth, split, lightBars, glassLights, ascii, readouts, figures, repeats, repeatLayout, finishes, crop };
+	spectrogram, scanlines, growth, split, lightBars, glassLights, ascii, readouts, figures, turing, repeats, repeatLayout, finishes, crop };
 // What a seed gave in Skifte 1.0, whose Chevrons are Classic now.
 const before = readFileSync("../../tests/fixtures/v1-options.txt", "utf8").split("\n").slice(0, 200);
 for (const line of before) {
