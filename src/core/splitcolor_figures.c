@@ -1,4 +1,4 @@
-#include "icons.h"
+#include "lettering.h"
 #include "splitcolor_parts.h"
 
 /* What a Split colour draws, about 1 tall with its middle at 0. Flat figures and solid ones are sides, each an outline in a
@@ -77,24 +77,10 @@ static void arch(Maker *m, Polys *loops) {
 }
 
 static void letter_loops(Maker *m, Polys *loops, int letter) {
-	const char text[2] = {(char)(letter < 26 ? 'A' + letter : '0' + letter - 26)};
-	Glyphs *glyphs = arena_alloc(m->arena, sizeof *glyphs);
-	const Loops all = letters_of(m->arena, glyphs, text, FONT_POSTER, 0);
-	const double half = letters_width(text, FONT_POSTER, 0) / 2;
-	for (int i = 0; i < all.n; i++) {
-		const Loop *loop = &all.v[i];
-		Path path = {0};
-		for (int k = 0; k < loop->n; k++) {
-			const Node *a = &loop->v[k], *b = &loop->v[(k + 1) % loop->n];
-			const Vec c1 = {a->at.x + a->out.x, a->at.y + a->out.y}, c2 = {b->at.x + b->into.x, b->at.y + b->into.y};
-			for (int j = 0; j < (a->has_out ? 8 : 1); j++) {
-				const double t = j / 8.0, u = 1 - t;
-				path_add(m, &path, (Vec){u * u * u * a->at.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * b->at.x - half,
-					u * u * u * a->at.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * b->at.y + 0.5});
-			}
-		}
-		polys_add(m->arena, loops, path.p, path.n);
-	}
+	const int first = loops->n;
+	const double half = letter_cut(m->arena, (char)(letter < 26 ? 'A' + letter : '0' + letter - 26), FONT_POSTER, 8, loops) / 2;
+	for (int i = first; i < loops->n; i++)
+		for (int k = 0; k < loops->v[i].n; k++) loops->v[i].p[k].x -= half, loops->v[i].p[k].y += 0.5;
 }
 
 /* A limb by where its joints are and how wide it is there, in thousandths: bent softly and with round ends. */

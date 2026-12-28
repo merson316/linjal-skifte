@@ -29,9 +29,9 @@ for number, (a, b) in enumerate(zip(want, got), 1):
         right = right[:1] + ["none"]
     # Lines take places within a hundredth as one, so all their sides together can be a little off.
     tol = 0.05 if name == "shapes.txt" and left[0] == "line" else TOL
-    # Readouts' places are rounded to a thousandth, and what lies right between two may go either way.
+    # Readouts' and Figures' places are rounded to a thousandth, and what lies right between two may go either way.
     if name == "shapes.txt" and len(left) == 5 and left[1] in ("1920", "1080") or name == "link-read.txt" and left[0].isdigit():
-        is_rounded = "readouts" in left[:2]
+        is_rounded = "readouts" in left[:2] or "figures" in left[:2]
     if is_rounded and left[0] in ("line", "dots"):
         tol = 1e-3
     # Linjal puts the middle of what goes round at a share of its box, whose sides it has rounded.

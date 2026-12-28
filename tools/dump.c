@@ -111,6 +111,7 @@ static void print_options(uint32_t seed, const Pattern *p, enum Age age) {
 		if (p->kind == K_GLASS_LIGHTS) glass_lights_put(&w, p);
 		if (p->kind == K_ASCII) ascii_put(&w, p);
 		if (p->kind == K_READOUTS) readouts_put(&w, p);
+		if (p->kind == K_FIGURES) figures_put(&w, p);
 		for (char *at = text; *at; at++)
 			if (strchr("{}[],:\"", *at)) *at = ' ';
 		/* A link has these under shorter names than the kind's. */
@@ -124,7 +125,7 @@ static void print_options(uint32_t seed, const Pattern *p, enum Age age) {
 /* Linjal lists its newer kinds after the first ones, whatever family they're of. */
 static enum Kind listed_kind(int i, enum Age age) {
 	static const enum Kind LATER[] = {K_HEATMAP, K_RIDGELINES, K_DITHER, K_INDUSTRIAL, K_BOTANICAL, K_SASHIKO, K_CITY, K_WEAVE, K_ONE_LINE,
-		K_PIXEL_LAND, K_GUILLOCHE, K_ENGRAVING, K_SPECTROGRAM, K_SCANLINES, K_GROWTH, K_SPLIT_COLOR, K_LIGHT_BARS, K_GLASS_LIGHTS, K_ASCII, K_READOUTS};
+		K_PIXEL_LAND, K_GUILLOCHE, K_ENGRAVING, K_SPECTROGRAM, K_SCANLINES, K_GROWTH, K_SPLIT_COLOR, K_LIGHT_BARS, K_GLASS_LIGHTS, K_ASCII, K_READOUTS, K_FIGURES};
 	_Static_assert(sizeof LATER / sizeof *LATER == KIND_COUNT - V13_KIND_COUNT - 1, "all of them are listed");
 	/* Op art is in among the older ones. */
 	enum { OP_ART_AT = 22 };
@@ -456,7 +457,7 @@ static void print_item(const Item *item, double share, enum Kind kind) {
 			points += one.n;
 			/* Land by itself is no hollow in anything, though a line that bends under its own foot turns it round, and nor is a
 			 * strip of light or Truchet's arcs, whichever way they wind. */
-			hollows += !((kind == K_RIDGELINES || kind == K_LIGHT_BARS || kind == K_GLASS_LIGHTS) && item->shape.n == 1) && kind != K_BOTANICAL && kind != K_TRUCHET && kind != K_READOUTS && runs_back(one);
+			hollows += !((kind == K_RIDGELINES || kind == K_LIGHT_BARS || kind == K_GLASS_LIGHTS) && item->shape.n == 1) && kind != K_BOTANICAL && kind != K_TRUCHET && runs_back(one);
 			area += poly_area(one);
 			for (int at = 0; at < one.n; at++) add_to(&sums, one.p[at], one.p[(at + 1) % one.n]);
 		}

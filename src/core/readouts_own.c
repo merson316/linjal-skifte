@@ -49,7 +49,7 @@ static const OwnGroup OWN = GROUP(SETTINGS), OWN_CARD = GROUP(CARD);
 
 static const char *const NAMES[] = {"mixed", "field", "trace", "sweep", "merge", "lattice", "punch", "strata", "aperture", "orbits", "spectrum",
 	"globe", "figure", "drum", "phases", "sky", "seedhead", "lens", "pendulum", "dial", "wake", "coil", "cube", "gauges", "relief"};
-static const char *const FRAME_NAMES[] = {"corners", "line", "both", "ruler", "crosses", "none"}, *const CARD_NAMES[] = {"paper", "ink", "accent"};
+const char *const CARD_FRAMES[] = {"corners", "line", "both", "ruler", "crosses", "none"}, *const CARD_GROUNDS[] = {"paper", "ink", "accent"};
 static const OwnList CARDS = {"cards", offsetof(Readouts, cards), offsetof(Readouts, card_count), sizeof(ReadoutCard), MOST_CARDS, &USUAL_CARD,
 	GROUP(CARD), "instrument", offsetof(ReadoutCard, instrument), &NAMES[1], INSTRUMENTS, 0};
 
@@ -117,9 +117,9 @@ enum LinkRead readouts_from(const Members *top, Pattern *p) {
 	if (!member(top, "readouts", &at)) return LINK_READ;
 	if (!read_object(&at, &m) || !flag_of(&m, "dealsCards", &r->deals_cards) || !own_of(&m, &OWN, r)) return LINK_NOT;
 	enum LinkRead read = name_of(&m, "instrument", NAMES, INSTRUMENTS + 1, &r->instrument);
-	if (read == LINK_READ) read = name_of(&m, "frame", FRAME_NAMES, 6, &r->frame);
+	if (read == LINK_READ) read = name_of(&m, "frame", CARD_FRAMES, 6, &r->frame);
 	if (read == LINK_READ) read = lists_from(&m, &CARDS, 1, r);
-	if (read == LINK_READ) read = list_choice_from(&m, &CARDS, r, "ground", offsetof(ReadoutCard, ground), CARD_NAMES, 3);
+	if (read == LINK_READ) read = list_choice_from(&m, &CARDS, r, "ground", offsetof(ReadoutCard, ground), CARD_GROUNDS, 3);
 	/* Cards lying on each other, each with its echoes, may cover the picture so many times that it'd take minutes. */
 	double covered = 0;
 	for (int i = 0; i < r->card_count && !r->deals_cards; i++) covered += fmin(r->cards[i].width, 1) * fmin(r->cards[i].height, 1) * (1 + r->echo_count);
@@ -131,11 +131,11 @@ void readouts_put(Writer *w, const Pattern *p) {
 	put(w, ",\"readouts\":{\"dealsCards\":%s,\"cards\":[", r->deals_cards ? "true" : "false");
 	for (int i = 0; i < r->card_count; i++) {
 		const ReadoutCard *card = &r->cards[i];
-		put(w, "%s{\"id\":\"%s\",\"instrument\":\"%s\",\"ground\":\"%s\"", i ? "," : "", card->id, NAMES[card->instrument + 1], CARD_NAMES[card->ground]);
+		put(w, "%s{\"id\":\"%s\",\"instrument\":\"%s\",\"ground\":\"%s\"", i ? "," : "", card->id, NAMES[card->instrument + 1], CARD_GROUNDS[card->ground]);
 		put_own(w, &OWN_CARD, card, ",");
 		put(w, "}");
 	}
-	put(w, "],\"instrument\":\"%s\",\"frame\":\"%s\"", NAMES[r->instrument], FRAME_NAMES[r->frame]);
+	put(w, "],\"instrument\":\"%s\",\"frame\":\"%s\"", NAMES[r->instrument], CARD_FRAMES[r->frame]);
 	put_own(w, &OWN, r, ",");
 	put(w, "}");
 }

@@ -230,6 +230,28 @@ static void reads_no_slivers_for_ever(void) {
 	}
 }
 
+/* As many figures with copies as a link may have, as large and as bent as can be, are still drawn in seconds. */
+static void figures_nothing_for_ever(void) {
+	for (int i = 0; i < 2 * FIGURE_KINDS; i++) {
+		Pattern p = pattern_random_of(1, K_FIGURES);
+		Figures *f = &p.figures;
+		f->deals_cards = i % 2, f->card_count = MOST_FIGURE_CARDS, p.count = 100, p.variant = i / 2, f->layout = 1;
+		f->density = f->bend = f->swell = f->wobble = f->stepped = f->bulge = f->sliced = 1, f->twist = 2, f->hole = 0, f->lobe_count = 24, f->slice_count = 40;
+		f->copy_count = i % 2 ? 12 : 1, f->copy_scale = i % 2 ? 1.6 : 1, f->gap = f->padding = 0, f->size = 4;
+		for (int k = 0; k < MOST_FIGURE_CARDS; k++) {
+			f->cards[k] = USUAL_FIGURE_CARD;
+			f->cards[k].figure = i / 2, f->cards[k].reading = k, f->cards[k].width = f->cards[k].height = 1, f->cards[k].size = 4;
+		}
+		Arena *arena = arena_new();
+		clock_t start = clock();
+		Scene scene = scene_make(arena, &p, 1920, 1080);
+		double seconds = (double)(clock() - start) / CLOCKS_PER_SEC;
+		if (seconds > SLOWEST) printf("figure %d: %.1f s\n", i, seconds);
+		CHECK(scene.count > 1 && seconds <= SLOWEST);
+		arena_free(arena);
+	}
+}
+
 static uint64_t bits(int count, const enum Kind *kinds) {
 	uint64_t all = 0;
 	for (int i = 0; i < count; i++) all |= (uint64_t)1 << kinds[i];
@@ -238,7 +260,7 @@ static uint64_t bits(int count, const enum Kind *kinds) {
 
 static void every_pattern_has_a_style(void) {
 	const uint64_t scenes = bits(3, (enum Kind[]){K_CITY, K_PIXEL_LAND, K_BOTANICAL});
-	const uint64_t graphic = bits(10, (enum Kind[]){K_OP_ART, K_DITHER, K_INDUSTRIAL, K_HEATMAP, K_ENGRAVING, K_SPECTROGRAM, K_SCANLINES, K_SPLIT_COLOR, K_ASCII, K_READOUTS});
+	const uint64_t graphic = bits(11, (enum Kind[]){K_OP_ART, K_DITHER, K_INDUSTRIAL, K_HEATMAP, K_ENGRAVING, K_SPECTROGRAM, K_SCANLINES, K_SPLIT_COLOR, K_ASCII, K_READOUTS, K_FIGURES});
 	const uint64_t fabric = bits(9, (enum Kind[]){K_BRICKS, K_HERRINGBONE, K_CHEVRONS, K_QUILT, K_PLAID, K_SCALES,
 		K_ARCHES, K_WEAVE, K_SASHIKO});
 	CHECK(kinds_of_style(STYLE_SCENES) == scenes);
@@ -256,6 +278,7 @@ int main(void) {
 	every_character_is_drawn();
 	reads_nothing_for_ever();
 	reads_no_slivers_for_ever();
+	figures_nothing_for_ever();
 	rays_fill_the_picture();
 	keeps_chevrons_few();
 	joins_the_finest_dots();

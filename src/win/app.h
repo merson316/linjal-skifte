@@ -51,7 +51,7 @@
 #define IDC_SETS 300  /* the same, by the numbers in core/settings.h, which leave two out */
 #define IDC_OWN 330   /* the four colours */
 #define IDC_PAGES 400
-#define IDC_TRY_KINDS 600 /* the tiles, to try one in the preview */
+#define IDC_TRY_KINDS 550 /* the tiles, to try one in the preview */
 #define IDC_TRY_SETS 650
 #define IDC_RECENT 1000 /* the pictures of the last few, and then of the favourites */
 #define IDC_GROUP_ALL 700 /* Select all, for each group of tiles */
