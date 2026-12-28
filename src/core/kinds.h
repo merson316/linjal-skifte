@@ -125,4 +125,9 @@ void coral_throw(Pattern *pattern, uint32_t thrown, Rng *rng, bool in_set);
 enum LinkRead coral_from(const Members *top, Pattern *pattern);
 void coral_put(Writer *w, const Pattern *pattern);
 
+Map map_default(void);
+void map_throw(Pattern *pattern, uint32_t thrown, Rng *rng, bool in_set);
+enum LinkRead map_from(const Members *top, Pattern *pattern);
+void map_put(Writer *w, const Pattern *pattern);
+
 #endif

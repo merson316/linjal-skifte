@@ -156,22 +156,7 @@ static int steps_read(const uint8_t **at, Step *steps, int *count) {
 	return number;
 }
 
-static void glyph_typed(Glyph *g, char letter, bool is_bold) {
-	const uint8_t *at = ASCII_STEPS;
-	Step steps[MOST_STEPS];
-	int count = 0;
-	for (const char *one = ASCII_TYPED; *one; one++) {
-		const bool is_it = *one == letter;
-		const int is_whole = steps_read(&at, steps, &count);
-		if (is_it && is_bold) break;
-		if (is_whole) steps_read(&at, steps, &count);
-		else
-			for (int i = 0, x = 0, y = 0; i < count; i++) {
-				x += unfolded(number_from(&at)), y += unfolded(number_from(&at));
-				steps[i].x += x, steps[i].y += y;
-			}
-		if (is_it) break;
-	}
+static void glyph_steps(Glyph *g, const Step *steps, int count) {
 	Vec was = {0, 0};
 	for (int i = 0; i < count; i++) {
 		Vec to = sized(g, steps[i].x / 1000.0, steps[i].y / 1000.0);
@@ -190,10 +175,52 @@ static void glyph_typed(Glyph *g, char letter, bool is_bold) {
 	glyph_end(g);
 }
 
+static void glyph_typed(Glyph *g, char letter, bool is_bold) {
+	const uint8_t *at = ASCII_STEPS;
+	Step steps[MOST_STEPS];
+	int count = 0;
+	for (const char *one = ASCII_TYPED; *one; one++) {
+		const bool is_it = *one == letter;
+		const int is_whole = steps_read(&at, steps, &count);
+		if (is_it && is_bold) break;
+		if (is_whole) steps_read(&at, steps, &count);
+		else
+			for (int i = 0, x = 0, y = 0; i < count; i++) {
+				x += unfolded(number_from(&at)), y += unfolded(number_from(&at));
+				steps[i].x += x, steps[i].y += y;
+			}
+		if (is_it) break;
+	}
+	glyph_steps(g, steps, count);
+}
+
+
 Polys character_outline(Maker *m, char letter, bool is_bold, double size) {
 	Glyph g = {.m = m, .size = size};
 	if (letter < DRAWN_END) glyph_drawn(&g, letter);
 	else glyph_typed(&g, letter, is_bold);
+	return g.polys;
+}
+
+static int letter_place(char letter, int face) {
+	const char *found = face ? strchr(MAP_LETTERS, letter) : NULL;
+	return found && letter ? (int)(found - MAP_LETTERS) : -1;
+}
+
+double letter_width(char letter, int face) {
+	const int place = letter_place(letter, face);
+	return letter == ' ' && face ? 0.26 : place < 0 ? 0.6 : MAP_WIDTHS[face - 1][place] / 10.0 / 100;
+}
+
+Polys letter_outline(Maker *m, char letter, int face, bool is_bold, double size) {
+	int place = letter_place(letter, face), count = 0;
+	if (place < 0) return character_outline(m, letter, is_bold, size);
+	Glyph g = {.m = m, .size = size};
+	const uint8_t *at = MAP_STEPS;
+	Step steps[MOST_STEPS];
+	for (place += (face - 1) * (int)strlen(MAP_LETTERS); place >= 0; place--) steps_read(&at, steps, &count);
+	for (int i = 0; i < count; i++) steps[i].x *= 3, steps[i].y *= 3; /* as tools/make_map_letters.mjs has them */
+	glyph_steps(&g, steps, count);
 	return g.polys;
 }
 
