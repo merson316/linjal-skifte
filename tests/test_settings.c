@@ -280,7 +280,7 @@ static void picks_what_is_asked(void) {
 			int kind = i % KIND_COUNT, set = i % (SET_COUNT + 3);
 			uint64_t used, again;
 			/* These only have colours of their own while no set is left out. */
-			if ((kind == K_PIXEL_LAND || kind == K_SCANLINES || kind == K_BOTANICAL) && set < SET_COUNT) set = SET_MADE_UP;
+			if ((kind == K_PIXEL_LAND || kind == K_SCANLINES || kind == K_BOTANICAL || kind == K_MAP) && set < SET_COUNT) set = SET_MADE_UP;
 			Pattern p = settings_pick_like(&s, kind, set, (uint32_t)(kind * 977 + set), &used);
 			CHECK((int)p.kind == kind && p.set == set);
 			CHECK(same(p, settings_pick(&s, used, &again)) && again == used); /* the preview's seed */

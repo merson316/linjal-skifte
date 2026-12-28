@@ -252,6 +252,34 @@ static void figures_nothing_for_ever(void) {
 	}
 }
 
+/* Nor do the thickest reef and the busiest maps that a link may ask for. */
+static void grows_and_maps_nothing_for_ever(void) {
+	for (int i = 0; i < 13 + 2 * MAP_STYLES; i++) {
+		const bool is_coral = i < 13, is_small = i % 2;
+		Pattern p = pattern_random_of(1, is_coral ? K_CORAL : K_MAP);
+		p.variant = is_coral ? i : (i - 13) / 2, p.has_lines = true, p.count = 100, p.size = is_coral ? 1 : is_small ? 10 : 300;
+		if (is_coral) {
+			Coral *c = &p.coral;
+			c->grown = 1, c->reach = 1.5, c->crowding = 1, c->growth_bias = 0, c->current = 1, c->layer_count = 9, c->layer_gap = 0.02;
+			c->bristle_length = 3, c->bristle_spacing = 1, c->relief = c->ripple = 1, c->sway = 3, c->mirror = 3, c->inset = -0.5, c->fatness = 1;
+		} else {
+			Map *m = &p.map;
+			for (int k = 0; k < MAP_SHARES; k++) m->shares[k] = 2;
+			m->rain = m->roughness = m->terraces = m->swirl = m->lift = m->clouds = m->folds = m->misprint = 1;
+			m->sea_level = -0.3, m->letter_size = 0.4, m->grid_spacing = 0.25, m->has_frame = true, p.finish.heavy_every = 1;
+			for (m->piece_count = 0; m->piece_count < MOST_MAP_PIECES; m->piece_count++)
+				m->pieces[m->piece_count] = (MapPiece){.kind = m->piece_count % 12, .x = 0.5, .y = 0.5, .size = 0.6, .height = 1};
+		}
+		Arena *arena = arena_new();
+		clock_t start = clock();
+		Scene scene = scene_make(arena, &p, 1920, 1080);
+		double seconds = (double)(clock() - start) / CLOCKS_PER_SEC;
+		if (seconds > SLOWEST) printf("coral or map %d: %.1f s\n", i, seconds);
+		CHECK(scene.count > 1 && seconds <= SLOWEST);
+		arena_free(arena);
+	}
+}
+
 static uint64_t bits(int count, const enum Kind *kinds) {
 	uint64_t all = 0;
 	for (int i = 0; i < count; i++) all |= (uint64_t)1 << kinds[i];
@@ -260,7 +288,7 @@ static uint64_t bits(int count, const enum Kind *kinds) {
 
 static void every_pattern_has_a_style(void) {
 	const uint64_t scenes = bits(3, (enum Kind[]){K_CITY, K_PIXEL_LAND, K_BOTANICAL});
-	const uint64_t graphic = bits(11, (enum Kind[]){K_OP_ART, K_DITHER, K_INDUSTRIAL, K_HEATMAP, K_ENGRAVING, K_SPECTROGRAM, K_SCANLINES, K_SPLIT_COLOR, K_ASCII, K_READOUTS, K_FIGURES});
+	const uint64_t graphic = bits(13, (enum Kind[]){K_OP_ART, K_DITHER, K_INDUSTRIAL, K_HEATMAP, K_ENGRAVING, K_SPECTROGRAM, K_SCANLINES, K_SPLIT_COLOR, K_ASCII, K_READOUTS, K_FIGURES, K_CIRCUIT, K_MAP});
 	const uint64_t fabric = bits(9, (enum Kind[]){K_BRICKS, K_HERRINGBONE, K_CHEVRONS, K_QUILT, K_PLAID, K_SCALES,
 		K_ARCHES, K_WEAVE, K_SASHIKO});
 	CHECK(kinds_of_style(STYLE_SCENES) == scenes);
@@ -279,6 +307,7 @@ int main(void) {
 	reads_nothing_for_ever();
 	reads_no_slivers_for_ever();
 	figures_nothing_for_ever();
+	grows_and_maps_nothing_for_ever();
 	rays_fill_the_picture();
 	keeps_chevrons_few();
 	joins_the_finest_dots();
