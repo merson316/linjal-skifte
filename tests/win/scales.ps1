@@ -146,7 +146,7 @@ foreach ($scale in 100, 125, 150, 175) {
     $seen = @{}
     $blank = @()
     $null = [Screen]::SetCursorPos($view.X + 4, $view.Bottom - 4)
-    foreach ($turn in 0..7) {
+    foreach ($turn in 0..10) {
         if ($turn) { 1..3 | ForEach-Object { [Screen]::mouse_event(0x800, 0, 0, -120, 0) } }
         Start-Sleep -Milliseconds 700
         foreach ($kind in 0..54) {
@@ -156,7 +156,7 @@ foreach ($scale in 100, 125, 150, 175) {
             $middle = New-Object Drawing.Rectangle ($tile.X + $tile.Width / 4), ($tile.Y + $tile.Height / 4), ($tile.Width / 2), ($tile.Height / 3)
             if ([Screen]::Colors($middle) -lt 2) { $blank += $kind }
         }
-        if ($turn -eq 7) {
+        if ($turn -eq 10) {
             $photo = [Screen]::Take($window)
             $photo.Save("$pictures\scrolled-$scale.png")
             $photo.Dispose()
