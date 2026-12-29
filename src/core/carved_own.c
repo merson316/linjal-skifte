@@ -62,7 +62,7 @@ static const Own PILLAR[] = {
 static const OwnGroup OWN[] = {GROUP(LAND), GROUP(WORN), GROUP(PAPER)};
 static const char *const KIND_NAMES[] = {"round", "square", "triangle", "star", "heart", "ring", "cross", "drop"},
 	*const COLORINGS[] = {"turns", "height", "walls"};
-static const CarvedPillar USUAL_PILLAR = {.x = 0.5, .y = 0.5, .size = 0.2, .height = 1, .color_number = 3};
+const CarvedPillar USUAL_PILLAR = {.x = 0.5, .y = 0.5, .size = 0.2, .height = 1, .color_number = 3};
 static const OwnList PILLARS = {"pillars", offsetof(Carved, pillars), offsetof(Carved, pillar_count), sizeof(CarvedPillar), MOST_PILLARS, &USUAL_PILLAR,
 	GROUP(PILLAR), "kind", offsetof(CarvedPillar, kind), KIND_NAMES, PILLAR_KINDS, offsetof(CarvedPillar, is_in_front), "isInFront"};
 

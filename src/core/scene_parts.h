@@ -138,6 +138,13 @@ double throw_at(int x, int y, uint32_t seed);
 
 /* An ordered square of thresholds, each twice as fine as the last. */
 int bayer(int side, int x, int y);
+/* The colour at each place of a grid, by how light it is there: 0 for the ground's. */
+typedef struct {
+	enum Method method;
+	int levels; /* how many colours there are besides the ground's */
+	double seed, strength; /* how much of each step between two colours is broken into specks */
+} Dithering;
+uint8_t *dithered(Arena *arena, const Dithering *as, int columns, int rows, const double *tones);
 
 /* A smooth field of noise, about 0 to 1 anywhere, with hills `scale` apart. */
 typedef struct {

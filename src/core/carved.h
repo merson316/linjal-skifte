@@ -26,4 +26,6 @@ typedef struct {
 	CarvedPillar pillars[MOST_PILLARS];
 } Carved;
 
+extern const CarvedPillar USUAL_PILLAR;
+
 #endif

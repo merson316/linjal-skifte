@@ -358,7 +358,7 @@ void pen_end(Pen *pen, double glow, double glow_radius) {
 		if (apart) add_layer(m)->blend = blend;
 		Item *item = add_item(m, one->outlines.n ? I_FILL : one->what == GATHERED_LINES ? I_LINE : I_DOTS, one->color);
 		if (!apart) item->blend = blend;
-		if (one->outlines.n) item->shape = one->outlines;
+		if (one->outlines.n) item->shape = one->outlines, item->paint = one->paint;
 		if (one->outlines.n && one->chain_count) item = add_item(m, I_LINE, one->color), item->blend = blend; /* those as wide all along */
 		if (one->chain_count) {
 			item->chains = one->chains, item->chain_count = one->chain_count;

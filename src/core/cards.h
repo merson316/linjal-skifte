@@ -24,6 +24,7 @@ typedef struct {
 	Path spots;
 	Polys outlines;
 	Rgba rim; /* of a line round an area */
+	const Paint *paint; /* of an area, in place of its colour */
 	double turn; /* of type, in degrees */
 } Gathered;
 
