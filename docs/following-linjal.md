@@ -95,7 +95,7 @@ other things is no longer hidden. `tests/test_heaviest.c` asks each for the most
 
 **Marbling** has no outlines: each pixel is taken back through all that was done to the ink, to the drop it came from (`src/core/marbled.c`). Linjal
 does that on the graphics card, Skifte on the processor, with the same steps (`src/core/marbling.c`). Linjal looks at each pixel in 4 to 16 places, Skifte only by an edge and
-where the pixels beside it differ, which comes to less than one level of 255 on average. A sheet with more than `LONG` steps, which only a link has, is looked at in fewer places, and coarser.
+where the pixels beside it differ, and then in 4 or 8, which comes to about one level of 255 on average at most. A sheet with more than `LONG` steps, which only a link has, is looked at in fewer places, and coarser.
 `tests/compare.py` compares the steps exactly and the colours within 0.012.
 
 **Glow** reaches a little further than in a browser.

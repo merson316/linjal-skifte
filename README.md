@@ -60,7 +60,7 @@ Measured on GitHub's Windows runner by [`tests/win/smoke.ps1`](tests/win/smoke.p
 |---|---|
 | Memory while waiting (private) | about 2 MB |
 | CPU while waiting | 0 ms in 20 s |
-| Drawing and saving a 3840 x 2160 wallpaper | mostly 0.2 to 0.5 s, up to about 2 s for Weave, Guilloche and Carved |
+| Drawing and saving a 3840 x 2160 wallpaper | mostly 0.2 to 0.5 s, up to about 2 s for Weave, Guilloche and Carved, and 1 to 5 s for Marbling |
 | Program size | 1,825 KB |
 
 ## Building

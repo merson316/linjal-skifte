@@ -581,7 +581,7 @@ Check (-not [Native]::IsWindowVisible([Native]::GetDlgItem((Dialog), 135))) 'and
 $null = [Native]::PostMessage((Dialog), 0x111, 2, 0)
 Check (Until { (Dialog) -eq 0 } 10) 'which Close closes, as there is nothing to save'
 function Seen { "$((Lines (Join-Path $data 'state.ini')) -match '^kinds-seen=')" }
-Check ((Seen) -eq 'kinds-seen=1152921504606846975') 'all the patterns there are are seen at the first start'
+Check ((Seen) -eq 'kinds-seen=2305843009213693951') 'all the patterns there are are seen at the first start'
 function Kinds { "$((Lines (Join-Path $data 'settings.ini')) -match '^kinds=')" }
 function Click-Settings([int[]]$ids) {
     $null = Start-Process $exe
@@ -602,12 +602,12 @@ $asked = Until { (Question) -ne 0 } 5
 $null = [Native]::PostMessage((Question), 0x111, 7, 0) # No
 Check ($asked -and (Until { (Dialog) -eq 0 } 10) -and (Kinds) -eq 'kinds=745116425194045440') 'and closing without saving takes Only these back'
 Click-Settings 700, 701, 702, 703, 1
-Check (Until { (Kinds) -eq 'kinds=1152921504606846975' } 5) "the four styles are all the patterns ($(Kinds))"
+Check (Until { (Kinds) -eq 'kinds=2305843009213693951' } 5) "the four styles are all the patterns ($(Kinds))"
 $null = [Native]::PostMessage((Dialog), 0x111, 2, 0)
 $null = Until { (Dialog) -eq 0 } 10
 Start-Sleep 5 # for the wallpapers that saving may have asked for
 # As if Penrose had come with an update.
-$null = [Native]::WritePrivateProfileString('state', 'kinds-seen', '1152921504604749823', (Join-Path $data 'state.ini'))
+$null = [Native]::WritePrivateProfileString('state', 'kinds-seen', '2305843009211596799', (Join-Path $data 'state.ini'))
 $null = Start-Process $exe
 Check (Until { (Dialog) -ne 0 } 10) 'a second start opens the settings'
 Start-Sleep 1
@@ -638,7 +638,7 @@ $null = [Native]::PostMessage((Dialog), 0x100, 0x26, 0)
 $null = [Native]::PostMessage((Dialog), 0x100, 0x0d, 0)
 $copied = Until { "$(Get-Clipboard)" -like 'https://linjal.app/*' } 10
 Check ($menu -and $copied -and (Link-Json) -like '*"kind":"penrose"*') "a right click on the preview copies a link to it ($menu, $copied)"
-Check ((Seen) -eq 'kinds-seen=1152921504606846975') 'a new pattern is marked until it is tried'
+Check ((Seen) -eq 'kinds-seen=2305843009213693951') 'a new pattern is marked until it is tried'
 $null = [Native]::PostMessage((Dialog), 0x111, 401, 0)
 Start-Sleep 1
 1..20 | ForEach-Object { $null = [Native]::PostMessage((Dialog), 0x20a, -7864320, 0) }

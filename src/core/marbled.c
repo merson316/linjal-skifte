@@ -17,7 +17,7 @@
 #define FADED 5.5f         /* so many times its width from an edge, what's darkened or lit there has worn off */
 #define APART 0.12f        /* looks that are no further apart than this need no more */
 #define ALIKE 0.012f       /* nor does a pixel with no edge near that its neighbours look like, so far */
-enum { LANES = 4, LOOKS = 4, MORE_LOOKS = 12, BLOCK = 32 };
+enum { LANES = 4, LOOKS = 4, MORE_LOOKS = 4, BLOCK = 32 };
 
 typedef float Four __attribute__((vector_size(16)));
 typedef int32_t Ints __attribute__((vector_size(16)));
@@ -49,6 +49,13 @@ static Four power_of_two(Four x) {
 	return (Four)((Ints)part + (whole(down) << 23));
 }
 INLINE Four exp_of(Four x) { return power_of_two(x * 1.442695f); }
+/* e to minus this, which is 0 or more. */
+INLINE Four faded(Four x) {
+	x = least(x * 1.442695f, ALL(120));
+	const Ints down = whole(x);
+	const Four f = x - real(down);
+	return (Four)((Ints)(1 - f * (0.6931394f - f * (0.2400981f - f * (0.05471836f - f * 0.007756957f)))) - (down << 23));
+}
 
 static Four log_two(Four x) {
 	const Four m = (Four)(((Ints)x & 0x7fffff) | 0x3f800000), t = (m - 1) / (m + 1), s = t * t;
@@ -176,14 +183,15 @@ static void look(const Marbled *ink, Four x, Four y, float pixel, Looked *out) {
 	if (ink->folds[1]) at.yy = where(y > 0, ALL(-1), ALL(1)), at.y *= at.yy;
 	const float wide = pixel + ink->bleed, near = pixel * NEAR_EDGE;
 	const bool bleeds = ink->bleed > 0, rims = ink->rim[0] > 0, lit = ink->relief[0] > 0;
+	const float rim_each = 1 / ink->rim[1], relief_each = 1 / ink->relief[1];
 	const Four hollow_cover = ALL(fminf(fmaxf(1 - ink->bleed * 40, 0), 1));
 	Four color[3] = {ALL(0), ALL(0), ALL(0)}, left = ALL(1), rim = ALL(1), light = ALL(0), stretch = ALL(1), last = ALL(1);
 	Ints going = {-1, -1, -1, -1}, edge = {0};
 	/* From further than this off an edge, there's nothing of it. */
-	const float felt = fmaxf(fmaxf(wide, near), fmaxf(rims ? ink->rim[1] * FADED : 0, lit ? ink->relief[1] * FADED : 0)), felt_twice = felt * felt * 2;
+	const float at_edge = fmaxf(wide, near), felt = fmaxf(at_edge, fmaxf(rims ? ink->rim[1] * FADED : 0, lit ? ink->relief[1] * FADED : 0)), felt_twice = felt * felt * 2;
 	for (const InkStep *s = ink->steps, *end = s + ink->count; s < end; s++) {
 		const int kind = (int)s->n[0];
-		Four off, grow_x, grow_y, steep;
+		Four off, grow_x, grow_y, flat; /* the last is one over how fast the way to the edge grows from pixel to pixel */
 		Ints in;
 		if (kind == INK_DROP) {
 			const float radius = s->n[3] * s->n[3];
@@ -196,10 +204,8 @@ static void look(const Marbled *ink, Four x, Four y, float pixel, Looked *out) {
 			const Four share = radius / far_far, kept = most(root(most(1 - share, ALL(0))), ALL(1e-4f)), by = share / (kept * far_far);
 			const Four by_x = by * grow_x, by_y = by * grow_y;
 			if (is_near) {
-				/* How fast the way to the drop's middle grows, as the place looked at moves right and down. */
 				const Four far = root(far_far);
-				steep = most(root(grow) / far, ALL(1e-7f)), grow_x /= far, grow_y /= far;
-				off = size_of(far - fabsf(s->n[3]));
+				flat = 1 / most(root(grow), ALL(1e-7f)), off = size_of(far - fabsf(s->n[3])) * far * flat;
 			}
 			const Places was = at;
 			at.x = s->n[1] + px * kept, at.y = s->n[2] + py * kept;
@@ -211,9 +217,9 @@ static void look(const Marbled *ink, Four x, Four y, float pixel, Looked *out) {
 			const float a = s->ready[0], b = s->ready[1];
 			const Four across = a * at.x + b * at.y - s->n[2], side = where(across < 0, ALL(-1), ALL(1)), deep = size_of(across) - s->n[3];
 			grow_x = side * (a * at.xx + b * at.yx), grow_y = side * (a * at.xy + b * at.yy);
-			steep = most(root(grow_x * grow_x + grow_y * grow_y), ALL(1e-7f));
-			off = size_of(deep), in = deep <= 0, before = at;
-			if (!any(going & (in | (off < felt * steep)))) continue;
+			flat = 1 / most(root(grow_x * grow_x + grow_y * grow_y), ALL(1e-7f));
+			off = size_of(deep) * flat, in = deep <= 0, before = at;
+			if (!any(going & (in | (off < felt)))) continue;
 		} else {
 			if (kind == INK_PASS_OVER) {
 				const Four dx = at.x - s->n[1], dy = at.y - s->n[2];
@@ -225,14 +231,15 @@ static void look(const Marbled *ink, Four x, Four y, float pixel, Looked *out) {
 			continue;
 		}
 		in &= going;
-		const bool is_hollow = kind == INK_DROP && s->n[3] < 0;
-		off /= steep;
-		edge |= going & (off < near);
-		if (rims) rim = where(going, rim * (1 - exp_of(-off / ink->rim[1])), rim);
+		if (rims) rim *= 1 - only(going, faded(off * rim_each));
 		if (lit) {
-			const Four shines = (grow_x * ink->light[0] + grow_y * ink->light[1]) / steep * exp_of(-off / ink->relief[1]);
-			light -= only(going, where(in, -shines, shines));
+			const Four shines = only(going, (grow_x * ink->light[0] + grow_y * ink->light[1]) * flat * faded(off * relief_each));
+			light -= where(in, -shines, shines);
 		}
+		/* Most only darken or light it from further off. */
+		if (!any(in | (going & (off < at_edge)))) continue;
+		const bool is_hollow = kind == INK_DROP && s->n[3] < 0;
+		edge |= going & (off < near);
 		Four cover = only(off < wide, 1 - off / wide);
 		if (bleeds) cover *= cover;
 		if (is_hollow) cover *= hollow_cover;
