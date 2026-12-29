@@ -249,8 +249,10 @@ void canvas_text(Canvas *canvas, const wchar_t *text, RECT place, HFONT font, CO
 		draw_text(canvas->dc, text, place, font, color, how);
 		return;
 	}
-	/* Windows makes grey-edged text thinner when it's dark on light. White on black says how much
-	 * of each pixel it covers, and that's as strong in any colours. */
+	/* GDI makes grey-edged text far too thin when it's dark on light. So this takes how much white
+	 * on black covers of each pixel, which has the weight of Windows 11's light text, and the
+	 * square of that for dark text, which has the weight of its dark text. */
+	bool dark = 2 * GetRValue(color) + 5 * GetGValue(color) + GetBValue(color) < 8 * 128;
 	canvas_fill(&share, 0);
 	draw_text(share.dc, text, (RECT){0, 0, w, h}, font, RGB(255, 255, 255), how);
 	GdiFlush();
@@ -260,7 +262,8 @@ void canvas_text(Canvas *canvas, const wchar_t *text, RECT place, HFONT font, CO
 		for (int at = s.left; at < s.right; at++) {
 			uint32_t part = share.pixels[(row - place.top) * w + at - place.left] & 0xff;
 			uint32_t *pixel = &canvas->pixels[row * canvas->w + at];
-			if (part) *pixel = blend(*pixel, over, part / 255.0);
+			double much = part / 255.0;
+			if (part) *pixel = blend(*pixel, over, dark ? much * much : much);
 		}
 	canvas_free(&share);
 }
