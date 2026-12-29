@@ -1,6 +1,8 @@
 import { readFileSync } from "node:fs";
-import { DEFAULT_PATTERN, patternKindOf, randomPattern } from "../src/doc/patterns.ts";
-import { GridSchema, patternFromLink, patternToLink } from "../src/editor/patternLink.ts";
+import { DEFAULT_PATTERN } from "../src/doc/patterns/defaults.ts";
+import { patternKindOf } from "../src/doc/patterns/kinds/kinds.ts";
+import { randomPattern } from "../src/doc/patterns/random.ts";
+import { GridSchema, patternFromLink, patternToLink } from "../src/editor/patterns/patternLink.ts";
 // A screen, how large everything is on it in percent, and the picture that gives.
 const screens = [
 	[1920, 1080, 100, 1920, 1080], [3840, 2160, 100, 1920, 1080], [2256, 1504, 100, 1620, 1080],

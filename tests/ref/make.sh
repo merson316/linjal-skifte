@@ -11,13 +11,19 @@ mkdir -p "$ref/skifte" "$out"
 # Linjal keeps some of its functions to itself, and joins outlines that touch. In this copy they're
 # let out, and what was joined is kept as it was before, by the first of its edges.
 git -C "$ref" checkout -q -f -- src
-echo 'export { MESHES };' >> "$ref/src/doc/patterns.ts"
-sed -i 's/^export const outlinesParts = (/const joinedParts = (/; s/^export const withGapsEmpty = (/const gapsEmptied = (/' "$ref/src/doc/patternParts.ts"
-cat >> "$ref/src/doc/patternParts.ts" <<'END'
-export const APART = new Map<string, any>();
+patterns=$ref/src/doc/patterns
+shared=$patterns/shared
+# A file that has moved is an error here, not a new one with only this in it.
+ls "$patterns/makePattern.ts" "$shared/outlinesShape.ts" "$shared/linePaint.ts" > /dev/null
+echo 'export { MESHES };' >> "$patterns/makePattern.ts"
+echo 'export const APART = new Map<string, any>();' > "$shared/apart.ts"
+sed -i 's/^export const outlinesParts = (/const joinedParts = (/; s/^export const withGapsEmpty = (/const gapsEmptied = (/' "$shared/outlinesShape.ts"
+cat >> "$shared/outlinesShape.ts" <<'END'
+import { makeEdge, makePoint } from "#/doc/makers";
+import { APART } from "./apart";
 // Between outlines that aren't joined there are no gaps to leave empty.
 export const withGapsEmpty = (shape: TShape, _cells: string[][]) => shape;
-export const outlinesParts = (outlines: TVec[][]) => {
+export const outlinesParts = (outlines: TVec[][], _idOf?: () => string) => {
 	const made = joinedParts(outlines);
 	const points: TPoint[] = [];
 	const edges: TEdge[] = [];
@@ -32,9 +38,10 @@ export const outlinesParts = (outlines: TVec[][]) => {
 	return made;
 };
 END
-sed -i 's/^const gathered = (/const joinedUp = (/; s/^import {$/import { APART } from ".\/patternParts";\nimport {/;' "$ref/src/doc/patternMarks.ts"
-cat >> "$ref/src/doc/patternMarks.ts" <<'END'
-const gathered: typeof joinedUp = (parts, joinsShared) => {
+sed -i 's/^export const gathered = (/const joinedUp = (/' "$shared/linePaint.ts"
+cat >> "$shared/linePaint.ts" <<'END'
+import { APART } from "./apart";
+export const gathered: typeof joinedUp = (parts, joinsShared) => {
 	const made = joinedUp(parts, joinsShared);
 	const apart = parts.map((part) => APART.get(part.edges[0]?.id) ?? part);
 	if (made.edges.length > 0) {
@@ -59,4 +66,5 @@ done
 failed=0
 for pid in $pids; do wait "$pid" || failed=1; done
 git -C "$ref" checkout -q -f -- src
+rm "$shared/apart.ts"
 exit $failed

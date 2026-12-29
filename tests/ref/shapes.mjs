@@ -1,4 +1,7 @@
-import { makePattern, PATTERN_KINDS, randomPattern, takesOutlines } from "../src/doc/patterns.ts";
+import { PATTERN_KINDS } from "../src/doc/patterns/kinds/kinds.ts";
+import { takesOutlines } from "../src/doc/patterns/lines.ts";
+import { makePattern } from "../src/doc/patterns/makePattern.ts";
+import { randomPattern } from "../src/doc/patterns/random.ts";
 import { linesOf } from "./shape-lines.js";
 for (const { id: kind, family } of PATTERN_KINDS) {
 	if (family === "mesh") continue;

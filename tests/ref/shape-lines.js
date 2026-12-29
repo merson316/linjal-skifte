@@ -1,11 +1,12 @@
 // A drawing as lines of numbers, the same as tools/dump.c prints for a scene of Skifte's.
-import { resolvePaint } from "../src/doc/paint.ts";
-import { APART } from "../src/doc/patternParts.ts";
-import { chainsOf, localBoundsOf } from "../src/doc/displayList.ts";
-import { indexShape } from "../src/doc/topology.ts";
-import { characterMark, characterPath } from "../src/doc/characters.ts";
-import { profiledPolygons } from "../src/doc/widthProfile.ts";
-import { matrixOfShape } from "../src/doc/displayList.ts";
+import { chainsOf } from "../src/doc/display/outlines.ts";
+import { matrixOfShape } from "../src/doc/display/posed.ts";
+import { localBoundsOf } from "../src/doc/display/reach.ts";
+import { indexShape } from "../src/doc/geometry/topology/shapeIndex.ts";
+import { profiledPolygons } from "../src/doc/geometry/widthProfile.ts";
+import { resolvePaint } from "../src/doc/look/paint/resolvePaint.ts";
+import { APART } from "../src/doc/patterns/shared/apart.ts";
+import { characterMark, characterPath } from "../src/doc/text/characters.ts";
 import { applyMatrix } from "../src/lib/math.ts";
 // A crop, or a Spectrogram that's turned or goes by, moves, turns and enlarges shapes as they are: where that puts a place, a handle and a width.
 const seenOf = (shape) => {

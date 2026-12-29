@@ -33,7 +33,7 @@ reads and writes them. Sashiko, Ridgelines, Weave, One line, Op art, Isometric c
 them, and `make test` has Skifte do the same. Its first line is the newest version Linjal makes, so
 when Linjal adds one, the weekly check says so (`link-read`: other output). Then:
 
-1. Read Linjal's new step in `src/editor/patternLink.ts` (`STEPS`).
+1. Read Linjal's new step in `src/editor/patterns/patternLink.ts` (`STEPS`).
 2. Take it back in `pattern_from`, raise `LINK_VERSION_READ`, and add links of the new version to
    `link-cases.txt`, for every setting the step changes.
 3. To check them before the pin moves, run `link-read.mjs` on the newer Linjal and compare it with a
@@ -85,7 +85,7 @@ The noise behind Contours, Coral and Map (`src/core/contours.c`) weighs each oct
 the last bit can decide where a branch goes. **Map** writes with the pen of Readouts and Figures. What each of its shores adds up to is rounded, so
 `tests/compare.py` compares those within a twentieth.
 
-**What a button throws** in Linjal (one more setting now and then in Randomize and Remix, `patternExtraThrows.ts`) isn't in its seeds, so Skifte has no part of it.
+**What a button throws** in Linjal (one more setting now and then in Randomize and Remix, `extraThrows.ts`) isn't in its seeds, so Skifte has no part of it.
 
 **Glow** reaches a little further than in a browser.
 

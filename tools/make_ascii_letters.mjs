@@ -1,7 +1,7 @@
 // Writes src/core/ascii_letters.c from the characters that Linjal types its ASCII and Readouts with:
 // node tools/make_ascii_letters.mjs (after tests/ref/setup.sh)
 import { writeFileSync } from "node:fs";
-import { CHARACTER_OUTLINES } from "../reference/linjal/src/doc/characterOutlines.ts";
+import { CHARACTER_OUTLINES } from "../reference/linjal/src/doc/text/characterOutlines.ts";
 import { folded, push, read, whole } from "./letter_steps.mjs";
 const wanted = ".:-=+*ox#%@;/<{$&1742356908ilrcvnakSGRNWX'()[]}|\\" +
 	// And what Readouts says besides, ~ for a degree sign and ^ for a times sign, the rest of Circuit board's codes, and Map's words.

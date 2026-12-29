@@ -1,9 +1,11 @@
-import { facetColorsOf } from "../src/doc/facets.ts";
-import { chainsOf } from "../src/doc/displayList.ts";
-import { colorOfGradientAt } from "../src/doc/paint.ts";
-import { APART } from "../src/doc/patternParts.ts";
-import { makePattern, MESHES, randomPattern } from "../src/doc/patterns.ts";
-import { freshTopologyOf, indexShape, polygonsOfSurface, surfaceKeyOf } from "../src/doc/topology.ts";
+import { chainsOf } from "../src/doc/display/outlines.ts";
+import { freshTopologyOf, surfaceKeyOf } from "../src/doc/geometry/topology/findSurfaces.ts";
+import { indexShape, polygonsOfSurface } from "../src/doc/geometry/topology/shapeIndex.ts";
+import { facetColorsOf } from "../src/doc/look/facets.ts";
+import { colorOfGradientAt } from "../src/doc/look/paint/gradients.ts";
+import { makePattern, MESHES } from "../src/doc/patterns/makePattern.ts";
+import { randomPattern } from "../src/doc/patterns/random.ts";
+import { APART } from "../src/doc/patterns/shared/apart.ts";
 import { hashToUnit, seededRandom } from "../src/lib/math.ts";
 const full = (c) => (c.length === 7 ? `${c}ff` : c);
 const box = { minX: 0, minY: 0, maxX: 1920, maxY: 1080 };
