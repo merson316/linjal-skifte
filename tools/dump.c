@@ -39,7 +39,7 @@ static void dump_num(void) {
 	for (int i = 0; i < 3; i++) printf("hash %.17f\n", hash_unit(texts[i]));
 }
 
-enum Age { FIRST, V1, V13, V14, V15, V16, V17, NOW };
+enum Age { FIRST, V1, V13, V14, V15, V16, V17, V18, NOW };
 
 static void print_own(const OwnGroup *group, const void *held, int from) {
 	for (int i = from; i < group->count; i++) printf(" %.17g", *own_at((void *)held, &group->own[i]));
@@ -136,7 +136,7 @@ static enum Kind listed_kind(int i, enum Age age) {
 	if (age >= V17 && i == OP_ART_AT) return K_OP_ART;
 	if (age >= V17 && i > OP_ART_AT) i--;
 	for (int k = 0, at = V13_KIND_COUNT; k < (int)(sizeof LATER / sizeof *LATER); k++) {
-		if (KINDS[LATER[k]].since > (age == V15 ? 15 : age == V16 ? 16 : age == V17 ? 17 : 99)) continue;
+		if (KINDS[LATER[k]].since > (age == V15 ? 15 : age == V16 ? 16 : age == V17 ? 17 : age == V18 ? 18 : 99)) continue;
 		if (at++ == i) return LATER[k];
 	}
 	for (int k = 0, at = 0; k < KIND_COUNT; k++)
@@ -152,6 +152,7 @@ static Pattern thrown(uint32_t seed, const enum Kind *kind, enum Age age) {
 	if (age == V15) return pattern_random_v15(seed, kind);
 	if (age == V16) return pattern_random_v16(seed, kind);
 	if (age == V17) return pattern_random_v17(seed, kind);
+	if (age == V18) return pattern_random_v18(seed, kind);
 	return kind ? pattern_random_of(seed, *kind) : pattern_random(seed);
 }
 
@@ -160,13 +161,14 @@ static void print_all_options(enum Age age) {
 	for (uint32_t s = 0; s < 2000; s++) p = thrown(s, NULL, age), print_options(s, &p, age);
 	for (uint64_t s = 4294000000u; s <= 4294967295u; s += 9973)
 		p = thrown((uint32_t)s, NULL, age), print_options((uint32_t)s, &p, age);
-	for (int i = 0; i < (age == NOW ? KIND_COUNT : age == V17 ? V17_KIND_COUNT : age == V16 ? V16_KIND_COUNT : age == V15 ? V15_KIND_COUNT : V13_KIND_COUNT); i++) {
+	for (int i = 0; i < (age == NOW ? KIND_COUNT : age == V18 ? V18_KIND_COUNT : age == V17 ? V17_KIND_COUNT : age == V16 ? V16_KIND_COUNT : age == V15 ? V15_KIND_COUNT : V13_KIND_COUNT); i++) {
 		enum Kind kind = listed_kind(i, age);
 		for (uint32_t s = 0; s < 40; s++) p = thrown(s, &kind, age), print_options(s, &p, age);
 	}
 }
 
 static void dump_options(void) { print_all_options(NOW); }
+static void dump_v18_options(void) { print_all_options(V18); }
 static void dump_v17_options(void) { print_all_options(V17); }
 static void dump_v16_options(void) { print_all_options(V16); }
 static void dump_v15_options(void) { print_all_options(V15); }
@@ -748,7 +750,7 @@ int main(int argc, char **argv) {
 		const char *name;
 		void (*dump)(void);
 	} all[] = {{"num", dump_num}, {"options", dump_options}, {"old-options", dump_old_options}, {"colors", dump_colors}, {"cells", dump_cells}, {"sort", dump_sort},
-		{"mesh-scene", dump_mesh_scene}, {"old-mesh", dump_old_mesh}, {"shapes", dump_shapes}, {"v1-options", dump_v1_options}, {"v13-options", dump_v13_options}, {"v15-options", dump_v15_options}, {"v16-options", dump_v16_options}, {"v17-options", dump_v17_options},
+		{"mesh-scene", dump_mesh_scene}, {"old-mesh", dump_old_mesh}, {"shapes", dump_shapes}, {"v1-options", dump_v1_options}, {"v13-options", dump_v13_options}, {"v15-options", dump_v15_options}, {"v16-options", dump_v16_options}, {"v17-options", dump_v17_options}, {"v18-options", dump_v18_options},
 		{"v1-cells", dump_v1_cells}, {"v1-mesh-scene", dump_v1_mesh_scene}, {"v14-mesh-scene", dump_v14_mesh_scene}, {"pictures", dump_pictures}, {"link", dump_link}, {"link-read", dump_link_read}};
 	for (size_t i = 0; argc == 2 && i < sizeof all / sizeof *all; i++) {
 		if (strcmp(argv[1], all[i].name) == 0) {

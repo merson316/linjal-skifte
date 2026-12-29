@@ -43,6 +43,7 @@ enum Kind {
 #define V15_KIND_COUNT (K_DITHER + 1) /* in Skifte 1.4 and 1.5 */
 #define V16_KIND_COUNT (K_INDUSTRIAL + 1) /* in Skifte 1.6 */
 #define V17_KIND_COUNT (K_SCANLINES + 1) /* in Skifte 1.7 */
+#define V18_KIND_COUNT (K_MAP + 1) /* in Skifte 1.8 */
 #define ALL_KINDS (((uint64_t)2 << (KIND_COUNT - 1)) - 1) /* a bit for each */
 
 enum Family { F_MESH, F_LAYERS, F_STREWN, F_LINES, FAMILY_COUNT };
@@ -266,6 +267,9 @@ Pattern pattern_random_of(uint32_t seed, enum Kind kind);
 /* What a seed gave before Linjal had more kinds. */
 Pattern pattern_random_old(uint32_t seed);
 
+/* What a seed gave in Skifte 1.8. For a kind, if there is one. */
+Pattern pattern_random_v18(uint32_t seed, const enum Kind *kind);
+
 /* What a seed gave in Skifte 1.7. For a kind, if there is one. */
 Pattern pattern_random_v17(uint32_t seed, const enum Kind *kind);
 
@@ -289,14 +293,15 @@ Pattern pattern_in_set(uint64_t seed);
 
 /* A seed says above its 32 bits how many times what seeds give has changed since it was thrown, so
  * that a picture in use stays as it is. */
-#define SEED_V17 ((uint64_t)1 << 32)   /* from Skifte 1.7 */
-#define SEED_V16 ((uint64_t)2 << 32)   /* from Skifte 1.6 */
-#define SEED_V15 ((uint64_t)3 << 32)   /* from Skifte 1.5 */
-#define SEED_V14 ((uint64_t)4 << 32)   /* from Skifte 1.4 */
-#define SEED_V13 ((uint64_t)5 << 32)   /* from Skifte 1.1 to 1.3 */
-#define SEED_V1 ((uint64_t)6 << 32)    /* from Skifte 1.0 */
-#define SEED_FIRST ((uint64_t)7 << 32) /* from before Linjal had more kinds */
-#define SEED_CHANGES 7                 /* one more each time, and one more for each of those above */
+#define SEED_V18 ((uint64_t)1 << 32)   /* from Skifte 1.8 */
+#define SEED_V17 ((uint64_t)2 << 32)   /* from Skifte 1.7 */
+#define SEED_V16 ((uint64_t)3 << 32)   /* from Skifte 1.6 */
+#define SEED_V15 ((uint64_t)4 << 32)   /* from Skifte 1.5 */
+#define SEED_V14 ((uint64_t)5 << 32)   /* from Skifte 1.4 */
+#define SEED_V13 ((uint64_t)6 << 32)   /* from Skifte 1.1 to 1.3 */
+#define SEED_V1 ((uint64_t)7 << 32)    /* from Skifte 1.0 */
+#define SEED_FIRST ((uint64_t)8 << 32) /* from before Linjal had more kinds */
+#define SEED_CHANGES 8                 /* one more each time, and one more for each of those above */
 Pattern pattern_of(uint64_t seed);
 /* Only its kind, without working out the rest of it. */
 enum Kind pattern_kind_of(uint64_t seed);

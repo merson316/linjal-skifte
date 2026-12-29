@@ -191,7 +191,7 @@ const char *pattern_linjal_variant(const Pattern *p, bool *lines) {
 }
 
 /* When a seed was thrown: the last Skifte that gave what it then did, 13 for 1.3. */
-enum Age { AGE_V1 = 10, AGE_V13 = 13, AGE_V14 = 14, AGE_V15 = 15, AGE_V16 = 16, AGE_V17 = 17, AGE_NOW = 18 };
+enum Age { AGE_V1 = 10, AGE_V13 = 13, AGE_V14 = 14, AGE_V15 = 15, AGE_V16 = 16, AGE_V17 = 17, AGE_V18 = 18, AGE_NOW = 19 };
 
 /* A family first, then a kind in it, so the many tilings don't crowd out the few kinds of lines. */
 static enum Kind pick_kind(Rng *rng, enum Age age) {
@@ -241,7 +241,7 @@ static Pattern throw_all(uint32_t seed, const enum Kind *wanted, enum Age age, b
 	p.line = lines ? (pick(&rng, 5) < 4 ? L_SOLID : L_DASHED) :
 		(const enum Line[]){L_SOLID, L_SOLID, L_DASHED, L_DOTTED}[pick(&rng, 4)];
 	p.mark = kind->marks[0];
-	if (kind->mark_count && rng_next(&rng) >= 0.5) p.mark = kind->marks[pick(&rng, p.kind == K_DITHER && age < AGE_NOW ? 5 : kind->mark_count)];
+	if (kind->mark_count && rng_next(&rng) >= 0.5) p.mark = kind->marks[pick(&rng, p.kind == K_DITHER && age < AGE_V18 ? 5 : kind->mark_count)];
 	p.center_x = p.center_y = 0.5;
 	if (rng_next(&rng) < 0.3) {
 		p.center_x = share(&rng, 0.15, 0.85);
@@ -264,6 +264,8 @@ static Pattern throw_all(uint32_t seed, const enum Kind *wanted, enum Age age, b
 Pattern pattern_random(uint32_t seed) { return throw_all(seed, NULL, AGE_NOW, false); }
 
 Pattern pattern_random_of(uint32_t seed, enum Kind kind) { return throw_all(seed, &kind, AGE_NOW, false); }
+
+Pattern pattern_random_v18(uint32_t seed, const enum Kind *kind) { return throw_all(seed, kind, AGE_V18, false); }
 
 Pattern pattern_random_v17(uint32_t seed, const enum Kind *kind) { return throw_all(seed, kind, AGE_V17, false); }
 
@@ -314,7 +316,8 @@ Pattern pattern_random_old(uint32_t seed) {
 
 Pattern pattern_of(uint64_t seed) {
 	seed &= ((uint64_t)1 << 48) - 1; /* what's above is for the settings */
-	if (seed < SEED_V17) return pattern_random((uint32_t)seed);
+	if (seed < SEED_V18) return pattern_random((uint32_t)seed);
+	if (seed < SEED_V17) return pattern_random_v18((uint32_t)seed, NULL);
 	if (seed < SEED_V16) return pattern_random_v17((uint32_t)seed, NULL);
 	if (seed < SEED_V15) return pattern_random_v16((uint32_t)seed, NULL);
 	if (seed < SEED_V14) return pattern_random_v15((uint32_t)seed, NULL);
@@ -328,20 +331,20 @@ Pattern pattern_of(uint64_t seed) {
 }
 
 enum Kind pattern_kind_of(uint64_t seed) {
-	static const struct { uint64_t below; enum Age age; } AGES[] = {{SEED_V17, AGE_NOW}, {SEED_V16, AGE_V17}, {SEED_V15, AGE_V16}, {SEED_V14, AGE_V15},
+	static const struct { uint64_t below; enum Age age; } AGES[] = {{SEED_V18, AGE_NOW}, {SEED_V17, AGE_V18}, {SEED_V16, AGE_V17}, {SEED_V15, AGE_V16}, {SEED_V14, AGE_V15},
 		{SEED_V13, AGE_V14}, {SEED_V1, AGE_V13}, {SEED_FIRST, AGE_V1}};
 	seed &= ((uint64_t)1 << 48) - 1;
 	Rng rng = rng_make((double)(uint32_t)seed * 2654435761.0 + 17);
-	for (int i = 0; i < 7; i++)
+	for (int i = 0; i < 8; i++)
 		if (seed < AGES[i].below) return pick_kind(&rng, AGES[i].age);
 	return (enum Kind)pick(&rng, OLD_KIND_COUNT);
 }
 
 Pattern pattern_in_set(uint64_t seed) {
 	Pattern p = pattern_of(seed);
-	/* Only what's thrown now, or was in 1.6 and 1.7, can have others. */
+	/* Only what's thrown now, or was in 1.6 to 1.8, can have others. */
 	const uint64_t of = seed & (((uint64_t)1 << 48) - 1);
-	enum Age age = of < SEED_V17 ? AGE_NOW : of < SEED_V16 ? AGE_V17 : AGE_V16;
+	enum Age age = of < SEED_V18 ? AGE_NOW : of < SEED_V17 ? AGE_V18 : of < SEED_V16 ? AGE_V17 : AGE_V16;
 	return p.set == SET_ITS_OWN ? throw_all((uint32_t)seed, NULL, age, true) : p;
 }
 
