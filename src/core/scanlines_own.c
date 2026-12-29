@@ -90,11 +90,11 @@ static const ScreenGhost USUAL_GHOST = {.id = "g1", .x = 0.03, .lag = 0.03, .str
 	name, offsetof(Scanlines, items), offsetof(Scanlines, count), sizeof(type), most, &usual, GROUP(numbers)
 static const OwnList LISTS[] = {
 	{LISTED("pictures", pictures, picture_count, ScreenPicture, MOST_SHOWN, USUAL_PICTURE, PICTURE),
-		"picture", offsetof(ScreenPicture, kind), SHOWN_NAMES, SHOWN_COUNT, 0},
-	{LISTED("strokes", strokes, stroke_count, ScreenStroke, MOST_OF_SCREEN, USUAL_STROKE, STROKE), NULL, 0, NULL, 0, 0},
-	{LISTED("bands", bands, band_count, ScreenBand, MOST_OF_SCREEN, USUAL_BAND, BAND), NULL, 0, NULL, 0, offsetof(ScreenBand, is_placed)},
-	{LISTED("faults", faults, fault_count, ScreenFault, MOST_OF_SCREEN, USUAL_FAULT, FAULT), NULL, 0, NULL, 0, offsetof(ScreenFault, is_placed)},
-	{LISTED("ghosts", ghosts, ghost_count, ScreenGhost, MOST_OF_SCREEN, USUAL_GHOST, GHOST), NULL, 0, NULL, 0, offsetof(ScreenGhost, is_placed)},
+		"picture", offsetof(ScreenPicture, kind), SHOWN_NAMES, SHOWN_COUNT, 0, NULL},
+	{LISTED("strokes", strokes, stroke_count, ScreenStroke, MOST_OF_SCREEN, USUAL_STROKE, STROKE), NULL, 0, NULL, 0, 0, NULL},
+	{LISTED("bands", bands, band_count, ScreenBand, MOST_OF_SCREEN, USUAL_BAND, BAND), NULL, 0, NULL, 0, offsetof(ScreenBand, is_placed), NULL},
+	{LISTED("faults", faults, fault_count, ScreenFault, MOST_OF_SCREEN, USUAL_FAULT, FAULT), NULL, 0, NULL, 0, offsetof(ScreenFault, is_placed), NULL},
+	{LISTED("ghosts", ghosts, ghost_count, ScreenGhost, MOST_OF_SCREEN, USUAL_GHOST, GHOST), NULL, 0, NULL, 0, offsetof(ScreenGhost, is_placed), NULL},
 };
 enum { LIST_COUNT = sizeof LISTS / sizeof *LISTS, SPOILING = 2 }; /* the first of the lists that say all in numbers */
 
@@ -265,7 +265,7 @@ enum LinkRead scanlines_from(const Members *top, Pattern *p) {
 	return read;
 }
 
-static void put_color(Writer *w, bool has, Rgba c) {
+static void put_own_color(Writer *w, bool has, Rgba c) {
 	if (has) put(w, ",\"color\":\"#%02x%02x%02x\"", c.r, c.g, c.b);
 }
 
@@ -276,7 +276,7 @@ void scanlines_put(Writer *w, const Pattern *p) {
 		const ScreenPicture *picture = &s->pictures[i];
 		put(w, "%s{\"id\":\"%s\",\"picture\":\"%s\",\"letter\":\"%c\",\"addsLight\":%s", i ? "," : "", picture->id,
 			SHOWN_NAMES[picture->kind], picture->letter, picture->adds_light ? "true" : "false");
-		put_color(w, picture->has_color, picture->color);
+		put_own_color(w, picture->has_color, picture->color);
 		put_own(w, &OWN_PICTURE, picture, ",");
 		for (int k = 0; k < picture->ink_count; k++) put(w, "%s%d", k ? "," : ",\"inks\":[", picture->inks[k]);
 		put(w, picture->ink_count ? "]}" : "}");
@@ -284,7 +284,7 @@ void scanlines_put(Writer *w, const Pattern *p) {
 	put(w, "],\"strokeLayout\":\"%s\",\"strokes\":[", LAYOUT_NAMES[s->is_over]);
 	for (int i = 0; i < s->stroke_count; i++) {
 		put(w, "%s{\"id\":\"%s\"", i ? "," : "", s->strokes[i].id);
-		put_color(w, s->strokes[i].has_color, s->strokes[i].color);
+		put_own_color(w, s->strokes[i].has_color, s->strokes[i].color);
 		put_own(w, &OWN_STROKE, &s->strokes[i], ",");
 		put(w, "}");
 	}

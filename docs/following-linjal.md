@@ -1,7 +1,7 @@
 # Following Linjal
 
 Skifte's patterns are a port of Linjal's, as they were at the commit in `tests/ref/PIN`. The files in
-`tests/fixtures` are that commit's own output, and `make test` compares Skifte with them. (Those named `old-*`, `v1-*`, `v13-*`, `v14-*`, `v15-*`, `v16-*` and `v17-*` are what earlier versions
+`tests/fixtures` are that commit's own output, and `make test` compares Skifte with them. (Those named `old-*`, `v1-*`, `v13-*`, `v14-*`, `v15-*`, `v16-*`, `v17-*` and `v18-*` are what earlier versions
 gave, whose seeds are still in use.) `tests/look` draws some seeds with both and says how far apart the
 pictures are, which is the only check of glow and the like. (Mosaics differ there: Skifte strays its
 cells' colours by numbers of its own.)
@@ -26,7 +26,7 @@ with a message that a newer Skifte will open it, never drawn as a guess.
 Skifte's own Contours keep the names from before version 2: its `V_CONTOUR_MAP` is Linjal's Bands with
 contour lines, and its bands with outlines are Linjal's Outlined (`pattern_linjal_variant`). Every
 setting that only Heat map, Dither or Nu Industrial has is in the lists in `src/core/own.c`, which throws,
-reads and writes them. Sashiko, Ridgelines, Weave, One line, Op art, Isometric city, Pixel land, Guilloche, Engraving, Botanical, Spectrogram, Scanlines, Growth, Split color, Light bars, Glass lights, ASCII, Readouts, Figures, Turing, Circuit board, Coral and Map each have files of their own (`src/core/kinds.h`). Letters in Nu Industrial and Figures are Linjal's outlines: `tools/make_lettering.mjs` writes
+reads and writes them. Sashiko, Ridgelines, Weave, One line, Op art, Isometric city, Pixel land, Guilloche, Engraving, Botanical, Spectrogram, Scanlines, Growth, Split color, Light bars, Glass lights, ASCII, Readouts, Figures, Turing, Circuit board, Coral, Map, Flux, Carved, Black hole, Folded, Wireframe and Marbling each have files of their own (`src/core/kinds.h`). Letters in Nu Industrial and Figures are Linjal's outlines: `tools/make_lettering.mjs` writes
 `src/core/lettering.c`. ASCII's and Readouts', and Figures' small type, are cut from the font the same way, by `tools/make_ascii_letters.mjs`, and Map's three typefaces from Linjal's own by `tools/make_map_letters.mjs`, which has only the characters that maps write: a new word on them may need more. A pattern that moves is opened as it is when still, and margins, borders and finishes (grain, folds, light over the picture) are left out, which it says.
 
 `tests/ref/link-cases.txt` holds links of each version. `link-read.mjs` has Linjal read and draw
@@ -79,13 +79,24 @@ A link whose cards and their echoes cover the picture more than 150 times is ref
 their copies cover the picture more than 75 times is refused, and past `MOST_FIGURE_WORK` drawn places the cards that are left stay empty.
 
 **Turing** can stray a little from Linjal's outlines where two places in a folded picture are as far from a line and rounding decides, so
-`tests/compare.py` allows it a few places more or fewer. **Circuit board's**, **Coral's** and **Map's** part and piece ids have to differ as well.
+`tests/compare.py` allows it a few places more or fewer. **Circuit board's**, **Coral's** and **Map's** part and piece ids have to differ as well, and so do those of **Flux's** parts, **Carved's** pillars, **Black hole's** holes,
+**Folded's** screens and fillings, **Wireframe's** things and what's done to **Marbling's** ink.
 
 The noise behind Contours, Coral and Map (`src/core/contours.c`) weighs each octave by a power, not by multiplying on, since
 the last bit can decide where a branch goes. **Map** writes with the pen of Readouts and Figures. What each of its shores adds up to is rounded, so
 `tests/compare.py` compares those within a twentieth.
 
 **What a button throws** in Linjal (one more setting now and then in Randomize and Remix, `extraThrows.ts`) isn't in its seeds, so Skifte has no part of it.
+
+**Carved, Flux, Folded and Wireframe** have limits that only links can come to. A carving has at most 40 steps, and where its edges add up to more than
+`MOST_LENGTH` picture heights only every second or third step is cut. Flux's wind is at most 3 times as dense as usual. Folded has at most `MOST_FOLDED` panels,
+their copies counted, and `MOST_ACROSS` lines across them. A thing in Wireframe has at most `MOST_LINES` lines each way, and past `MOST_WORK` what's behind
+other things is no longer hidden. `tests/test_heaviest.c` asks each for the most there is.
+
+**Marbling** has no outlines: each pixel is taken back through all that was done to the ink, to the drop it came from (`src/core/marbled.c`). Linjal
+does that on the graphics card, Skifte on the processor, with the same steps (`src/core/marbling.c`). Linjal looks at each pixel in 4 to 16 places, Skifte only by an edge and
+where the pixels beside it differ, and then in 4 or 8, which comes to about one level of 255 on average at most. A sheet with more than `LONG` steps, which only a link has, is looked at in fewer places, and coarser.
+`tests/compare.py` compares the steps exactly and the colours within 0.012.
 
 **Glow** reaches a little further than in a browser.
 
@@ -94,7 +105,9 @@ the last bit can decide where a branch goes. **Map** writes with the pen of Read
 **Patterns with next to nothing to see** are passed over when a random one is chosen (`src/core/worth.c`), about 1 in 40.
 So are mosaics whose colours sweep once round the middle, as the last colour meets the first in a hard line, and
 those of very small cells in colours at random, which look like static, and One line's fine straight lines in black
-and cream, which flicker, and Glass lights on paper with outlines on, which a line round every fine ring turns grey.
+and cream, which flicker, and Glass lights on paper with outlines on, which a line round every fine ring turns grey,
+and Carved ones of one colour with hardly a wall in them, and Folded ones that are mostly solid black,
+and Marbling whose few drops nearly all fell past the edges.
 How a seed or a link is drawn is the same as ever.
 
 **Splinters** in use from Skifte 1.4 and before keep the picture they had. Linjal shuffled the shards with a sort whose
@@ -120,7 +133,7 @@ Wait until a round of changes in Linjal is finished, and take them together.
 3. If a seed gives something else now, first copy what's needed of the old output to files named after
    the last release, as `tests/fixtures/v1-*.txt` are. Then run `make fixtures`.
 4. `make -j4 test` now fails where Skifte is behind. Change `src/core` until it passes. `tests/kind.py` says how much of one
-   new kind is right.
+   new kind is right (`REF` names another folder of fixtures to compare with).
 5. If a seed gives something else now, raise `SEED_CHANGES` in `src/core/pattern.h`, move the marks
    above it one up, add one for the last release, and have `pattern_of` give its seeds what they gave.
    Wallpapers in use and Previous then stay as they are. Links name Linjal's version (`"v"`) as well.

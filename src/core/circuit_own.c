@@ -61,7 +61,7 @@ static const char *const WAYS[] = {"auto", "eighths", "square", "hex"}, *const D
 	*const MIRRORS[] = {"none", "sides", "ends", "four"}, *const PART_KINDS[] = {"chip", "round", "strip", "hole", "bare"};
 static const CircuitPart USUAL_PART = {.x = 0.5, .y = 0.5, .size = 0.3, .stretch = 1.3};
 static const OwnList PARTS = {"parts", offsetof(Circuit, parts), offsetof(Circuit, part_count), sizeof(CircuitPart), MOST_CIRCUIT_PARTS, &USUAL_PART,
-	GROUP(PART), "kind", offsetof(CircuitPart, kind), PART_KINDS, 5, 0};
+	GROUP(PART), "kind", offsetof(CircuitPart, kind), PART_KINDS, 5, 0, NULL};
 
 Circuit circuit_default(void) {
 	return (Circuit){.fullness = 0.6, .trace_length = 26, .straightness = 0.6, .togetherness = 0.6, .trace_width = 0.26, .width_variation = 0.15,

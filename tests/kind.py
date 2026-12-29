@@ -1,5 +1,7 @@
 """Compares what Skifte gives for one kind alone, with a comparison that says how much of it is right:
-python3 tests/kind.py weave. While a kind is being made, the whole fixtures fail at the first of the others."""
+python3 tests/kind.py weave. While a kind is being made, the whole fixtures fail at the first of the others.
+With REF=build/ref it's compared with what `KIND=weave OUT=$PWD/build/ref sh tests/ref/make.sh shapes.mjs link-read.mjs` made, which is quick."""
+import os
 import re
 import subprocess
 import sys
@@ -25,10 +27,19 @@ def blocks(text, name):
     return found
 
 
+def folder_of(name):
+    return root / ("tests/fixtures" if name == "options" else os.environ.get("REF", "tests/fixtures"))
+
+
+names = ("options", "shapes", "link-read")
+# All at once: none waits for another.
+dumps = [subprocess.Popen([root / "build/dump", name], cwd=root, env={**os.environ, "KIND": kind}, stdout=(root / f"build/kind-{kind}-{name}.txt").open("w")) for name in names]
+if any([dump.wait() for dump in dumps]):
+    sys.exit("build/dump failed")
 wrong = False
-for name in ("options", "shapes", "link-read"):
-    got = subprocess.run([root / "build/dump", name], cwd=root, capture_output=True, text=True, check=True).stdout
-    want, ours = (blocks(text, name) for text in ((root / f"tests/fixtures/{name}.txt").read_text(), got))
+for name in names:
+    got = (root / f"build/kind-{kind}-{name}.txt").read_text()
+    want, ours = (blocks(text, name) for text in ((folder_of(name) / f"{name}.txt").read_text(), got))
     right, first = 0, ""
     for number, (a, b) in enumerate(zip(want, ours)):
         for side, lines in (("want", a), ("got", b)):

@@ -67,7 +67,7 @@ static const char *const MIXING_NAMES[] = {"auto", "light", "ink"};
 static const char *const LETTERS[] = {"A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X",
 	"Y", "Z", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9"};
 static const OwnList FIGURES = {"figures", offsetof(SplitColor, figures), offsetof(SplitColor, own_count), sizeof(SplitFigure), MOST_SPLIT_FIGURES,
-	&USUAL_SPLIT_FIGURE, GROUP(FIGURE), "letter", offsetof(SplitFigure, letter), LETTERS, 36, 0};
+	&USUAL_SPLIT_FIGURE, GROUP(FIGURE), "letter", offsetof(SplitFigure, letter), LETTERS, 36, 0, NULL};
 
 const SplitFigure USUAL_SPLIT_FIGURE = {.figure = SPLIT_RING, .x = 0.5, .y = 0.5, .size = 0.9, .line_scale = 1, .pace = 1};
 

@@ -36,8 +36,8 @@ static void draws_every_kind_larger_and_smaller(int part) {
 		CHECK(draw_pattern(&p, w, h, usual));
 		CHECK(draw_pattern_sized(&p, 100, w, h, out) && memcmp(usual, out, w * h * 4) == 0);
 		CHECK(draw_pattern_sized(&p, 50, w, h, out));
-		/* These splinters are as many as there may be already. */
-		CHECK(kind == K_SPLINTERS || memcmp(usual, out, w * h * 4) != 0);
+		/* These splinters, and this hole's dots, are as many as there may be already. */
+		CHECK(kind == K_SPLINTERS || kind == K_BLACK_HOLE || memcmp(usual, out, w * h * 4) != 0);
 		CHECK(draw_pattern_sized(&p, 200, w, h, out));
 		CHECK(memcmp(usual, out, w * h * 4) != 0);
 	}

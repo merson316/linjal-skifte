@@ -3,6 +3,8 @@ import { chainsOf } from "../src/doc/display/outlines.ts";
 import { matrixOfShape } from "../src/doc/display/posed.ts";
 import { localBoundsOf } from "../src/doc/display/reach.ts";
 import { indexShape } from "../src/doc/geometry/topology/shapeIndex.ts";
+import { inkReader } from "../src/doc/look/marbled/inkAt.ts";
+import { packInk, sheetOf } from "../src/doc/look/marbled/packInk.ts";
 import { profiledPolygons } from "../src/doc/geometry/widthProfile.ts";
 import { resolvePaint } from "../src/doc/look/paint/resolvePaint.ts";
 import { APART } from "../src/doc/patterns/shared/apart.ts";
@@ -107,6 +109,7 @@ const specksOf = ({ points, edges, stroke }) => {
 	});
 };
 const areaOf = (o) => o.reduce((s, a, i) => s + a[0] * o[(i + 1) % o.length][1] - o[(i + 1) % o.length][0] * a[1], 0) / 2;
+const blendOf = ({ blend }) => ["add", "multiply", "screen"].includes(blend) ? [blend] : [];
 // A line whose points say how wide it is there: for each of its colours the outlines Linjal fills, and then what's
 // as wide all along as a line.
 const taperingOf = (seenShape) => {
@@ -119,11 +122,11 @@ const taperingOf = (seenShape) => {
 			stroke.dashLength > 0 ? { length: stroke.dashLength, gap: stroke.dashGap || stroke.dashLength, offset: stroke.dashOffset } : null).map((outline) => outline.map(place));
 		const even = chains.filter((chain) => !chain.shares);
 		if (outlines.length) {
-			lines.push(["fill", ...color, opacity, outlines.length, outlines.flat().length, outlines.filter((o) => areaOf(o) < 0).length,
+			lines.push([...blendOf(shape), "fill", ...color, opacity, outlines.length, outlines.flat().length, outlines.filter((o) => areaOf(o) < 0).length,
 				outlines.reduce((s, o) => s + Math.abs(areaOf(o)), 0), ...sums(outlines.flatMap((o) => o.map((a, i) => [a, o[(i + 1) % o.length]])))]);
 		}
 		if (even.length) {
-			lines.push(["line", opacity, stroke.width * zoom, stroke.cap, stroke.dashLength * zoom, stroke.dashGap * zoom, 0, ...color, ...sums(even.flatMap(({ curves }) =>
+			lines.push([...blendOf(shape), "line", opacity, stroke.width * zoom, stroke.cap, stroke.dashLength * zoom, stroke.dashGap * zoom, 0, ...color, ...sums(even.flatMap(({ curves }) =>
 				curves.map((curve) => curve.map(place)).flatMap((curve) => {
 					const isStraight = String(curve[0]) === String(curve[1]) && String(curve[2]) === String(curve[3]);
 					const spots = isStraight ? [curve[0]] : flat(...curve);
@@ -155,6 +158,19 @@ const inkOf = ({ character, isBold, face }) => {
 	to(start);
 	return Math.abs(sum) * 50 / 1e6;
 };
+// A marbled sheet: how many steps it's taken back through and sums of their numbers, how its ink lies, and its colors on the whole.
+const inkOfSheet = (paint, w, h) => {
+	const { numbers, count } = packInk(paint), sheet = sheetOf(paint), read = inkReader(paint, 1);
+	const sums = Array.from({ length: 8 }, (_, k) => {
+		let sum = 0;
+		for (let i = 0; i < count; i++) sum += numbers[i * 8 + k] * ((i % 7) + 1);
+		return sum;
+	});
+	const mean = [0, 0, 0];
+	for (let i = 0; i < 1024; i++) read(((i % 32) + 0.5) * w / 32, (Math.floor(i / 32) + 0.5) * h / 32).slice(0, 3).forEach((one, k) => { mean[k] += one / 1024; });
+	return ["ink", count, ...sums, ...sheet.half, ...sheet.folds, ...sheet.slices, sheet.bleed, ...sheet.rim, ...sheet.relief, ...sheet.light, sheet.thinning,
+		...sheet.uneven, sheet.seed, ...mean];
+};
 export const linesOf = (all, w, h) => {
 	// What cuts a crop off draws nothing.
 	const shapes = all[0]?.name === "Margin edge" ? all.slice(1) : all;
@@ -177,6 +193,10 @@ export const linesOf = (all, w, h) => {
 		if (shape.points.length === 0 && /^((Ink|Layer \d+)(, color \d+)?|Middles|Dots \d+)$/.test(shape.name)) continue;
 		// And Map, that may have none of what's in one of its inks. What its sheet is cut off by draws nothing either.
 		if (shape.points.length === 0 && /^(Area|Height|Light|Water|Woods|Rain|Bed|Trees|Houses|Tops|Towns|Built up|Cloud|Mare|Open|Thicket|Front|Sheet|Travelers)$/.test(shape.name)) continue;
+		// And Flux, whose lines may all lie outside what they're seen through.
+		if (shape.edges.length === 0 && /^Light #/.test(shape.name)) continue;
+		// And Folded, whose panels may stand outside the picture.
+		if (shape.points.length === 0 && /^(Paper|Tint|Lines|Dots)( \d+( [a-z])?)?$/.test(shape.name)) continue;
 		if (glow.enabled) lines.push(["glow", glow.radius, glow.strength]);
 		if (dots.enabled) {
 			lines.push(["dots", full(dots.color), dots.shape, dots.size, ...(dots.shape === "pill" ? [dots.stretch, shape.blend] : dots.shape === "square" && dots.stretch !== undefined ? [dots.stretch] : []), shape.points.length,
@@ -210,8 +230,9 @@ export const linesOf = (all, w, h) => {
 				fill.gradientCenter[1] * h]), fill.gradientRadius * Math.max(w, h) * zoom]);
 			continue;
 		}
-		const blended = shape.blend === "add" || shape.blend === "multiply" ? [shape.blend] : [];
-		if (fill?.kind === "grain") {
+		const blended = blendOf(shape);
+		if (fill?.kind === "marbled") lines.push(inkOfSheet(fill, w, h));
+		else if (fill?.kind === "grain") {
 			lines.push([...blended, "grain", full(fill.color), fill.grainStrength, fill.grainSize]);
 		} else if (fill) {
 			const apart = /^Halves \d/.test(shape.name) ? undefined : APART.get(shape.edges[0]?.id), outlines = filledOf(apart ? (shape.seen ? movedBy(shape.seen, apart) : apart) : shape), all = outlines.flat();

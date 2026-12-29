@@ -51,7 +51,7 @@ static const char *const NAMES[] = {"mixed", "field", "trace", "sweep", "merge",
 	"globe", "figure", "drum", "phases", "sky", "seedhead", "lens", "pendulum", "dial", "wake", "coil", "cube", "gauges", "relief"};
 const char *const CARD_FRAMES[] = {"corners", "line", "both", "ruler", "crosses", "none"}, *const CARD_GROUNDS[] = {"paper", "ink", "accent"};
 static const OwnList CARDS = {"cards", offsetof(Readouts, cards), offsetof(Readouts, card_count), sizeof(ReadoutCard), MOST_CARDS, &USUAL_CARD,
-	GROUP(CARD), "instrument", offsetof(ReadoutCard, instrument), &NAMES[1], INSTRUMENTS, 0};
+	GROUP(CARD), "instrument", offsetof(ReadoutCard, instrument), &NAMES[1], INSTRUMENTS, 0, NULL};
 
 const ReadoutCard USUAL_CARD = {.instrument = READ_TRACE, .x = 0.5, .y = 0.5, .width = 0.5, .height = 0.5, .pace = 1};
 

@@ -78,16 +78,16 @@ static const LineCompanion USUAL_COMPANION = {.id = "c1", .width = 0.25, .streng
 #define LISTED(name, items, count, type, most, usual, numbers) \
 	name, offsetof(OneLine, items), offsetof(OneLine, count), sizeof(type), most, &usual, GROUP(numbers)
 static const OwnList LISTS[] = {
-	{LISTED("pulses", pulses, pulse_count, LinePulse, MOST_PULSES, USUAL_PULSE, PULSE), NULL, 0, NULL, 0, 0},
-	{LISTED("sways", sways, sway_count, LineSway, MOST_OF_LINE, USUAL_SWAY, SWAY), NULL, 0, NULL, 0, 0},
-	{LISTED("swells", swells, swell_count, LineSwell, MOST_OF_LINE, USUAL_SWELL, SWELL), NULL, 0, NULL, 0, 0},
-	{LISTED("glows", glows, glow_count, LineGlow, MOST_OF_LINE, USUAL_GLOW, GLOW), NULL, 0, NULL, 0, 0},
+	{LISTED("pulses", pulses, pulse_count, LinePulse, MOST_PULSES, USUAL_PULSE, PULSE), NULL, 0, NULL, 0, 0, NULL},
+	{LISTED("sways", sways, sway_count, LineSway, MOST_OF_LINE, USUAL_SWAY, SWAY), NULL, 0, NULL, 0, 0, NULL},
+	{LISTED("swells", swells, swell_count, LineSwell, MOST_OF_LINE, USUAL_SWELL, SWELL), NULL, 0, NULL, 0, 0, NULL},
+	{LISTED("glows", glows, glow_count, LineGlow, MOST_OF_LINE, USUAL_GLOW, GLOW), NULL, 0, NULL, 0, 0, NULL},
 	{LISTED("endDots", dots, dot_count, LineEndDot, MOST_OF_LINE, USUAL_DOT, END_DOT),
-		"at", offsetof(LineEndDot, at), DOT_NAMES, DOTS_AT, 0},
+		"at", offsetof(LineEndDot, at), DOT_NAMES, DOTS_AT, 0, NULL},
 	{LISTED("focuses", focuses, focus_count, LineFocus, MOST_FOCUSES, USUAL_FOCUS, FOCUS),
-		"shape", offsetof(LineFocus, shape), SHAPE_NAMES, LINE_SHAPES, offsetof(LineFocus, is_placed)},
+		"shape", offsetof(LineFocus, shape), SHAPE_NAMES, LINE_SHAPES, offsetof(LineFocus, is_placed), NULL},
 	{LISTED("companions", companions, companion_count, LineCompanion, MOST_OF_LINE, USUAL_COMPANION, COMPANION),
-		"style", offsetof(LineCompanion, style), BESIDE_NAMES, BESIDES, offsetof(LineCompanion, is_placed)},
+		"style", offsetof(LineCompanion, style), BESIDE_NAMES, BESIDES, offsetof(LineCompanion, is_placed), NULL},
 };
 enum { LIST_COUNT = sizeof LISTS / sizeof *LISTS };
 

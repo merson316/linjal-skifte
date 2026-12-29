@@ -59,7 +59,7 @@ static const char *const PICKED_NAMES[] = {"brightness", "chance"};
 static const char *const TYPED_NAMES[] = {"auto", "light", "shadow"};
 static const char *const COLORED_NAMES[] = {"brightness", "down", "across", "round", "chance"};
 static const OwnList PART_LIST = {"scenes", offsetof(Ascii, scenes), offsetof(Ascii, scene_count), sizeof(AsciiPart), MOST_ASCII_SCENES,
-	&USUAL_ASCII_PART, GROUP(PART), "scene", offsetof(AsciiPart, scene), KINDS[K_ASCII].variants, ASCII_SCENES, 0};
+	&USUAL_ASCII_PART, GROUP(PART), "scene", offsetof(AsciiPart, scene), KINDS[K_ASCII].variants, ASCII_SCENES, 0, NULL};
 
 const AsciiPart USUAL_ASCII_PART = {.x = 0.5, .y = 0.5, .size = 1, .strength = 1, .pace = 1};
 

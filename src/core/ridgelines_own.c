@@ -508,7 +508,7 @@ void ridgelines_throw(Pattern *p, uint32_t thrown, Rng *rng, bool in_set) {
 /* --- In a link --- */
 
 #define LIST(name, field, number, type, most, own, usual, ...) \
-	{name, offsetof(Ridgelines, field), offsetof(Ridgelines, number), sizeof(type), most, &usual, own, __VA_ARGS__}
+	{name, offsetof(Ridgelines, field), offsetof(Ridgelines, number), sizeof(type), most, &usual, own, __VA_ARGS__, NULL}
 enum { FORMS, WAVES, RIMS, BANDS, LIGHTS, ORBS, LISTS };
 static const OwnList THINGS[LISTS] = {
 	LIST("landforms", landforms, landform_count, Landform, MOST_LANDFORMS, OWN_LANDFORM, USUAL_FORM,

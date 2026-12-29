@@ -16,6 +16,15 @@ enum { AREA = 192 * 108, ACROSS = 8, DOWN = 6, PASSES = 8, MODE_PASSES = 24 };
 #define BUSY 0.95      /* the same for one that's busy */
 #define SEEN 12        /* a difference in a colour that shows */
 
+/* The same for a carving of which hardly anything shows, and for folded paper that's mostly solid black where
+ * its layers lie over each other: about 1 in 60 and 1 in 200. */
+#define SPARSE 0.92
+#define LEAST_FILLED 0.1
+#define APART 34       /* a difference from the picture's average that counts as something */
+#define MOST_SOLID 0.35
+#define BLACK 14
+#define FEWEST_DROPPED 12 /* of the 48 parts, for a marbled sheet: below it are 3 of 1,000, with rings at the edges only */
+
 /* How light a pattern may be on the whole to go with a dark Windows, and has to be with a light one: of
  * random ones a good third are either way, and the rest between. */
 #define DARK_MOST 0.5
@@ -24,6 +33,24 @@ enum { AREA = 192 * 108, ACROSS = 8, DOWN = 6, PASSES = 8, MODE_PASSES = 24 };
 typedef struct {
 	double worth, lightness;
 } Measure;
+
+static bool sparse(const Pattern *p, const uint8_t *pixels, int count, const double mean[3]) {
+	/* Where a carving's tops are all of one colour, only its walls and shadows show. */
+	const bool carved = p->kind == K_CARVED && p->carved.coloring == CARVED_BY_WALLS;
+	if (!carved && p->kind != K_FOLDED) return false;
+	int filled = 0, solid = 0;
+	for (int i = 0; i < count; i++) {
+		double most = 0;
+		int lightest = 0;
+		for (int c = 0; c < 3; c++) {
+			most = fmax(most, fabs(pixels[i * 4 + c] - mean[c]));
+			if (pixels[i * 4 + c] > lightest) lightest = pixels[i * 4 + c];
+		}
+		filled += most > APART;
+		solid += lightest < BLACK;
+	}
+	return carved ? filled < count * LEAST_FILLED : solid > count * MOST_SOLID;
+}
 
 static Measure measure(const Pattern *pattern, int percent, int screen_w, int screen_h) {
 	const Measure unknown = {1, 0.5};
@@ -51,8 +78,9 @@ static Measure measure(const Pattern *pattern, int percent, int screen_w, int sc
 				if (at[c] > high[part][c]) high[part][c] = at[c];
 			}
 		}
-	free(pixels);
 	double count = (double)w * h, same = (sum[0] * sum[0] + sum[1] * sum[1] + sum[2] * sum[2]) / count;
+	const bool bare = sparse(pattern, pixels, w * h, (double[]){sum[0] / count, sum[1] / count, sum[2] / count});
+	free(pixels);
 	int parts = 0;
 	for (int i = 0; i < ACROSS * DOWN; i++) {
 		bool any = false;
@@ -60,7 +88,10 @@ static Measure measure(const Pattern *pattern, int percent, int screen_w, int sc
 		parts += any;
 	}
 	Rgba mean = {(uint8_t)(sum[2] / count), (uint8_t)(sum[1] / count), (uint8_t)(sum[0] / count), 255};
-	return (Measure){fmin(sqrt(fmax(squares - same, 0) / count) / FAINTEST, (double)parts / FEWEST), color_lightness(mean)};
+	const double worth = fmin(sqrt(fmax(squares - same, 0) / count) / FAINTEST, (double)parts / FEWEST);
+	/* Drops on water that nearly all fell past its edges. */
+	const bool adrift = pattern->kind == K_MARBLING && parts < FEWEST_DROPPED;
+	return (Measure){bare || adrift ? fmin(worth, SPARSE) : worth, color_lightness(mean)};
 }
 
 double pattern_worth(const Pattern *pattern, int percent, int screen_w, int screen_h) {

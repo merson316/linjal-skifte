@@ -776,6 +776,25 @@ static void draw_turned_pixels(Band *b, const Item *item) {
 	finish_cells(b);
 }
 
+/* A marbled sheet, worked out for each pixel. */
+static void draw_ink(Band *b, const Item *item) {
+	const Vec turned = item->turned;
+	const double each = (turned.x * turned.x + turned.y * turned.y) * item->ink->unit, x = 1 / (b->scale_x * each), y = 1 / (b->scale_y * each);
+	const Vec across = {turned.x * x, -turned.y * x}, down = {turned.y * y, turned.x * y};
+	enum { TALL = 32 };
+	float block[TALL * BLOCK][3];
+	for (int row = 0; row < b->rows; row += TALL)
+		for (int from = 0; from < b->width; from += BLOCK) {
+			const double left = from + 0.5 - item->center.x * b->scale_x, top = b->top + row + 0.5 - item->center.y * b->scale_y;
+			const int width = b->width - from < BLOCK ? b->width - from : BLOCK, height = b->rows - row < TALL ? b->rows - row : TALL;
+			marbled_rows(item->ink, (Vec){across.x * left + down.x * top, across.y * left + down.y * top}, across, down, width, height, block);
+			for (int k = 0; k < width * height; k++) {
+				const float *color = block[k];
+				b->ink[(size_t)(row + k / width) * b->width + from + k % width] = (Ink){color[0] * 255, color[1] * 255, color[2] * 255, 255};
+			}
+		}
+}
+
 static void draw_items(Band *b, const Scene *scene, int from, int to) {
 	for (int i = from; i < to; i++) {
 		const Item *item = &scene->items[i];
@@ -785,6 +804,8 @@ static void draw_items(Band *b, const Scene *scene, int from, int to) {
 			draw_radial(b, item);
 		} else if (item->type == I_DOTS) {
 			draw_dots(b, item);
+		} else if (item->type == I_INK) {
+			draw_ink(b, item);
 		} else if (item->type == I_SPECKS) {
 			draw_specks(b, item);
 		} else if (item->type == I_PIXELS) {
@@ -1118,7 +1139,7 @@ bool raster_draw(const Scene *scene, int width, int height, uint8_t *pixels) {
 	bool ready = glows != NULL, fades = false;
 	int glowing = 0;
 	for (int i = 0; i < scene->layer_count; i++) glowing += scene->layers[i].glow_radius > 0;
-	for (int i = 0; i < scene->count; i++) fades |= scene->items[i].type == I_RADIAL || scene->items[i].paint;
+	for (int i = 0; i < scene->count; i++) fades |= scene->items[i].type == I_RADIAL || scene->items[i].type == I_INK || scene->items[i].paint;
 	for (int i = 0; i < scene->layer_count && ready; i++) {
 		const Layer *layer = &scene->layers[i];
 		if (!layer->count || layer->glow_radius <= 0 || layer->glow_strength <= 0) continue;
@@ -1140,7 +1161,7 @@ static void set_count_for(Pattern *p, int percent) {
 	case K_CHEVRONS:
 		if (p->variant == V_CLASSIC) return;
 		break;
-	case K_BUBBLES: case K_BLOBS: case K_WASH: case K_CONFETTI: more *= more; break;
+	case K_BUBBLES: case K_BLOBS: case K_WASH: case K_CONFETTI: case K_MARBLING: more *= more; break;
 	default: return;
 	}
 	p->count = (int)(p->count * more + 0.5);

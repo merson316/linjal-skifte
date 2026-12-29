@@ -3,6 +3,7 @@
 #include <stdbool.h>
 
 #include "geom.h"
+#include "marbled.h"
 #include "pattern.h"
 #include "topology.h"
 
@@ -15,6 +16,7 @@ enum ItemType {
 	I_DOTS,      /* many marks alike, in a colour */
 	I_SPECKS,    /* many short lines of a colour, each with a width of its own */
 	I_PIXELS,    /* squares side by side in rows, each in one of a few colours */
+	I_INK,       /* a marbled sheet over everything */
 };
 
 /* How a colour is laid over what's under it: covering it, or adding light to it or taking some away. */
@@ -86,6 +88,7 @@ typedef struct {
 	const Speck *specks;
 	int spot_count; /* of either */
 	const PixelGrid *grid; /* of I_PIXELS */
+	const Marbled *ink;    /* of I_INK, its middle at `center` */
 	Vec center;    /* of an I_RADIAL; and in a crop, where the first of I_PIXELS starts */
 	double radius;
 	Vec turned;    /* in a crop, what a step across has become: `size` and `grid` are as before it */

@@ -104,13 +104,25 @@ const KindInfo KINDS[KIND_COUNT] = {
 		"heart", "reef", "ripples", "frame", "beads", "small"}, NO_MARKS, .since = 18},
 	[K_MAP] = {"Map", "map", F_STREWN, STYLE_GRAPHIC, {80, 130}, {14, 30}, 16, {"hiking", "military", "flight", "sea", "orienteering", "atlas", "geology", "ski",
 		"oldWorld", "weather", "survey", "relief", "cutPaper", "laserScan", "recon", "moon"}, NO_MARKS, .since = 18},
+	[K_FLUX] = {"Flux", "flux", F_LINES, STYLE_ABSTRACT, {1, 1}, {3, 7}, 15, {"flare", "eclipse", "whirlpool", "curtains", "net", "fountain", "strings", "knot",
+		"meeting", "lantern", "broken", "magnet", "halo", "globe", "warp"}, NO_MARKS, .since = 19},
+	[K_CARVED] = {"Carved", "carved", F_LAYERS, STYLE_ABSTRACT, {1, 1}, {4, 13}, 13, {"winding", "ribbons", "hills", "canyon", "dunes", "bowl", "ripples",
+		"whirl", "islands", "blocks", "crate", "flower", "domes"}, NO_MARKS, .since = 19},
+	[K_BLACK_HOLE] = {"Black hole", "blackHole", F_STREWN, STYLE_SCENES, {2, 5}, {1, 1}, 10, {"horizon", "halo", "closeUp", "pair", "swarm", "storm", "jets",
+		"torn", "lens", "rings"}, NO_MARKS, .since = 19},
+	[K_FOLDED] = {"Folded", "folded", F_LINES, STYLE_ABSTRACT, {5, 16}, {1, 1}, 12, {"screen", "accordion", "rows", "carousel", "scroll", "book", "ribbon",
+		"stairs", "tower", "village", "crossing", "maze"}, NO_MARKS, .since = 19},
+	[K_WIREFRAME] = {"Wireframe", "wireframe", F_LINES, STYLE_GRAPHIC, {40, 40}, {16, 26}, 17, {"solid", "nested", "swarm", "planet", "ring", "knot", "vase",
+		"shell", "land", "ripples", "well", "tunnel", "city", "hypercube", "gyroscope", "spiral", "rows"}, NO_MARKS, .since = 19},
+	[K_MARBLING] = {"Marbling", "marbling", F_LAYERS, STYLE_ABSTRACT, {64, 114}, {110, 280}, 18, {"nonpareil", "bouquet", "combed", "feathers", "chevrons", "curls",
+		"stones", "rings", "agate", "flames", "waves", "whirl", "hearts", "blooms", "storm", "stirred", "marble", "strata"}, NO_MARKS, .since = 19},
 };
 
 const enum Kind KIND_ORDER[KIND_COUNT] = {K_TRIANGLES, K_SHARDS, K_SPLINTERS, K_CELLS, K_SQUARES,
 	K_HEXAGONS, K_CUBES, K_BRICKS, K_HERRINGBONE, K_CHEVRONS, K_QUILT, K_PENROSE, K_STRIPES, K_RAYS,
-	K_WAVES, K_PEAKS, K_STEPS, K_RINGS, K_PLAID, K_SCALES, K_ARCHES, K_WASH, K_OP_ART, K_CITY, K_WEAVE, K_PIXEL_LAND, K_GROWTH, K_TURING,
-	K_BUBBLES, K_DOTS, K_BLOBS, K_CONFETTI, K_DITHER, K_INDUSTRIAL, K_BOTANICAL, K_SCANLINES, K_LIGHT_BARS, K_GLASS_LIGHTS, K_ASCII, K_READOUTS, K_FIGURES, K_CORAL, K_MAP, K_CONTOURS, K_TRUCHET, K_FLOW, K_HEATMAP, K_RIDGELINES,
-	K_SASHIKO, K_ONE_LINE, K_GUILLOCHE, K_ENGRAVING, K_SPECTROGRAM, K_SPLIT_COLOR, K_CIRCUIT};
+	K_WAVES, K_PEAKS, K_STEPS, K_RINGS, K_PLAID, K_SCALES, K_ARCHES, K_WASH, K_OP_ART, K_CITY, K_WEAVE, K_PIXEL_LAND, K_GROWTH, K_TURING, K_CARVED, K_MARBLING,
+	K_BUBBLES, K_DOTS, K_BLOBS, K_CONFETTI, K_DITHER, K_INDUSTRIAL, K_BOTANICAL, K_SCANLINES, K_LIGHT_BARS, K_GLASS_LIGHTS, K_ASCII, K_READOUTS, K_FIGURES, K_CORAL, K_BLACK_HOLE, K_MAP, K_CONTOURS, K_TRUCHET, K_FLOW, K_HEATMAP, K_RIDGELINES,
+	K_SASHIKO, K_ONE_LINE, K_GUILLOCHE, K_ENGRAVING, K_SPECTROGRAM, K_SPLIT_COLOR, K_FOLDED, K_CIRCUIT, K_FLUX, K_WIREFRAME};
 
 uint64_t kinds_of_style(enum Style style) {
 	uint64_t kinds = 0;
@@ -175,7 +187,7 @@ bool pattern_is_lines(const Pattern *p) {
 bool pattern_takes_outlines(const Pattern *p) {
 	return KINDS[p->kind].family != F_MESH && p->kind != K_WASH && p->kind != K_DITHER && p->kind != K_INDUSTRIAL &&
 		p->kind != K_WEAVE && p->kind != K_OP_ART && p->kind != K_PIXEL_LAND && p->kind != K_ENGRAVING &&
-		p->kind != K_SPECTROGRAM && p->kind != K_SCANLINES && p->kind != K_GROWTH && !pattern_is_lines(p);
+		p->kind != K_SPECTROGRAM && p->kind != K_SCANLINES && p->kind != K_GROWTH && p->kind < K_FLUX && !pattern_is_lines(p);
 }
 
 const char *pattern_linjal_variant(const Pattern *p, bool *lines) {
@@ -191,17 +203,16 @@ const char *pattern_linjal_variant(const Pattern *p, bool *lines) {
 }
 
 /* When a seed was thrown: the last Skifte that gave what it then did, 13 for 1.3. */
-enum Age { AGE_V1 = 10, AGE_V13 = 13, AGE_V14 = 14, AGE_V15 = 15, AGE_V16 = 16, AGE_V17 = 17, AGE_NOW = 18 };
+enum Age { AGE_V1 = 10, AGE_V13 = 13, AGE_V14 = 14, AGE_V15 = 15, AGE_V16 = 16, AGE_V17 = 17, AGE_V18 = 18, AGE_NOW = 19 };
 
 /* A family first, then a kind in it, so the many tilings don't crowd out the few kinds of lines. */
 static enum Kind pick_kind(Rng *rng, enum Age age) {
 	enum Family family = (enum Family)pick(rng, FAMILY_COUNT);
-	int first = 0, count = 0;
-	while (KINDS[KIND_ORDER[first]].family != family) first++;
-	while (first + count < KIND_COUNT && KINDS[KIND_ORDER[first + count]].family == family &&
-		KINDS[KIND_ORDER[first + count]].since <= (int)age)
-		count++;
-	return KIND_ORDER[first + pick(rng, count)];
+	enum Kind there[KIND_COUNT];
+	int count = 0;
+	for (int i = 0; i < KIND_COUNT; i++)
+		if (KINDS[KIND_ORDER[i]].family == family && KINDS[KIND_ORDER[i]].since <= (int)age) there[count++] = KIND_ORDER[i];
+	return there[pick(rng, count)];
 }
 
 static Pattern throw_all(uint32_t seed, const enum Kind *wanted, enum Age age, bool in_set) {
@@ -241,7 +252,7 @@ static Pattern throw_all(uint32_t seed, const enum Kind *wanted, enum Age age, b
 	p.line = lines ? (pick(&rng, 5) < 4 ? L_SOLID : L_DASHED) :
 		(const enum Line[]){L_SOLID, L_SOLID, L_DASHED, L_DOTTED}[pick(&rng, 4)];
 	p.mark = kind->marks[0];
-	if (kind->mark_count && rng_next(&rng) >= 0.5) p.mark = kind->marks[pick(&rng, p.kind == K_DITHER && age < AGE_NOW ? 5 : kind->mark_count)];
+	if (kind->mark_count && rng_next(&rng) >= 0.5) p.mark = kind->marks[pick(&rng, p.kind == K_DITHER && age < AGE_V18 ? 5 : kind->mark_count)];
 	p.center_x = p.center_y = 0.5;
 	if (rng_next(&rng) < 0.3) {
 		p.center_x = share(&rng, 0.15, 0.85);
@@ -264,6 +275,8 @@ static Pattern throw_all(uint32_t seed, const enum Kind *wanted, enum Age age, b
 Pattern pattern_random(uint32_t seed) { return throw_all(seed, NULL, AGE_NOW, false); }
 
 Pattern pattern_random_of(uint32_t seed, enum Kind kind) { return throw_all(seed, &kind, AGE_NOW, false); }
+
+Pattern pattern_random_v18(uint32_t seed, const enum Kind *kind) { return throw_all(seed, kind, AGE_V18, false); }
 
 Pattern pattern_random_v17(uint32_t seed, const enum Kind *kind) { return throw_all(seed, kind, AGE_V17, false); }
 
@@ -314,7 +327,8 @@ Pattern pattern_random_old(uint32_t seed) {
 
 Pattern pattern_of(uint64_t seed) {
 	seed &= ((uint64_t)1 << 48) - 1; /* what's above is for the settings */
-	if (seed < SEED_V17) return pattern_random((uint32_t)seed);
+	if (seed < SEED_V18) return pattern_random((uint32_t)seed);
+	if (seed < SEED_V17) return pattern_random_v18((uint32_t)seed, NULL);
 	if (seed < SEED_V16) return pattern_random_v17((uint32_t)seed, NULL);
 	if (seed < SEED_V15) return pattern_random_v16((uint32_t)seed, NULL);
 	if (seed < SEED_V14) return pattern_random_v15((uint32_t)seed, NULL);
@@ -328,20 +342,20 @@ Pattern pattern_of(uint64_t seed) {
 }
 
 enum Kind pattern_kind_of(uint64_t seed) {
-	static const struct { uint64_t below; enum Age age; } AGES[] = {{SEED_V17, AGE_NOW}, {SEED_V16, AGE_V17}, {SEED_V15, AGE_V16}, {SEED_V14, AGE_V15},
+	static const struct { uint64_t below; enum Age age; } AGES[] = {{SEED_V18, AGE_NOW}, {SEED_V17, AGE_V18}, {SEED_V16, AGE_V17}, {SEED_V15, AGE_V16}, {SEED_V14, AGE_V15},
 		{SEED_V13, AGE_V14}, {SEED_V1, AGE_V13}, {SEED_FIRST, AGE_V1}};
 	seed &= ((uint64_t)1 << 48) - 1;
 	Rng rng = rng_make((double)(uint32_t)seed * 2654435761.0 + 17);
-	for (int i = 0; i < 7; i++)
+	for (int i = 0; i < 8; i++)
 		if (seed < AGES[i].below) return pick_kind(&rng, AGES[i].age);
 	return (enum Kind)pick(&rng, OLD_KIND_COUNT);
 }
 
 Pattern pattern_in_set(uint64_t seed) {
 	Pattern p = pattern_of(seed);
-	/* Only what's thrown now, or was in 1.6 and 1.7, can have others. */
+	/* Only what's thrown now, or was in 1.6 to 1.8, can have others. */
 	const uint64_t of = seed & (((uint64_t)1 << 48) - 1);
-	enum Age age = of < SEED_V17 ? AGE_NOW : of < SEED_V16 ? AGE_V17 : AGE_V16;
+	enum Age age = of < SEED_V18 ? AGE_NOW : of < SEED_V17 ? AGE_V18 : of < SEED_V16 ? AGE_V17 : AGE_V16;
 	return p.set == SET_ITS_OWN ? throw_all((uint32_t)seed, NULL, age, true) : p;
 }
 

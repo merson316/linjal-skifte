@@ -36,11 +36,11 @@ static int by_value(const void *a, const void *b) {
 }
 
 /* Noise less its own surroundings: evenly strewn, without the clumps that plain noise has. */
-static double *even_noise(Maker *m) {
-	Rng rng = rng_make((double)m->p->seed * 331 + 7);
-	double *plain = arena_alloc(m->arena, SIDE * SIDE * sizeof(double));
-	double *ranks = arena_alloc(m->arena, SIDE * SIDE * sizeof(double));
-	Ranked *sharp = arena_alloc(m->arena, SIDE * SIDE * sizeof(Ranked));
+static double *even_noise(Arena *arena, double seed) {
+	Rng rng = rng_make(seed * 331 + 7);
+	double *plain = arena_alloc(arena, SIDE * SIDE * sizeof(double));
+	double *ranks = arena_alloc(arena, SIDE * SIDE * sizeof(double));
+	Ranked *sharp = arena_alloc(arena, SIDE * SIDE * sizeof(Ranked));
 	for (int i = 0; i < SIDE * SIDE; i++) plain[i] = rng_next(&rng);
 	for (int i = 0; i < SIDE * SIDE; i++) {
 		double around = 0;
@@ -82,6 +82,32 @@ typedef struct {
 static const Spread SMOOTH[] = {{1, 0, 7 / 16.0}, {-1, 1, 3 / 16.0}, {0, 1, 5 / 16.0}, {1, 1, 1 / 16.0}};
 /* Only three quarters is passed on, so lights and darks stay clean. */
 static const Spread CRISP[] = {{1, 0, 0.125}, {2, 0, 0.125}, {-1, 1, 0.125}, {0, 1, 0.125}, {1, 1, 0.125}, {0, 2, 0.125}};
+
+uint8_t *dithered(Arena *arena, const Dithering *as, int columns, int rows, const double *tones) {
+	const int spreads = as->method == D_SMOOTH ? 4 : 6;
+	const Spread *spread = as->method == D_SMOOTH ? SMOOTH : as->method == D_CRISP ? CRISP : NULL;
+	double *errors = spread ? arena_alloc(arena, (size_t)columns * (size_t)(rows + 2) * sizeof *errors) : NULL;
+	const double *noise = as->method == D_NOISE ? even_noise(arena, as->seed) : NULL;
+	uint8_t *made = arena_alloc(arena, (size_t)columns * rows);
+	for (int at = 0; at < columns * rows; at++) {
+		const int row = at / columns, column = at % columns;
+		int level;
+		if (spread) {
+			double sought = tones[at] * as->levels + errors[at] * as->strength;
+			level = (int)clamp(js_round(sought), 0, as->levels);
+			double left = clamp(sought - level, -1, 1);
+			for (int i = 0; i < spreads; i++)
+				if (column + spread[i].dx >= 0 && column + spread[i].dx < columns)
+					errors[at + spread[i].dy * columns + spread[i].dx] += left * spread[i].share;
+		} else {
+			double from = threshold(as->method, noise, column, row);
+			level = (int)clamp(floor(tones[at] * as->levels + lerp(0.5, 1 - from, as->strength)), 0, as->levels);
+			if (tones[at] <= 0) level = 0; /* nothing at all where the picture is black */
+		}
+		made[at] = (uint8_t)level;
+	}
+	return made;
+}
 
 /* --- The picture --- */
 
@@ -239,34 +265,6 @@ static double *pushes_of(const Drawn *k, int rows) {
 	return pushes;
 }
 
-/* The colour at each place of a grid, by how light it is there: 0 for the ground's. */
-static uint8_t *levels_on(const Drawn *k, int columns, int rows, const double *tones) {
-	const Dither *d = &k->m->p->dither;
-	const int levels = k->levels, spreads = d->method == D_SMOOTH ? 4 : 6;
-	const Spread *spread = d->method == D_SMOOTH ? SMOOTH : d->method == D_CRISP ? CRISP : NULL;
-	double *errors = spread ? numbers(k, columns * (rows + 2)) : NULL;
-	const double *noise = d->method == D_NOISE ? even_noise(k->m) : NULL;
-	uint8_t *made = arena_alloc(k->m->arena, (size_t)columns * rows);
-	for (int at = 0; at < columns * rows; at++) {
-		const int row = at / columns, column = at % columns;
-		int level;
-		if (spread) {
-			double sought = tones[at] * levels + errors[at] * d->strength;
-			level = (int)clamp(js_round(sought), 0, levels);
-			double left = clamp(sought - level, -1, 1);
-			for (int i = 0; i < spreads; i++)
-				if (column + spread[i].dx >= 0 && column + spread[i].dx < columns)
-					errors[at + spread[i].dy * columns + spread[i].dx] += left * spread[i].share;
-		} else {
-			double from = threshold(d->method, noise, column, row);
-			level = (int)clamp(floor(tones[at] * levels + lerp(0.5, 1 - from, d->strength)), 0, levels);
-			if (tones[at] <= 0) level = 0; /* nothing at all where the picture is black */
-		}
-		made[at] = (uint8_t)level;
-	}
-	return made;
-}
-
 /* What comes next is in a colour, counted from 1. The darker half has no light to give, and each colour's glow is by itself. */
 static Item *add_level(const Drawn *k, enum ItemType type, int level) {
 	const Dither *d = &k->m->p->dither;
@@ -357,7 +355,7 @@ static void add_specks(const Drawn *k) {
 	double *tones = numbers(k, columns * rows);
 	for (int i = 0; i < columns * rows; i++)
 		tones[i] = tone_at(k, (i % columns + 0.5) / columns, (i / columns + 0.5) / rows, js_round(pushes[i / columns] * columns) * cell);
-	const uint8_t *levels = levels_on(k, columns, rows, tones);
+	const uint8_t *levels = dithered(k->m->arena, &(Dithering){k->m->p->dither.method, k->levels, k->m->p->seed, k->m->p->dither.strength}, columns, rows, tones);
 	/* Specks that touch lap a hair, so nothing shows between two colours. */
 	bool tight = p->mark == M_SQUARE && p->gap == 0 && p->dither.shrink == 0;
 	double overlap = tight ? fmin(cell * 0.06, 0.4) : 0;
@@ -490,7 +488,7 @@ static void add_halves(const Drawn *k) {
 		tones[i] = tone_at(k, (column + (half ? 2 / 3.0 : 1 / 3.0)) / g.columns, (row + (falls[i / 2] == !half ? 2 / 3.0 : 1 / 3.0)) / g.rows,
 			pushes[row] * k->m->w);
 	}
-	const uint8_t *levels = levels_on(k, g.columns * 2, g.rows, tones);
+	const uint8_t *levels = dithered(k->m->arena, &(Dithering){k->m->p->dither.method, k->levels, k->m->p->seed, k->m->p->dither.strength}, g.columns * 2, g.rows, tones);
 	Dots dots = dots_new(k, M_SQUARE, count);
 	Polys halves[MOST_COLORS] = {{0}};
 	const bool tight = p->gap == 0 && p->dither.shrink == 0;

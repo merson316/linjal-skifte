@@ -67,9 +67,9 @@ const SpectrogramVoice USUAL_VOICE = {.curve = CURVE_ARCH, .x = 0.5, .y = 0.8, .
 static const SpectrogramSweep USUAL_SWEEP = {.id = "s1", .fade = 0.45, .strength = 0.8};
 
 static const OwnList VOICES = {"voices", offsetof(Spectrogram, voices), offsetof(Spectrogram, voice_count), sizeof(SpectrogramVoice), MOST_VOICES,
-	&USUAL_VOICE, GROUP(VOICE), "sound", offsetof(SpectrogramVoice, sound), SOUND_NAMES, SOUNDS, 0};
+	&USUAL_VOICE, GROUP(VOICE), "sound", offsetof(SpectrogramVoice, sound), SOUND_NAMES, SOUNDS, 0, NULL};
 static const OwnList SWEEPS = {"sweeps", offsetof(Spectrogram, sweeps), offsetof(Spectrogram, sweep_count), sizeof(SpectrogramSweep), MOST_LOTS,
-	&USUAL_SWEEP, GROUP(SWEEP), NULL, 0, NULL, 0, 0};
+	&USUAL_SWEEP, GROUP(SWEEP), NULL, 0, NULL, 0, 0, NULL};
 
 /* How a style sounds in the room it's in, which a throw and a link that doesn't say bring along. */
 static void take_room(Spectrogram *s, int style) {

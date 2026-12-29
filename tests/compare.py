@@ -2,7 +2,7 @@
 import sys
 
 # Made from whole numbers, so there is nothing to round.
-EXACT = {"num.txt", "options.txt", "old-options.txt", "v1-options.txt", "v13-options.txt", "v15-options.txt", "v16-options.txt", "v17-options.txt", "sort.txt"}
+EXACT = {"num.txt", "options.txt", "old-options.txt", "v1-options.txt", "v13-options.txt", "v15-options.txt", "v16-options.txt", "v17-options.txt", "v18-options.txt", "sort.txt"}
 name = sys.argv[1].rsplit("/", 1)[-1]
 TOL, COLOR_TOL = (1e-12, 0) if name in EXACT else (1e-6, 1)
 
@@ -54,6 +54,11 @@ for number, (a, b) in enumerate(zip(want, got), 1):
     # A character's curves are cut as finely as its size asks for, and drawn from fewer handles: only which one it is counts.
     if "character" in left and left[:-1] and len(left) == len(right) and same(left[-1], right[-1], 0.3 + 4 / float(left[3])):
         right[-1] = left[-1]
+    # What a marbled sheet comes to on the whole is seen in only a thousand places, whose edges are smoothed another way.
+    if left[0] == "ink" and len(left) == len(right):
+        for at in range(-3, 0):
+            if abs(float(left[at]) - float(right[at])) < 0.012:
+                right[at] = left[at]
     if is_grown and len(left) == len(right) and all(map(nearly, left, right)):
         continue
     # Map's places are rounded too, thousands to a shore, and what's added up of them (never a width or a count) strays as far.

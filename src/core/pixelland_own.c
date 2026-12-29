@@ -191,15 +191,6 @@ void pixel_land_throw(Pattern *p, uint32_t thrown, Rng *rng, bool in_set) {
 
 /* --- In a link --- */
 
-/* A colour, or none. */
-static bool color_or_none(const Members *m, const char *name, Rgba *color) {
-	Reader from;
-	char text[16];
-	if (!member(m, name, &from)) return true;
-	*color = (Rgba){0};
-	return read_word(&from, "null") || (read_string(&from, text, sizeof text) && color_of(text, color));
-}
-
 /* The next of a list as it's when nothing is said, and then as it's said to be. */
 typedef enum LinkRead ReadItem(const Members *m, void *item, const char *id);
 
@@ -283,11 +274,6 @@ enum LinkRead pixel_land_from(const Members *top, Pattern *p) {
 	if (read == LINK_READ) read = list_from(&m, "cloudDecks", l->decks, sizeof *l->decks, MOST_PIXEL_DECKS, &l->deck_count, deck_from);
 	if (read == LINK_READ) read = list_from(&m, "things", l->things, sizeof *l->things, MOST_PIXEL_THINGS, &l->thing_count, thing_from);
 	return read;
-}
-
-static void put_color(Writer *w, const char *name, Rgba color) {
-	if (color.a) put(w, ",\"%s\":\"#%02x%02x%02x\"", name, color.r, color.g, color.b);
-	else put(w, ",\"%s\":null", name);
 }
 
 static void put_thing(Writer *w, const PixelThing *thing) {

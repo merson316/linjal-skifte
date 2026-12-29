@@ -39,7 +39,7 @@ static void dump_num(void) {
 	for (int i = 0; i < 3; i++) printf("hash %.17f\n", hash_unit(texts[i]));
 }
 
-enum Age { FIRST, V1, V13, V14, V15, V16, V17, NOW };
+enum Age { FIRST, V1, V13, V14, V15, V16, V17, V18, NOW };
 
 static void print_own(const OwnGroup *group, const void *held, int from) {
 	for (int i = from; i < group->count; i++) printf(" %.17g", *own_at((void *)held, &group->own[i]));
@@ -116,6 +116,12 @@ static void print_options(uint32_t seed, const Pattern *p, enum Age age) {
 		if (p->kind == K_CIRCUIT) circuit_put(&w, p);
 		if (p->kind == K_CORAL) coral_put(&w, p);
 		if (p->kind == K_MAP) map_put(&w, p);
+		if (p->kind == K_FLUX) flux_put(&w, p);
+		if (p->kind == K_CARVED) carved_put(&w, p);
+		if (p->kind == K_BLACK_HOLE) black_hole_put(&w, p);
+		if (p->kind == K_FOLDED) folded_put(&w, p);
+		if (p->kind == K_WIREFRAME) wireframe_put(&w, p);
+		if (p->kind == K_MARBLING) marbling_put(&w, p);
 		for (char *at = text; *at; at++)
 			if (strchr("{}[],:\"", *at)) *at = ' ';
 		/* A link has these under shorter names than the kind's. */
@@ -129,14 +135,14 @@ static void print_options(uint32_t seed, const Pattern *p, enum Age age) {
 /* Linjal lists its newer kinds after the first ones, whatever family they're of. */
 static enum Kind listed_kind(int i, enum Age age) {
 	static const enum Kind LATER[] = {K_HEATMAP, K_RIDGELINES, K_DITHER, K_INDUSTRIAL, K_BOTANICAL, K_SASHIKO, K_CITY, K_WEAVE, K_ONE_LINE,
-		K_PIXEL_LAND, K_GUILLOCHE, K_ENGRAVING, K_SPECTROGRAM, K_SCANLINES, K_GROWTH, K_SPLIT_COLOR, K_LIGHT_BARS, K_GLASS_LIGHTS, K_ASCII, K_READOUTS, K_FIGURES, K_TURING, K_CIRCUIT, K_CORAL, K_MAP};
+		K_PIXEL_LAND, K_GUILLOCHE, K_ENGRAVING, K_SPECTROGRAM, K_SCANLINES, K_GROWTH, K_SPLIT_COLOR, K_LIGHT_BARS, K_FOLDED, K_GLASS_LIGHTS, K_ASCII, K_READOUTS, K_FIGURES, K_TURING, K_CIRCUIT, K_CORAL, K_CARVED, K_BLACK_HOLE, K_MARBLING, K_MAP, K_FLUX, K_WIREFRAME};
 	_Static_assert(sizeof LATER / sizeof *LATER == KIND_COUNT - V13_KIND_COUNT - 1, "all of them are listed");
 	/* Op art is in among the older ones. */
 	enum { OP_ART_AT = 22 };
 	if (age >= V17 && i == OP_ART_AT) return K_OP_ART;
 	if (age >= V17 && i > OP_ART_AT) i--;
 	for (int k = 0, at = V13_KIND_COUNT; k < (int)(sizeof LATER / sizeof *LATER); k++) {
-		if (KINDS[LATER[k]].since > (age == V15 ? 15 : age == V16 ? 16 : age == V17 ? 17 : 99)) continue;
+		if (KINDS[LATER[k]].since > (age == V15 ? 15 : age == V16 ? 16 : age == V17 ? 17 : age == V18 ? 18 : 99)) continue;
 		if (at++ == i) return LATER[k];
 	}
 	for (int k = 0, at = 0; k < KIND_COUNT; k++)
@@ -152,6 +158,7 @@ static Pattern thrown(uint32_t seed, const enum Kind *kind, enum Age age) {
 	if (age == V15) return pattern_random_v15(seed, kind);
 	if (age == V16) return pattern_random_v16(seed, kind);
 	if (age == V17) return pattern_random_v17(seed, kind);
+	if (age == V18) return pattern_random_v18(seed, kind);
 	return kind ? pattern_random_of(seed, *kind) : pattern_random(seed);
 }
 
@@ -160,13 +167,14 @@ static void print_all_options(enum Age age) {
 	for (uint32_t s = 0; s < 2000; s++) p = thrown(s, NULL, age), print_options(s, &p, age);
 	for (uint64_t s = 4294000000u; s <= 4294967295u; s += 9973)
 		p = thrown((uint32_t)s, NULL, age), print_options((uint32_t)s, &p, age);
-	for (int i = 0; i < (age == NOW ? KIND_COUNT : age == V17 ? V17_KIND_COUNT : age == V16 ? V16_KIND_COUNT : age == V15 ? V15_KIND_COUNT : V13_KIND_COUNT); i++) {
+	for (int i = 0; i < (age == NOW ? KIND_COUNT : age == V18 ? V18_KIND_COUNT : age == V17 ? V17_KIND_COUNT : age == V16 ? V16_KIND_COUNT : age == V15 ? V15_KIND_COUNT : V13_KIND_COUNT); i++) {
 		enum Kind kind = listed_kind(i, age);
 		for (uint32_t s = 0; s < 40; s++) p = thrown(s, &kind, age), print_options(s, &p, age);
 	}
 }
 
 static void dump_options(void) { print_all_options(NOW); }
+static void dump_v18_options(void) { print_all_options(V18); }
 static void dump_v17_options(void) { print_all_options(V17); }
 static void dump_v16_options(void) { print_all_options(V16); }
 static void dump_v15_options(void) { print_all_options(V15); }
@@ -432,6 +440,25 @@ static void print_item(const Item *item, double share, enum Kind kind) {
 		printf(" %.17g %.17g %.17g\n", sums.length, sums.x, sums.y);
 		return;
 	}
+	if (item->type == I_INK) {
+		const Marbled *ink = item->ink;
+		double sum[8] = {0}, mean[3] = {0};
+		for (int i = 0; i < ink->count; i++)
+			for (int k = 0; k < 8; k++) sum[k] += ink->steps[i].n[k] * (double)(i % 7 + 1);
+		/* As it's drawn, but a pixel at a time and far between: near enough on the whole. */
+		for (int i = 0; i < 1024; i++) {
+			float color[1][3];
+			const Vec at = {((i % 32 + 0.5) / 32 - 0.5) * ink->half[0] * 2, ((i / 32 + 0.5) / 32 - 0.5) * ink->half[1] * 2};
+			marbled_rows(ink, at, (Vec){1 / ink->unit, 0}, (Vec){0, 1 / ink->unit}, 1, 1, color);
+			for (int k = 0; k < 3; k++) mean[k] += color[0][k] / 1024;
+		}
+		printf("ink %d", ink->count);
+		for (int k = 0; k < 8; k++) printf(" %.17g", sum[k]);
+		printf(" %.17g %.17g %d %d %.17g %d %.17g", ink->half[0], ink->half[1], ink->folds[0], ink->folds[1], ink->slid, ink->slices, ink->bleed);
+		printf(" %.17g %.17g %.17g %.17g %.17g %.17g", ink->rim[0], ink->rim[1], ink->relief[0], ink->relief[1], ink->light[0], ink->light[1]);
+		printf(" %.17g %.17g %.17g %d %.4f %.4f %.4f\n", ink->thinning, ink->uneven[0], ink->uneven[1], ink->seed, mean[0], mean[1], mean[2]);
+		return;
+	}
 	if (item->type == I_SPECKS) {
 		double width = 0;
 		for (int i = 0; i < item->spot_count; i++) {
@@ -486,7 +513,7 @@ static void print_item(const Item *item, double share, enum Kind kind) {
 
 /* Before what's laid otherwise than over what's under it, but for pills, which say so themselves. */
 static void print_blend(enum Blend blend, const Item *item) {
-	if (blend != BLEND_OVER && item->type != I_DOTS) printf("%s ", blend == BLEND_ADD ? "add" : "multiply");
+	if (blend != BLEND_OVER && item->type != I_DOTS) printf("%s ", blend == BLEND_ADD ? "add" : blend == BLEND_SCREEN ? "screen" : "multiply");
 }
 
 static const Layer *glow_before(const Scene *scene, int item) {
@@ -584,12 +611,18 @@ static void print_scene(const Scene *scene, enum Kind kind) {
 	}
 }
 
+/* With KIND=weave, drawings of that kind alone (tests/kind.py). */
+static bool is_asked(enum Kind kind) {
+	const char *only = getenv("KIND");
+	return !only || strcmp(only, KINDS[kind].id) == 0;
+}
+
 static void dump_shapes(void) {
 	for (int i = 0; i < KIND_COUNT * 24; i++) {
 		enum Kind kind = listed_kind(i / 24, NOW);
 		bool tall = i % 24 >= 12;
 		uint32_t seed = (uint32_t)(i % 12) + 1;
-		if (KINDS[kind].family == F_MESH) continue;
+		if (KINDS[kind].family == F_MESH || !is_asked(kind)) continue;
 		Arena *arena = arena_new();
 		Pattern p = pattern_random_of(seed, kind);
 		/* To Linjal, bands with contour lines or without have no outlines. */
@@ -695,6 +728,10 @@ static void dump_link_read(void) {
 			continue;
 		}
 		const KindInfo *kind = &KINDS[p.kind];
+		if (!is_asked(p.kind)) {
+			i++;
+			continue;
+		}
 		if (kind->family == F_MESH) {
 			printf("%d %s %s\n", i++, kind->id, kind->variant_count ? kind->variants[p.variant] : "");
 			if (!crop_is_whole(&p.crop)) print_cropped_mesh(&p);
@@ -748,7 +785,7 @@ int main(int argc, char **argv) {
 		const char *name;
 		void (*dump)(void);
 	} all[] = {{"num", dump_num}, {"options", dump_options}, {"old-options", dump_old_options}, {"colors", dump_colors}, {"cells", dump_cells}, {"sort", dump_sort},
-		{"mesh-scene", dump_mesh_scene}, {"old-mesh", dump_old_mesh}, {"shapes", dump_shapes}, {"v1-options", dump_v1_options}, {"v13-options", dump_v13_options}, {"v15-options", dump_v15_options}, {"v16-options", dump_v16_options}, {"v17-options", dump_v17_options},
+		{"mesh-scene", dump_mesh_scene}, {"old-mesh", dump_old_mesh}, {"shapes", dump_shapes}, {"v1-options", dump_v1_options}, {"v13-options", dump_v13_options}, {"v15-options", dump_v15_options}, {"v16-options", dump_v16_options}, {"v17-options", dump_v17_options}, {"v18-options", dump_v18_options},
 		{"v1-cells", dump_v1_cells}, {"v1-mesh-scene", dump_v1_mesh_scene}, {"v14-mesh-scene", dump_v14_mesh_scene}, {"pictures", dump_pictures}, {"link", dump_link}, {"link-read", dump_link_read}};
 	for (size_t i = 0; argc == 2 && i < sizeof all / sizeof *all; i++) {
 		if (strcmp(argv[1], all[i].name) == 0) {

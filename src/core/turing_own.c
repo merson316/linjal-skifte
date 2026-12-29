@@ -51,7 +51,7 @@ static const char *const COURSES[] = {"auto", "none", "straight", "waves", "prin
 	*const PLACE_KINDS[] = {"ink", "bare", "coarse", "fine", "whorl"};
 static const TuringPlace USUAL_PLACE = {.x = 0.5, .y = 0.5, .size = 0.5, .strength = 1};
 static const OwnList PLACES = {"places", offsetof(Turing, places), offsetof(Turing, place_count), sizeof(TuringPlace), MOST_TURING_PLACES, &USUAL_PLACE,
-	GROUP(PLACE), "kind", offsetof(TuringPlace, kind), PLACE_KINDS, 5, 0};
+	GROUP(PLACE), "kind", offsetof(TuringPlace, kind), PLACE_KINDS, 5, 0, NULL};
 
 Turing turing_default(void) {
 	return (Turing){.ink = 0.5, .age = 1, .course_strength = 1, .wander = 0.4, .swell = 0.15, .swell_length = 1, .sway = 0.2, .dot_gap = 0.5};
