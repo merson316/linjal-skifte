@@ -232,12 +232,40 @@ void canvas_picture(Canvas *canvas, const uint32_t *picture, int x, int y, int w
 		}
 }
 
+static void draw_text(HDC dc, const wchar_t *text, RECT place, HFONT font, COLORREF color, UINT how) {
+	HGDIOBJ before = SelectObject(dc, font);
+	SetTextColor(dc, color);
+	DrawTextW(dc, text, -1, &place, how | DT_NOPREFIX);
+	SelectObject(dc, before);
+}
+
 void canvas_text(Canvas *canvas, const wchar_t *text, RECT place, HFONT font, COLORREF color,
 	UINT how) {
-	HGDIOBJ before = SelectObject(canvas->dc, font);
-	SetTextColor(canvas->dc, color);
-	DrawTextW(canvas->dc, text, -1, &place, how | DT_NOPREFIX);
-	SelectObject(canvas->dc, before);
+	LOGFONTW kind = {0};
+	GetObjectW(font, sizeof kind, &kind);
+	Canvas share;
+	int w = place.right - place.left, h = place.bottom - place.top;
+	if (kind.lfQuality == CLEARTYPE_QUALITY || !canvas_make(&share, w, h)) {
+		draw_text(canvas->dc, text, place, font, color, how);
+		return;
+	}
+	/* GDI makes grey-edged text far too thin when it's dark on light. So this takes how much white
+	 * on black covers of each pixel, which has the weight of Windows 11's light text, and the
+	 * square of that for dark text, which has the weight of its dark text. */
+	bool dark = 2 * GetRValue(color) + 5 * GetGValue(color) + GetBValue(color) < 8 * 128;
+	canvas_fill(&share, 0);
+	draw_text(share.dc, text, (RECT){0, 0, w, h}, font, RGB(255, 255, 255), how);
+	GdiFlush();
+	uint32_t over = of_color(color);
+	Span s = span_of(canvas, place.left, place.top, w, h);
+	for (int row = s.top; row < s.bottom; row++)
+		for (int at = s.left; at < s.right; at++) {
+			uint32_t part = share.pixels[(row - place.top) * w + at - place.left] & 0xff;
+			uint32_t *pixel = &canvas->pixels[row * canvas->w + at];
+			double much = part / 255.0;
+			if (part) *pixel = blend(*pixel, over, dark ? much * much : much);
+		}
+	canvas_free(&share);
 }
 
 /* --- Fonts --- */
@@ -247,15 +275,9 @@ static HFONT font_of(const wchar_t *name, int height, int weight, DWORD quality)
 		OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, quality, DEFAULT_PITCH | FF_DONTCARE, name);
 }
 
-HFONT ui_font(int height, int weight) {
-	return font_of(weight >= 600 ? L"Segoe UI Semibold" : L"Segoe UI", height, weight,
-		CLEARTYPE_QUALITY);
-}
-
-HFONT ui_icon_font(int height) {
-	/* The first is Windows 11's and the second Windows 10's; they have the same icons. */
-	const wchar_t *name = L"Segoe Fluent Icons";
-	HFONT font = font_of(name, height, FW_NORMAL, ANTIALIASED_QUALITY);
+/* A font by its name, or NULL if Windows doesn't have it: it'd quietly give another. */
+static HFONT font_if(const wchar_t *name, int height, int weight) {
+	HFONT font = font_of(name, height, weight, ANTIALIASED_QUALITY);
 	HDC dc = CreateCompatibleDC(NULL);
 	HGDIOBJ before = SelectObject(dc, font);
 	wchar_t got[LF_FACESIZE] = L"";
@@ -264,7 +286,21 @@ HFONT ui_icon_font(int height) {
 	DeleteDC(dc);
 	if (lstrcmpiW(got, name) == 0) return font;
 	DeleteObject(font);
-	return font_of(L"Segoe MDL2 Assets", height, FW_NORMAL, ANTIALIASED_QUALITY);
+	return NULL;
+}
+
+HFONT ui_font(int height, int weight) {
+	/* Windows 11's own font, with grey edges as in its own windows. Windows 10 has only the older
+	 * one, which is made for ClearType's coloured edges and looks rough without them. */
+	bool strong = weight >= 600;
+	HFONT font = font_if(strong ? L"Segoe UI Variable Text Semibold" : L"Segoe UI Variable Text", height, weight);
+	return font ? font : font_of(strong ? L"Segoe UI Semibold" : L"Segoe UI", height, weight, CLEARTYPE_QUALITY);
+}
+
+HFONT ui_icon_font(int height) {
+	/* The first is Windows 11's and the second Windows 10's; they have the same icons. */
+	HFONT font = font_if(L"Segoe Fluent Icons", height, FW_NORMAL);
+	return font ? font : font_of(L"Segoe MDL2 Assets", height, FW_NORMAL, ANTIALIASED_QUALITY);
 }
 
 HBITMAP ui_menu_icon(wchar_t icon, int size, COLORREF color) {
