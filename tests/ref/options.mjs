@@ -1,4 +1,6 @@
-import { DEFAULT_PATTERN, PATTERN_KINDS, randomPattern } from "../src/doc/patterns.ts";
+import { DEFAULT_PATTERN } from "../src/doc/patterns/defaults.ts";
+import { PATTERN_KINDS } from "../src/doc/patterns/kinds/kinds.ts";
+import { randomPattern } from "../src/doc/patterns/random.ts";
 // The settings that only Heat map, Dither or Nu Industrial has, and those of later kinds as a link says them.
 // But for a weave's other finishes while it has none (withoutNoFinishes in patternLink.ts).
 const weaveSaid = ({ finishes, ...rest }) =>

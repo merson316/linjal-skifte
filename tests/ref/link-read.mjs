@@ -2,9 +2,10 @@
 // same links (tools/dump.c) and must draw the same; the first line is the newest version Linjal
 // makes, so that a new one shows up here.
 import { readFileSync } from "node:fs";
-import { makePattern, patternKindOf } from "../src/doc/patterns.ts";
-import { cropOf } from "../src/doc/patternCrop.ts";
-import { PATTERN_LINK_VERSION, patternFromLink } from "../src/editor/patternLink.ts";
+import { patternKindOf } from "../src/doc/patterns/kinds/kinds.ts";
+import { makePattern } from "../src/doc/patterns/makePattern.ts";
+import { cropOf } from "../src/doc/patterns/shared/crop.ts";
+import { PATTERN_LINK_VERSION, patternFromLink } from "../src/editor/patterns/patternLink.ts";
 import { croppedMeshLines, linesOf } from "./shape-lines.js";
 console.log("version", PATTERN_LINK_VERSION);
 const [w, h] = [1920, 1080];

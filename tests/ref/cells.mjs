@@ -1,4 +1,5 @@
-import { MESHES, randomPattern } from "../src/doc/patterns.ts";
+import { MESHES } from "../src/doc/patterns/makePattern.ts";
+import { randomPattern } from "../src/doc/patterns/random.ts";
 const areaOf = (cell) => Math.abs(cell.reduce((sum, a, i) => {
 	const b = cell[(i + 1) % cell.length];
 	return sum + a[0] * b[1] - b[0] * a[1];

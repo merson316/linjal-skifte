@@ -1,7 +1,7 @@
 // Writes src/core/map_letters.c, the letters that maps are lettered with, from Linjal's letterOutlines.ts:
 // node tools/make_map_letters.mjs (after tests/ref/setup.sh)
 import { writeFileSync } from "node:fs";
-import { LETTER_OUTLINES } from "../reference/linjal/src/doc/letterOutlines.ts";
+import { LETTER_OUTLINES } from "../reference/linjal/src/doc/text/letterOutlines.ts";
 import { read, whole } from "./letter_steps.mjs";
 // Only those that a map's words are made of.
 const wanted = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghiklmnorstuvwy0123456789.-()";

@@ -1,5 +1,5 @@
-import { rampOf } from "../src/doc/patternParts.ts";
-import { randomColors } from "../src/doc/patterns.ts";
+import { randomColors } from "../src/doc/patterns/colors.ts";
+import { rampOf } from "../src/doc/patterns/shared/shares.ts";
 import { mixColors, shade } from "../src/lib/color.ts";
 import { seededRandom } from "../src/lib/math.ts";
 const full = (c) => (c.length === 7 ? `${c}ff` : c);

@@ -5,8 +5,8 @@
 cd "$(dirname "$0")/../.." || exit 2
 root=$(pwd)
 # The code Skifte is ported from.
-PATTERN_CODE="src/doc/pattern*.ts src/doc/displayList.ts src/doc/facets.ts src/doc/paint.ts src/doc/topology.ts
-	src/editor/patternLink.ts src/lib/color.ts src/lib/math.ts src/render/drawCanvas.ts"
+PATTERN_CODE="src/doc/patterns src/doc/display src/doc/look src/doc/geometry src/doc/text
+	src/editor/patterns/patternLink* src/lib/color.ts src/lib/math.ts src/render/canvas/drawCanvas.ts"
 pin=$(cat tests/ref/PIN)
 new=$root/reference/latest
 out=$root/build/drift
