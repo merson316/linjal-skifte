@@ -77,10 +77,11 @@ typedef struct {
 	Arena *arena;
 	Vec *found;
 	int found_count, found_room;
+	double work; /* faces looked at: past a limit that only a link comes to, nothing more is hidden */
 } Hiding;
 void hiding_add(Hiding *h, Place a, Place b, Place c);
 void hiding_ready(Hiding *h);
 int hidden_in(Hiding *h, Place from, Place to); /* how many parts of a line are hidden: in `found`, in order, as shares of the way along it */
-bool is_hidden(const Hiding *h, Place spot);
+bool is_hidden(Hiding *h, Place spot);
 
 #endif

@@ -10,6 +10,8 @@ enum {
 	SAMPLES = 26000, /* that the land is worked out from */
 	SHADOW_STEPS = 9,
 	MOST_FLECKS = 7000,
+	MOST_LENGTH = 1000, /* of all the edges, in how tall the picture is, where styles come to 320: with more, only some of the steps are cut */
+	MOST_STEPS = 40, /* as many as Linjal's own setting goes to: only a link asks for more */
 	MOST_EDGE_POINTS = 10000,
 };
 
@@ -530,7 +532,7 @@ void add_carved(Maker *m) {
 		.spread = {own->spread_x * m->w, own->spread_y * m->h}, .fall = {cos(fall), sin(fall)}, .light = {cos(light), sin(light)}, .arena = arena,
 		.pen = {.m = m, .scratch = arena}}, *k = &knife;
 	ink(k);
-	const int steps = p->count > 1 ? p->count : 1;
+	const int steps = (int)between(p->count, 1, MOST_STEPS);
 	k->deepest = fmax(depth_of(k, 0, steps), depth_of(k, steps - 1, steps));
 	/* What stands just outside still lets its wall down into the picture. */
 	double reach[4] = {0};
@@ -551,6 +553,7 @@ void add_carved(Maker *m) {
 		for (int j = 0; j < cuts[i].n; j++)
 			for (int at = 0; at < cuts[i].v[j].n; at++) length += APART(cuts[i].v[j].p[at], cuts[i].v[j].p[(at + 1) % cuts[i].v[j].n]);
 	}
+	const int every = (int)fmax(ceil(length / beside / MOST_LENGTH), 1);
 	k->apart = fmax(beside * 0.0035, length / MOST_EDGE_POINTS);
 	/* Waves shorter than a few points would come out as corners. */
 	k->rough = rough_make(arena, seed, fmax(beside * 0.02, k->apart * 5), k->far);
@@ -579,7 +582,7 @@ void add_carved(Maker *m) {
 	ground->color = top_of(k, 0), ground->paint = flat(k, ground->color, box, box);
 	for (int i = 0; i <= steps; i++) {
 		k->arena = arena_new();
-		if (i && cuts[i - 1].n)
+		if (i && i % every == 0 && cuts[i - 1].n)
 			cut(k, &(Step){.outlines = cuts[i - 1], .depth = depth_of(k, i - 1, steps), .level = level_of(own, i - 1, steps), .top = top_of(k, i), .wall = wall_of(k, i)});
 		for (int nth = 0; nth < pillar_count; nth++) {
 			if (under[nth] != i) continue;

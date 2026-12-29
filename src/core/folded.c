@@ -8,7 +8,8 @@
 enum {
 	MOST_LINES = 5200, /* more in all, and every panel gets fewer */
 	MOST_FINE = 1100,  /* places along a line: an arch has 18 sides, and a panel's edge 60 to each of four */
-	MOST_FOLDED = 20000, /* panels with their copies, more than any style comes to: a link that asks for more gets fewer copies */
+	MOST_FOLDED = 9600, /* panels with their copies, more than any style comes to: a link that asks for more gets fewer copies */
+	MOST_ACROSS = 20000, /* lines across those: a link that asks for more gets fewer on each */
 };
 
 /* A panel as it stands in the picture. */
@@ -27,7 +28,7 @@ typedef struct {
 	double short_side, rise, stands, sways, thin, apart;
 	const Filling *fillings;
 	const FoldedScreen *screens;
-	int screen_count, filling_count, ink_count;
+	int screen_count, filling_count, ink_count, middle_count;
 	Vec asides[MOST_COLORS], by; /* each ink is printed a little aside */
 	Rgba inks[MOST_COLORS];
 	Arena *scratch;
@@ -210,8 +211,8 @@ static void draw_panel(const Table *t, Pen *pen, const Panel *panel, double fade
 			}
 		}
 	}
-	for (int i = 0; own->middle_strength > 0 && i < own->middle_count; i++) {
-		const double up = (i + 1) / (own->middle_count + 1), strength = fades * own->middle_strength;
+	for (int i = 0; own->middle_strength > 0 && i < t->middle_count; i++) {
+		const double up = (i + 1) / (t->middle_count + 1.0), strength = fades * own->middle_strength;
 		const int of = (panel->index + i + 1) % t->ink_count;
 		draw_line(t, pen, panel, (Vec[]){{0, up}, {1, up}}, 2, of, &rng, strength == 1 ? t->inks[of] : color_mix(nothing, t->inks[of], strength), t->thin * 1.2,
 			false);
@@ -259,7 +260,9 @@ void add_folded(Maker *m) {
 	Pen shared = {.m = m, .window = &whole, .blend = blend, .scratch = arena_new()};
 	const double way = own->echo_angle * M_PI / 180;
 	double drawn = 0;
-	for (int echo = (int)fmin(own->echo_count, floor(MOST_FOLDED / fmax(count, 1))); echo >= 0; echo--) {
+	const int echoes = (int)fmin(own->echo_count, fmax(floor(MOST_FOLDED / fmax(count, 1)) - 1, 0));
+	t.middle_count = (int)fmin(own->middle_count, floor(MOST_ACROSS / fmax(count * (1.0 + echoes), 1)));
+	for (int echo = echoes; echo >= 0; echo--) {
 		const double fades = echo == 0 ? 1 : own->echo_strength * pow(1 - (echo - 1) / own->echo_count, 1.2);
 		const bool is_solid = own->solidity > 0 && echo == 0;
 		t.by = (Vec){cos(way) * echo * own->echo_shift * beside * 0.5, sin(way) * echo * own->echo_shift * beside * 0.5};

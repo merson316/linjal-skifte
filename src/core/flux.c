@@ -9,7 +9,8 @@
 
 enum {
 	MOST_LINES = 4000, /* more in all, and every part gets fewer */
-	MOST_WIND = 420, MOST_DUST = 1600, MOST_SHEETS = 18, LEVELS = 8,
+	MOST_WIND = 420, MOST_DENSITY = 3, /* of the wind: as Linjal's own setting goes to */
+	MOST_DUST = 1600, MOST_SHEETS = 18, LEVELS = 8,
 	MOST_PLACES = 6000000, /* that a line is worn at, in all: only a link that means harm comes to so many */
 };
 #define WIDTH_STEP 1.3 /* widths go up by this much, so lines alike are one shape */
@@ -221,7 +222,7 @@ static void blow_wind(Screen *s, Rgba ink, double density, const Room *whole) {
 	Noise wobble = noise_make(s->m->arena, p->seed + 3.0, beside * 0.12, 0.8);
 	noise_drift(&wobble, time, 0.25);
 	Path spots = {0};
-	for (int i = (int)js_round(MOST_WIND * density); i > 0; i--) {
+	for (int i = (int)js_round(MOST_WIND * fmin(density, MOST_DENSITY)); i > 0; i--) {
 		double r[5];
 		for (int k = 0; k < 5; k++) r[k] = rng_next(&rng);
 		const double length = 0.06 + r[2] * r[2] * 0.5, start = fmod(r[1] + time, 1) * (1.1 + length) - length - 0.05, y = r[0] * h, pieces = ceil(length * 50) + 1;

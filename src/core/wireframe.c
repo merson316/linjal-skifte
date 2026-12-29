@@ -9,7 +9,7 @@
 enum {
 	MOST_PIECES = 9000, /* of line in all, and with more everything gets fewer */
 	USUAL_COUNT = 20,   /* the count at which each shape has the lines it asks for */
-	MOST_LINES = 1200,  /* that a thing starts with, before it gets fewer: only a link asks for more */
+	MOST_LINES = 480,  /* that a thing starts with, before it gets fewer: only a link asks for more */
 	LEVELS = 10,        /* a line is one of so many strengths */
 	RAMP = 10,          /* and a colour that runs through the set one of so many */
 };

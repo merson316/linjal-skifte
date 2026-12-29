@@ -190,6 +190,8 @@ void hiding_add(Hiding *h, Place a, Place b, Place c) {
 	h->count++;
 }
 
+#define MOST_WORK 2e8
+
 void hiding_ready(Hiding *h) {
 	h->asked = arena_alloc(h->arena, ((size_t)h->count + 1) * sizeof *h->asked);
 	for (int i = 0; i < h->count; i++) h->asked[i] = -1;
@@ -217,7 +219,7 @@ static int by_start(const void *a, const void *b) {
 
 int hidden_in(Hiding *h, Place from, Place to) {
 	h->found_count = 0;
-	if (!h->first) return 0;
+	if (!h->first || h->work > MOST_WORK) return 0;
 	const int mine = h->question++;
 	const int left = cell_of(fmin(from.v[0], to.v[0]), h->least_x, h->most_x), right = cell_of(fmax(from.v[0], to.v[0]), h->least_x, h->most_x);
 	const int bottom = cell_of(fmax(from.v[1], to.v[1]), h->least_y, h->most_y);
@@ -225,6 +227,7 @@ int hidden_in(Hiding *h, Place from, Place to) {
 		for (int place = left; place <= right; place++)
 			for (int at = h->first[row * CELLS + place]; at >= 0; at = h->next[at]) {
 				const int i = h->faces[at];
+				h->work++;
 				if (h->asked[i] == mine) continue;
 				h->asked[i] = mine;
 				cover(h, &h->flat[i * 12], from, to);
@@ -239,12 +242,13 @@ int hidden_in(Hiding *h, Place from, Place to) {
 	return joined;
 }
 
-bool is_hidden(const Hiding *h, Place spot) {
+bool is_hidden(Hiding *h, Place spot) {
 	const double x = spot.v[0], y = spot.v[1];
-	if (!h->first) return false;
+	if (!h->first || h->work > MOST_WORK) return false;
 	for (int at = h->first[cell_of(y, h->least_y, h->most_y) * CELLS + cell_of(x, h->least_x, h->most_x)]; at >= 0; at = h->next[at]) {
 		const double *flat = &h->flat[h->faces[at] * 12];
 		bool over = true;
+		h->work++;
 		for (int k = 0; k < 12 && over; k += 3) over = flat[k] * x + flat[k + 1] * y + flat[k + 2] > (k == 9 ? lifted(h, spot.v[2]) : 0);
 		if (over) return true;
 	}
