@@ -6,7 +6,7 @@
 #include "core/pattern.h"
 #include "core/scene.h"
 
-/* Flux, Carved, Black hole, Folded and Wireframe with as much of everything as a link may ask for. */
+/* Flux, Carved, Black hole, Folded, Wireframe and Marbling with as much of everything as a link may ask for. */
 static void heavy_flux(Flux *f, int which) {
 	f->deals_parts = false, f->part_count = 1, f->thickness = 1, f->ghost_count = 6, f->ghost_strength = 1.5, f->slip = 1, f->slip_count = 60;
 	f->wear = 1, f->wear_length = 0.1, f->twist = 3, f->wind_strength = 1, f->wind_roughness = 3, f->dust = 1;
@@ -51,6 +51,16 @@ static void heavy_wires(Wireframe *w, int which, bool large) {
 	}
 }
 
+static void heavy_marbling(Marbling *m, bool large) {
+	m->ring_count = 0, m->swirl_count = 80, m->swirl_size = large ? 6 : 1, m->stroke_count = 40, m->stroke_width = large ? 6 : 0.05, m->stir = 3;
+	m->speck_count = 600, m->speck_size = large ? 8 : 1, m->rim_strength = m->rim_width = m->relief = m->relief_width = m->unevenness = m->thinning = 1;
+	m->comb_gap = 0.15, m->cross_pull = 4, m->comb_sway = 4, m->touch_count = MOST_TOUCHES, m->bleed = large;
+	for (int i = 0; i < MOST_TOUCHES; i++) {
+		m->touches[i] = USUAL_TOUCH;
+		m->touches[i].kind = TOUCH_BLOOM, m->touches[i].parts = 24, m->touches[i].size = large ? 4 : 0.2, m->touches[i].x = i / 32.0;
+	}
+}
+
 /* These kinds' options share their place in a pattern. */
 static Pattern heaviest(enum Kind kind, int which) {
 	Pattern p = pattern_random_of(1, kind);
@@ -61,6 +71,7 @@ static Pattern heaviest(enum Kind kind, int which) {
 	if (kind == K_BLACK_HOLE) heavy_hole(&p.black_hole, which, large);
 	if (kind == K_FOLDED) heavy_folded(&p.folded, which, large);
 	if (kind == K_WIREFRAME) heavy_wires(&p.wireframe, which, large);
+	if (kind == K_MARBLING) heavy_marbling(&p.marbling, large), p.variant = which / 2;
 	return p;
 }
 
@@ -83,5 +94,6 @@ int main(void) {
 	is_made_in_seconds(K_BLACK_HOLE, 2 * HOLE_SKIES);
 	is_made_in_seconds(K_FOLDED, 2 * FILLING_KINDS);
 	is_made_in_seconds(K_WIREFRAME, WIRE_SHAPES);
+	is_made_in_seconds(K_MARBLING, 2 * MARBLING_STYLES);
 	CHECK_DONE();
 }

@@ -3,6 +3,8 @@ import { chainsOf } from "../src/doc/display/outlines.ts";
 import { matrixOfShape } from "../src/doc/display/posed.ts";
 import { localBoundsOf } from "../src/doc/display/reach.ts";
 import { indexShape } from "../src/doc/geometry/topology/shapeIndex.ts";
+import { inkReader } from "../src/doc/look/marbled/inkAt.ts";
+import { packInk, sheetOf } from "../src/doc/look/marbled/packInk.ts";
 import { profiledPolygons } from "../src/doc/geometry/widthProfile.ts";
 import { resolvePaint } from "../src/doc/look/paint/resolvePaint.ts";
 import { APART } from "../src/doc/patterns/shared/apart.ts";
@@ -156,6 +158,19 @@ const inkOf = ({ character, isBold, face }) => {
 	to(start);
 	return Math.abs(sum) * 50 / 1e6;
 };
+// A marbled sheet: how many steps it's taken back through and sums of their numbers, how its ink lies, and its colors on the whole.
+const inkOfSheet = (paint, w, h) => {
+	const { numbers, count } = packInk(paint), sheet = sheetOf(paint), read = inkReader(paint, 1);
+	const sums = Array.from({ length: 8 }, (_, k) => {
+		let sum = 0;
+		for (let i = 0; i < count; i++) sum += numbers[i * 8 + k] * ((i % 7) + 1);
+		return sum;
+	});
+	const mean = [0, 0, 0];
+	for (let i = 0; i < 1024; i++) read(((i % 32) + 0.5) * w / 32, (Math.floor(i / 32) + 0.5) * h / 32).slice(0, 3).forEach((one, k) => { mean[k] += one / 1024; });
+	return ["ink", count, ...sums, ...sheet.half, ...sheet.folds, ...sheet.slices, sheet.bleed, ...sheet.rim, ...sheet.relief, ...sheet.light, sheet.thinning,
+		...sheet.uneven, sheet.seed, ...mean];
+};
 export const linesOf = (all, w, h) => {
 	// What cuts a crop off draws nothing.
 	const shapes = all[0]?.name === "Margin edge" ? all.slice(1) : all;
@@ -216,7 +231,8 @@ export const linesOf = (all, w, h) => {
 			continue;
 		}
 		const blended = blendOf(shape);
-		if (fill?.kind === "grain") {
+		if (fill?.kind === "marbled") lines.push(inkOfSheet(fill, w, h));
+		else if (fill?.kind === "grain") {
 			lines.push([...blended, "grain", full(fill.color), fill.grainStrength, fill.grainSize]);
 		} else if (fill) {
 			const apart = /^Halves \d/.test(shape.name) ? undefined : APART.get(shape.edges[0]?.id), outlines = filledOf(apart ? (shape.seen ? movedBy(shape.seen, apart) : apart) : shape), all = outlines.flat();

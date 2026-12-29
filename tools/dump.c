@@ -121,6 +121,7 @@ static void print_options(uint32_t seed, const Pattern *p, enum Age age) {
 		if (p->kind == K_BLACK_HOLE) black_hole_put(&w, p);
 		if (p->kind == K_FOLDED) folded_put(&w, p);
 		if (p->kind == K_WIREFRAME) wireframe_put(&w, p);
+		if (p->kind == K_MARBLING) marbling_put(&w, p);
 		for (char *at = text; *at; at++)
 			if (strchr("{}[],:\"", *at)) *at = ' ';
 		/* A link has these under shorter names than the kind's. */
@@ -134,7 +135,7 @@ static void print_options(uint32_t seed, const Pattern *p, enum Age age) {
 /* Linjal lists its newer kinds after the first ones, whatever family they're of. */
 static enum Kind listed_kind(int i, enum Age age) {
 	static const enum Kind LATER[] = {K_HEATMAP, K_RIDGELINES, K_DITHER, K_INDUSTRIAL, K_BOTANICAL, K_SASHIKO, K_CITY, K_WEAVE, K_ONE_LINE,
-		K_PIXEL_LAND, K_GUILLOCHE, K_ENGRAVING, K_SPECTROGRAM, K_SCANLINES, K_GROWTH, K_SPLIT_COLOR, K_LIGHT_BARS, K_FOLDED, K_GLASS_LIGHTS, K_ASCII, K_READOUTS, K_FIGURES, K_TURING, K_CIRCUIT, K_CORAL, K_CARVED, K_BLACK_HOLE, K_MAP, K_FLUX, K_WIREFRAME};
+		K_PIXEL_LAND, K_GUILLOCHE, K_ENGRAVING, K_SPECTROGRAM, K_SCANLINES, K_GROWTH, K_SPLIT_COLOR, K_LIGHT_BARS, K_FOLDED, K_GLASS_LIGHTS, K_ASCII, K_READOUTS, K_FIGURES, K_TURING, K_CIRCUIT, K_CORAL, K_CARVED, K_BLACK_HOLE, K_MARBLING, K_MAP, K_FLUX, K_WIREFRAME};
 	_Static_assert(sizeof LATER / sizeof *LATER == KIND_COUNT - V13_KIND_COUNT - 1, "all of them are listed");
 	/* Op art is in among the older ones. */
 	enum { OP_ART_AT = 22 };
@@ -437,6 +438,25 @@ static void print_item(const Item *item, double share, enum Kind kind) {
 		printf("line %g %.17g %s 0 0 0", item->opacity * share, item->width, CAPS[item->cap]);
 		print_color(item->color);
 		printf(" %.17g %.17g %.17g\n", sums.length, sums.x, sums.y);
+		return;
+	}
+	if (item->type == I_INK) {
+		const Marbled *ink = item->ink;
+		double sum[8] = {0}, mean[3] = {0};
+		for (int i = 0; i < ink->count; i++)
+			for (int k = 0; k < 8; k++) sum[k] += ink->steps[i].n[k] * (double)(i % 7 + 1);
+		/* As it's drawn, but a pixel at a time and far between: near enough on the whole. */
+		for (int i = 0; i < 1024; i++) {
+			float color[1][3];
+			const Vec at = {((i % 32 + 0.5) / 32 - 0.5) * ink->half[0] * 2, ((i / 32 + 0.5) / 32 - 0.5) * ink->half[1] * 2};
+			marbled_rows(ink, at, (Vec){1 / ink->unit, 0}, (Vec){0, 1 / ink->unit}, 1, 1, color);
+			for (int k = 0; k < 3; k++) mean[k] += color[0][k] / 1024;
+		}
+		printf("ink %d", ink->count);
+		for (int k = 0; k < 8; k++) printf(" %.17g", sum[k]);
+		printf(" %.17g %.17g %d %d %.17g %d %.17g", ink->half[0], ink->half[1], ink->folds[0], ink->folds[1], ink->slid, ink->slices, ink->bleed);
+		printf(" %.17g %.17g %.17g %.17g %.17g %.17g", ink->rim[0], ink->rim[1], ink->relief[0], ink->relief[1], ink->light[0], ink->light[1]);
+		printf(" %.17g %.17g %.17g %d %.4f %.4f %.4f\n", ink->thinning, ink->uneven[0], ink->uneven[1], ink->seed, mean[0], mean[1], mean[2]);
 		return;
 	}
 	if (item->type == I_SPECKS) {

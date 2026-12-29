@@ -63,11 +63,11 @@ $kinds = 'Triangles', 'Shards', 'Splinters', 'Cells', 'Squares', 'Hexagons', 'Cu
     'Arches', 'Colour wash', 'Bubbles', 'Dots', 'Blobs', 'Confetti', 'Contours', 'Truchet', 'Flow', 'Heat map', 'Dither', 'Nu Industrial',
     'Sashiko', 'Ridgelines', 'Weave', 'One line', 'Op art', 'Isometric city', 'Pixel land', 'Guilloche', 'Engraving',
     'Botanical', 'Spectrogram', 'Scanlines', 'Growth', 'Split color', 'Light bars', 'Glass lights', 'ASCII', 'Readouts', 'Figures', 'Turing', 'Circuit board', 'Coral', 'Map',
-    'Flux', 'Carved', 'Black hole', 'Folded', 'Wireframe'
-$seeds = 6, 13, 46, 4, 41, 16, 7, 19, 65, 89, 55, 47, 261, 63, 242, 1, 15, 10, 93, 40, 12, 35, 33, 8, 38, 0, 3, 97, 45, 104, 20, 9, 50, 23, 108, 187, 72, 183, 51, 175, 114, 17, 21, 11, 36, 67, 113, 27, 32, 37, 56, 64, 95, 25, 87, 24, 57, 5, 49, 105 # the first of each kind
+    'Flux', 'Carved', 'Black hole', 'Folded', 'Wireframe', 'Marbling'
+$seeds = 6, 13, 46, 4, 41, 16, 7, 19, 65, 89, 55, 47, 261, 63, 242, 1, 15, 39, 10, 116, 12, 35, 33, 8, 38, 0, 3, 97, 45, 104, 20, 9, 50, 23, 108, 187, 58, 73, 293, 175, 114, 17, 21, 11, 51, 67, 113, 27, 32, 37, 56, 36, 95, 25, 87, 24, 64, 5, 49, 105, 57 # the first of each kind
 for ($i = 0; $i -lt $kinds.Count; $i++) {
-    # Cloth is drawn thread by thread, and ridges and carvings are fades over most of the picture, one on another. GitHub's slowest machines take twice as long as its fastest.
-    $most = switch ($kinds[$i]) { 'Weave' { 6 } 'Guilloche' { 6 } 'Sashiko' { 4 } 'Ridgelines' { 4 } 'Scales' { 2 } 'Heat map' { 2 } 'Dither' { 2 } 'Engraving' { 2 } 'Botanical' { 2 } 'Spectrogram' { 2 } 'Scanlines' { 2 } 'Split color' { 2 } 'Light bars' { 2 } 'Glass lights' { 3 } 'Carved' { 4 } default { 1 } }
+    # Cloth is drawn thread by thread, and ridges and carvings are fades over most of the picture, one on another. Marbling takes every pixel back through all that was done to its ink. GitHub's slowest machines take twice as long as its fastest.
+    $most = switch ($kinds[$i]) { 'Weave' { 6 } 'Guilloche' { 6 } 'Sashiko' { 4 } 'Ridgelines' { 4 } 'Scales' { 2 } 'Heat map' { 2 } 'Dither' { 2 } 'Engraving' { 2 } 'Botanical' { 2 } 'Spectrogram' { 2 } 'Scanlines' { 2 } 'Split color' { 2 } 'Light bars' { 2 } 'Glass lights' { 3 } 'Carved' { 4 } 'Marbling' { 6 } default { 1 } }
     # The machine is shared and stalls now and then: the best of three counts.
     $all = @()
     do { $all += (Measure-Command { $script:code = Run '--render-file', "$($seeds[$i])", '3840', '2160', "`"$png`"" }).TotalSeconds } while ($all[-1] -ge $most -and $all.Count -lt 3)

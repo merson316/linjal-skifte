@@ -310,6 +310,7 @@ void own_default(Pattern *p) {
 	case K_BLACK_HOLE: p->black_hole = black_hole_default(); return;
 	case K_FOLDED: p->folded = folded_default(); return;
 	case K_WIREFRAME: p->wireframe = wireframe_default(); return;
+	case K_MARBLING: p->marbling = marbling_default(); return;
 	default: return;
 	}
 }
@@ -348,6 +349,7 @@ void own_throw(Pattern *p, Rng *rng, bool in_set) {
 	case K_BLACK_HOLE: black_hole_throw(p, thrown, rng, in_set); return;
 	case K_FOLDED: folded_throw(p, thrown, rng, in_set); return;
 	case K_WIREFRAME: wireframe_throw(p, thrown, rng, in_set); return;
+	case K_MARBLING: marbling_throw(p, rng, in_set); return;
 	default: break;
 	}
 	if (p->kind == K_INDUSTRIAL) {

@@ -149,5 +149,9 @@ Wireframe wireframe_default(void);
 void wireframe_throw(Pattern *pattern, uint32_t thrown, Rng *rng, bool in_set);
 enum LinkRead wireframe_from(const Members *top, Pattern *pattern);
 void wireframe_put(Writer *w, const Pattern *pattern);
+Marbling marbling_default(void);
+void marbling_throw(Pattern *pattern, Rng *rng, bool in_set); /* all of it at once */
+enum LinkRead marbling_from(const Members *top, Pattern *pattern);
+void marbling_put(Writer *w, const Pattern *pattern);
 
 #endif

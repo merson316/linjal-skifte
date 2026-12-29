@@ -114,11 +114,13 @@ const KindInfo KINDS[KIND_COUNT] = {
 		"stairs", "tower", "village", "crossing", "maze"}, NO_MARKS, .since = 19},
 	[K_WIREFRAME] = {"Wireframe", "wireframe", F_LINES, STYLE_GRAPHIC, {40, 40}, {16, 26}, 17, {"solid", "nested", "swarm", "planet", "ring", "knot", "vase",
 		"shell", "land", "ripples", "well", "tunnel", "city", "hypercube", "gyroscope", "spiral", "rows"}, NO_MARKS, .since = 19},
+	[K_MARBLING] = {"Marbling", "marbling", F_LAYERS, STYLE_ABSTRACT, {64, 114}, {110, 280}, 18, {"nonpareil", "bouquet", "combed", "feathers", "chevrons", "curls",
+		"stones", "rings", "agate", "flames", "waves", "whirl", "hearts", "blooms", "storm", "stirred", "marble", "strata"}, NO_MARKS, .since = 19},
 };
 
 const enum Kind KIND_ORDER[KIND_COUNT] = {K_TRIANGLES, K_SHARDS, K_SPLINTERS, K_CELLS, K_SQUARES,
 	K_HEXAGONS, K_CUBES, K_BRICKS, K_HERRINGBONE, K_CHEVRONS, K_QUILT, K_PENROSE, K_STRIPES, K_RAYS,
-	K_WAVES, K_PEAKS, K_STEPS, K_RINGS, K_PLAID, K_SCALES, K_ARCHES, K_WASH, K_OP_ART, K_CITY, K_WEAVE, K_PIXEL_LAND, K_GROWTH, K_TURING, K_CARVED,
+	K_WAVES, K_PEAKS, K_STEPS, K_RINGS, K_PLAID, K_SCALES, K_ARCHES, K_WASH, K_OP_ART, K_CITY, K_WEAVE, K_PIXEL_LAND, K_GROWTH, K_TURING, K_CARVED, K_MARBLING,
 	K_BUBBLES, K_DOTS, K_BLOBS, K_CONFETTI, K_DITHER, K_INDUSTRIAL, K_BOTANICAL, K_SCANLINES, K_LIGHT_BARS, K_GLASS_LIGHTS, K_ASCII, K_READOUTS, K_FIGURES, K_CORAL, K_BLACK_HOLE, K_MAP, K_CONTOURS, K_TRUCHET, K_FLOW, K_HEATMAP, K_RIDGELINES,
 	K_SASHIKO, K_ONE_LINE, K_GUILLOCHE, K_ENGRAVING, K_SPECTROGRAM, K_SPLIT_COLOR, K_FOLDED, K_CIRCUIT, K_FLUX, K_WIREFRAME};
 

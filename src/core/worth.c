@@ -23,6 +23,7 @@ enum { AREA = 192 * 108, ACROSS = 8, DOWN = 6, PASSES = 8, MODE_PASSES = 24 };
 #define APART 34       /* a difference from the picture's average that counts as something */
 #define MOST_SOLID 0.35
 #define BLACK 14
+#define FEWEST_DROPPED 12 /* of the 48 parts, for a marbled sheet: below it are 3 of 1,000, with rings at the edges only */
 
 /* How light a pattern may be on the whole to go with a dark Windows, and has to be with a light one: of
  * random ones a good third are either way, and the rest between. */
@@ -88,7 +89,9 @@ static Measure measure(const Pattern *pattern, int percent, int screen_w, int sc
 	}
 	Rgba mean = {(uint8_t)(sum[2] / count), (uint8_t)(sum[1] / count), (uint8_t)(sum[0] / count), 255};
 	const double worth = fmin(sqrt(fmax(squares - same, 0) / count) / FAINTEST, (double)parts / FEWEST);
-	return (Measure){bare ? fmin(worth, SPARSE) : worth, color_lightness(mean)};
+	/* Drops on water that nearly all fell past its edges. */
+	const bool adrift = pattern->kind == K_MARBLING && parts < FEWEST_DROPPED;
+	return (Measure){bare || adrift ? fmin(worth, SPARSE) : worth, color_lightness(mean)};
 }
 
 double pattern_worth(const Pattern *pattern, int percent, int screen_w, int screen_h) {

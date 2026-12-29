@@ -10,7 +10,7 @@ const screens = [
 	// Linjal's pictures are at most 4096 wide.
 	[5120, 1440, 50, 4096, 1152],
 ];
-const squared = ["bubbles", "blobs", "wash", "confetti"], plain = ["rays", "rings", "waves", "peaks", "steps"];
+const squared = ["bubbles", "blobs", "wash", "confetti", "marbling"], plain = ["rays", "rings", "waves", "peaks", "steps"];
 const goesByCount = ({ kind, variant }) => plain.includes(kind) || (kind === "chevrons" && variant !== "classic");
 const ten = (held) =>
 	JSON.stringify(held, (_, value) => (typeof value === "number" ? Number(value.toPrecision(10)) : value));
@@ -33,11 +33,11 @@ for (let seed = 0; seed < 400; seed++) show(seed, randomPattern(seed));
 const { shadeStrength, marginPaint, borders, clipsToMargin, lineOpacity, heavyLineEvery, lineEnds, lineGapScale, lineDashScale,
 	linePosition, lineDashOffset, colorOffset, fieldShift, fieldShiftReach, flowShift, heat, dither, nuIndustrial,
 	truchet, sashiko, ridgelines, city, weave, oneLine, opArt, pixelLand, guilloche, botanical, engraving,
-	spectrogram, scanlines, growth, split, lightBars, glassLights, ascii, wireframe, readouts, figures, turing, circuitBoard, coral, flux, carved, blackHole, folded, map, repeats, repeatLayout, finishes, crop } = DEFAULT_PATTERN;
+	spectrogram, scanlines, growth, split, lightBars, glassLights, ascii, wireframe, readouts, figures, turing, circuitBoard, coral, flux, carved, blackHole, folded, marbling, map, repeats, repeatLayout, finishes, crop } = DEFAULT_PATTERN;
 const REST = { shadeStrength, marginPaint, borders, clipsToMargin, lineOpacity, heavyLineEvery, lineEnds, lineGapScale,
 	lineDashScale, linePosition, lineDashOffset, colorOffset, fieldShift, fieldShiftReach, flowShift, heat, dither, nuIndustrial,
 	truchet, sashiko, ridgelines, city, weave, oneLine, opArt, pixelLand, guilloche, botanical, engraving,
-	spectrogram, scanlines, growth, split, lightBars, glassLights, ascii, wireframe, readouts, figures, turing, circuitBoard, coral, flux, carved, blackHole, folded, map, repeats, repeatLayout, finishes, crop };
+	spectrogram, scanlines, growth, split, lightBars, glassLights, ascii, wireframe, readouts, figures, turing, circuitBoard, coral, flux, carved, blackHole, folded, marbling, map, repeats, repeatLayout, finishes, crop };
 // What a seed gave in Skifte 1.0, whose Chevrons are Classic now.
 const before = readFileSync("../../tests/fixtures/v1-options.txt", "utf8").split("\n").slice(0, 200);
 for (const line of before) {

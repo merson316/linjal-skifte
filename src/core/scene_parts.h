@@ -90,6 +90,7 @@ void add_carved(Maker *m);
 void add_black_hole(Maker *m);
 void add_folded(Maker *m);
 void add_wireframe(Maker *m);
+void add_marbling(Maker *m);
 
 void industrial_code(Rng *rng, char out[8]); /* a code as Nu Industrial prints them */
 

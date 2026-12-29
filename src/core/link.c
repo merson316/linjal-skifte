@@ -597,6 +597,7 @@ static enum LinkRead pattern_from(const Members *m, int version, Pattern *p) {
 	case K_BLACK_HOLE: return black_hole_from(m, p);
 	case K_FOLDED: return folded_from(m, p);
 	case K_WIREFRAME: return wireframe_from(m, p);
+	case K_MARBLING: return marbling_from(m, p);
 	default: return LINK_READ;
 	}
 }
@@ -859,6 +860,7 @@ bool link_make(const Pattern *pattern, int percent, int screen_w, int screen_h, 
 	if (p.kind == K_BLACK_HOLE) black_hole_put(&w, &p);
 	if (p.kind == K_FOLDED) folded_put(&w, &p);
 	if (p.kind == K_WIREFRAME) wireframe_put(&w, &p);
+	if (p.kind == K_MARBLING) marbling_put(&w, &p);
 	if (p.kind == K_TRUCHET && p.swell > 0) put(&w, ",\"truchet\":{\"swell\":%.10g,\"swellScale\":%.10g}", p.swell, p.swell_scale);
 	if (!crop_is_whole(&p.crop)) {
 		put_own(&w, &OWN_CROP, &p.crop, ",\"crop\":{");

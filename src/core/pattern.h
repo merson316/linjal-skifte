@@ -25,6 +25,7 @@
 #include "circuit.h"
 #include "coral.h"
 #include "map.h"
+#include "marbling.h"
 #include "ridgelines.h"
 #include "sashiko.h"
 #include "scanlines.h"
@@ -42,7 +43,7 @@ enum Kind {
 	K_HEATMAP, K_DITHER, K_INDUSTRIAL, K_SASHIKO, K_RIDGELINES, K_WEAVE, K_ONE_LINE, K_OP_ART, K_CITY, K_PIXEL_LAND,
 	K_GUILLOCHE, K_ENGRAVING, K_BOTANICAL, K_SPECTROGRAM, K_SCANLINES,
 	K_GROWTH, K_SPLIT_COLOR, K_LIGHT_BARS, K_GLASS_LIGHTS, K_ASCII, K_READOUTS, K_FIGURES, K_TURING, K_CIRCUIT, K_CORAL, K_MAP,
-	K_FLUX, K_CARVED, K_BLACK_HOLE, K_FOLDED, K_WIREFRAME, KIND_COUNT
+	K_FLUX, K_CARVED, K_BLACK_HOLE, K_FOLDED, K_WIREFRAME, K_MARBLING, KIND_COUNT
 };
 #define OLD_KIND_COUNT (K_WASH + 1)
 #define V13_KIND_COUNT (K_FLOW + 1) /* in Skifte 1.1 to 1.3 */
@@ -238,6 +239,7 @@ typedef struct {
 		BlackHole black_hole;
 		Folded folded;
 		Wireframe wireframe;
+		Marbling marbling;
 	};
 } Pattern;
 
@@ -251,7 +253,7 @@ typedef struct {
 	enum Style style;
 	Span sizes, counts;
 	int variant_count;
-	const char *variants[17];
+	const char *variants[18];
 	int mark_count;
 	enum Mark marks[8]; /* the first is its usual one */
 	int since;          /* the first Skifte that has it, 14 for 1.4; 0 for those before that */
