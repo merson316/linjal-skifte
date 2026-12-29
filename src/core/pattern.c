@@ -206,12 +206,11 @@ enum Age { AGE_V1 = 10, AGE_V13 = 13, AGE_V14 = 14, AGE_V15 = 15, AGE_V16 = 16, 
 /* A family first, then a kind in it, so the many tilings don't crowd out the few kinds of lines. */
 static enum Kind pick_kind(Rng *rng, enum Age age) {
 	enum Family family = (enum Family)pick(rng, FAMILY_COUNT);
-	int first = 0, count = 0;
-	while (KINDS[KIND_ORDER[first]].family != family) first++;
-	while (first + count < KIND_COUNT && KINDS[KIND_ORDER[first + count]].family == family &&
-		KINDS[KIND_ORDER[first + count]].since <= (int)age)
-		count++;
-	return KIND_ORDER[first + pick(rng, count)];
+	enum Kind there[KIND_COUNT];
+	int count = 0;
+	for (int i = 0; i < KIND_COUNT; i++)
+		if (KINDS[KIND_ORDER[i]].family == family && KINDS[KIND_ORDER[i]].since <= (int)age) there[count++] = KIND_ORDER[i];
+	return there[pick(rng, count)];
 }
 
 static Pattern throw_all(uint32_t seed, const enum Kind *wanted, enum Age age, bool in_set) {

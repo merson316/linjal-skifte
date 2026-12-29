@@ -17,7 +17,7 @@ WINFLAGS := $(WARN) $(SMALL) -municode -mwindows -DUNICODE -D_UNICODE -D_WIN32_W
 
 .PHONY: win test fixtures clean $(FIXTURES:%=check-%) $(UNITS:%=unit-%)
 # The slowest first, or the last of them would run alone. `make test PART=1 PARTS=3` runs every third, for one of three machines.
-SLOW := unit-sizes unit-guilloche unit-worth unit-botanical unit-ridgelines unit-crop unit-scanlines check-link-read unit-opart \
+SLOW := unit-sizes unit-heaviest unit-guilloche unit-worth unit-botanical unit-ridgelines unit-crop unit-scanlines check-link-read unit-opart \
 	unit-oneline unit-settings unit-weave unit-8k check-shapes unit-engraving
 TESTS := $(SLOW) $(filter-out $(SLOW),$(FIXTURES:%=check-%) $(UNITS:%=unit-%))
 PARTS ?= 1
