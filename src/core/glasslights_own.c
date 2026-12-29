@@ -60,7 +60,7 @@ static const OwnGroup OWN[] = {GROUP(LIGHT), GROUP(REST)};
 static const char *const SHAPE_NAMES[] = {"auto", "bubble", "triangle", "square", "star", "flower", "heart", "drop", "blob", "mixed"};
 static const char *const MIXING_NAMES[] = {"auto", "light", "ink"};
 static const OwnList PIECE_LIST = {"pieces", offsetof(GlassLights, pieces), offsetof(GlassLights, piece_count), sizeof(GlassPiece), MOST_GLASS_PIECES,
-	&USUAL_GLASS_PIECE, GROUP(PIECE), "shape", offsetof(GlassPiece, shape), SHAPE_NAMES, 1 + GLASS_SHAPES, 0};
+	&USUAL_GLASS_PIECE, GROUP(PIECE), "shape", offsetof(GlassPiece, shape), SHAPE_NAMES, 1 + GLASS_SHAPES, 0, NULL};
 
 const GlassPiece USUAL_GLASS_PIECE = {.x = 0.5, .y = 0.5, .size = 0.5, .strength = 1, .rim = 1, .pace = 1};
 

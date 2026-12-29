@@ -104,13 +104,23 @@ const KindInfo KINDS[KIND_COUNT] = {
 		"heart", "reef", "ripples", "frame", "beads", "small"}, NO_MARKS, .since = 18},
 	[K_MAP] = {"Map", "map", F_STREWN, STYLE_GRAPHIC, {80, 130}, {14, 30}, 16, {"hiking", "military", "flight", "sea", "orienteering", "atlas", "geology", "ski",
 		"oldWorld", "weather", "survey", "relief", "cutPaper", "laserScan", "recon", "moon"}, NO_MARKS, .since = 18},
+	[K_FLUX] = {"Flux", "flux", F_LINES, STYLE_ABSTRACT, {1, 1}, {3, 7}, 15, {"flare", "eclipse", "whirlpool", "curtains", "net", "fountain", "strings", "knot",
+		"meeting", "lantern", "broken", "magnet", "halo", "globe", "warp"}, NO_MARKS, .since = 19},
+	[K_CARVED] = {"Carved", "carved", F_LAYERS, STYLE_ABSTRACT, {1, 1}, {4, 13}, 13, {"winding", "ribbons", "hills", "canyon", "dunes", "bowl", "ripples",
+		"whirl", "islands", "blocks", "crate", "flower", "domes"}, NO_MARKS, .since = 19},
+	[K_BLACK_HOLE] = {"Black hole", "blackHole", F_STREWN, STYLE_SCENES, {2, 5}, {1, 1}, 10, {"horizon", "halo", "closeUp", "pair", "swarm", "storm", "jets",
+		"torn", "lens", "rings"}, NO_MARKS, .since = 19},
+	[K_FOLDED] = {"Folded", "folded", F_LINES, STYLE_ABSTRACT, {5, 16}, {1, 1}, 12, {"screen", "accordion", "rows", "carousel", "scroll", "book", "ribbon",
+		"stairs", "tower", "village", "crossing", "maze"}, NO_MARKS, .since = 19},
+	[K_WIREFRAME] = {"Wireframe", "wireframe", F_LINES, STYLE_GRAPHIC, {40, 40}, {16, 26}, 17, {"solid", "nested", "swarm", "planet", "ring", "knot", "vase",
+		"shell", "land", "ripples", "well", "tunnel", "city", "hypercube", "gyroscope", "spiral", "rows"}, NO_MARKS, .since = 19},
 };
 
 const enum Kind KIND_ORDER[KIND_COUNT] = {K_TRIANGLES, K_SHARDS, K_SPLINTERS, K_CELLS, K_SQUARES,
 	K_HEXAGONS, K_CUBES, K_BRICKS, K_HERRINGBONE, K_CHEVRONS, K_QUILT, K_PENROSE, K_STRIPES, K_RAYS,
-	K_WAVES, K_PEAKS, K_STEPS, K_RINGS, K_PLAID, K_SCALES, K_ARCHES, K_WASH, K_OP_ART, K_CITY, K_WEAVE, K_PIXEL_LAND, K_GROWTH, K_TURING,
-	K_BUBBLES, K_DOTS, K_BLOBS, K_CONFETTI, K_DITHER, K_INDUSTRIAL, K_BOTANICAL, K_SCANLINES, K_LIGHT_BARS, K_GLASS_LIGHTS, K_ASCII, K_READOUTS, K_FIGURES, K_CORAL, K_MAP, K_CONTOURS, K_TRUCHET, K_FLOW, K_HEATMAP, K_RIDGELINES,
-	K_SASHIKO, K_ONE_LINE, K_GUILLOCHE, K_ENGRAVING, K_SPECTROGRAM, K_SPLIT_COLOR, K_CIRCUIT};
+	K_WAVES, K_PEAKS, K_STEPS, K_RINGS, K_PLAID, K_SCALES, K_ARCHES, K_WASH, K_OP_ART, K_CITY, K_WEAVE, K_PIXEL_LAND, K_GROWTH, K_TURING, K_CARVED,
+	K_BUBBLES, K_DOTS, K_BLOBS, K_CONFETTI, K_DITHER, K_INDUSTRIAL, K_BOTANICAL, K_SCANLINES, K_LIGHT_BARS, K_GLASS_LIGHTS, K_ASCII, K_READOUTS, K_FIGURES, K_CORAL, K_BLACK_HOLE, K_MAP, K_CONTOURS, K_TRUCHET, K_FLOW, K_HEATMAP, K_RIDGELINES,
+	K_SASHIKO, K_ONE_LINE, K_GUILLOCHE, K_ENGRAVING, K_SPECTROGRAM, K_SPLIT_COLOR, K_FOLDED, K_CIRCUIT, K_FLUX, K_WIREFRAME};
 
 uint64_t kinds_of_style(enum Style style) {
 	uint64_t kinds = 0;
@@ -175,7 +185,7 @@ bool pattern_is_lines(const Pattern *p) {
 bool pattern_takes_outlines(const Pattern *p) {
 	return KINDS[p->kind].family != F_MESH && p->kind != K_WASH && p->kind != K_DITHER && p->kind != K_INDUSTRIAL &&
 		p->kind != K_WEAVE && p->kind != K_OP_ART && p->kind != K_PIXEL_LAND && p->kind != K_ENGRAVING &&
-		p->kind != K_SPECTROGRAM && p->kind != K_SCANLINES && p->kind != K_GROWTH && !pattern_is_lines(p);
+		p->kind != K_SPECTROGRAM && p->kind != K_SCANLINES && p->kind != K_GROWTH && p->kind < K_FLUX && !pattern_is_lines(p);
 }
 
 const char *pattern_linjal_variant(const Pattern *p, bool *lines) {

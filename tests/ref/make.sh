@@ -53,6 +53,9 @@ export const gathered: typeof joinedUp = (parts, joinsShared) => {
 	return made;
 };
 END
+# Of places as far from a line as each other the first is kept: which it was hung on how the last digit was rounded.
+grep -q '^			if (off > far) {$' "$shared/outlines.ts"
+sed -i 's/^			if (off > far) {$/			if (off > far + 1e-7) {/' "$shared/outlines.ts"
 cp ./*.mjs ./*.js "$ref/skifte/"
 # All at once: none reads what another writes.
 pids=

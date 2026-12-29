@@ -81,13 +81,13 @@ static const EngravedFold USUAL_FOLD = {.id = "f1", .angle = 12, .size = 0.26, .
 	name, offsetof(Engraving, items), offsetof(Engraving, count), sizeof(type), most, &usual, GROUP(numbers)
 static const OwnList LISTS[] = {
 	{LISTED("forms", forms, form_count, EngravedForm, MOST_ENGRAVED, USUAL_FORM, FORM),
-		"kind", offsetof(EngravedForm, kind), THING_NAMES, ENGRAVED_THINGS, offsetof(EngravedForm, is_placed)},
+		"kind", offsetof(EngravedForm, kind), THING_NAMES, ENGRAVED_THINGS, offsetof(EngravedForm, is_placed), NULL},
 	{LISTED("lights", lights, light_count, EngravedLight, MOST_LOTS, USUAL_LIGHT, LIGHT),
-		NULL, 0, NULL, 0, offsetof(EngravedLight, is_placed)},
+		NULL, 0, NULL, 0, offsetof(EngravedLight, is_placed), NULL},
 	{LISTED("hatches", hatches, hatch_count, EngravedHatch, MOST_LOTS, USUAL_HATCH, HATCH),
-		NULL, 0, NULL, 0, offsetof(EngravedHatch, is_placed)},
+		NULL, 0, NULL, 0, offsetof(EngravedHatch, is_placed), NULL},
 	{LISTED("folds", folds, fold_count, EngravedFold, MOST_LOTS, USUAL_FOLD, FOLD),
-		NULL, 0, NULL, 0, offsetof(EngravedFold, is_placed)},
+		NULL, 0, NULL, 0, offsetof(EngravedFold, is_placed), NULL},
 };
 enum { LIST_COUNT = sizeof LISTS / sizeof *LISTS };
 

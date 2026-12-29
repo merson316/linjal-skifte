@@ -176,7 +176,7 @@ void city_throw(Pattern *p, uint32_t thrown, Rng *rng, bool in_set) {
 
 /* --- In a link --- */
 
-static bool color_or_none(const Members *m, bool *has, Rgba *color) {
+static bool window_color(const Members *m, bool *has, Rgba *color) {
 	Reader r;
 	char text[16];
 	if (!member(m, "color", &r) || read_word(&r, "null")) return true;
@@ -200,7 +200,7 @@ static enum LinkRead sort_from(const Members *m, CitySort *sort, int list) {
 	enum LinkRead read = SORTS[list].kinds[0] ? name_of(m, "kind", SORTS[list].kinds, 3, &kind) : LINK_READ;
 	sort->kind = (uint8_t)kind;
 	sort->amount = SORTS[list].amount, sort->size = 1;
-	return read != LINK_READ ? read : own_of(m, &SORTS[list].own, sort) && color_or_none(m, &sort->has_color, &sort->color) &&
+	return read != LINK_READ ? read : own_of(m, &SORTS[list].own, sort) && window_color(m, &sort->has_color, &sort->color) &&
 		flag_of(m, "isPlaced", &sort->is_placed) ? LINK_READ : LINK_NOT;
 }
 
@@ -282,7 +282,7 @@ enum LinkRead city_from(const Members *top, Pattern *p) {
 	return read;
 }
 
-static void put_color(Writer *w, Rgba color) { put(w, "\"#%02x%02x%02x\"", color.r, color.g, color.b); }
+static void put_window_color(Writer *w, Rgba color) { put(w, "\"#%02x%02x%02x\"", color.r, color.g, color.b); }
 
 static void put_list(Writer *w, const Pattern *p, int list) {
 	City *c = (City *)&p->city; /* only read */
@@ -301,7 +301,7 @@ static void put_list(Writer *w, const Pattern *p, int list) {
 			const CityColors *set = &c->sets[i];
 			for (int k = 0; k < set->color_count; k++) {
 				put(w, k ? "," : ",\"colors\":[");
-				put_color(w, set->colors[k]);
+				put_window_color(w, set->colors[k]);
 			}
 			put(w, "],\"covers\":\"%s\",\"placeId\":", COVER_NAMES[set->covers]);
 			put(w, set->place_id[0] ? "\"%s\"" : "null%s", set->place_id);
@@ -312,7 +312,7 @@ static void put_list(Writer *w, const Pattern *p, int list) {
 			if (SORTS[list].kinds[0]) put(w, ",\"kind\":\"%s\"", SORTS[list].kinds[sort->kind]);
 			put_own(w, &SORTS[list].own, sort, ",");
 			put(w, ",\"color\":");
-			if (sort->has_color) put_color(w, sort->color);
+			if (sort->has_color) put_window_color(w, sort->color);
 			else put(w, "null");
 			is_placed = sort->is_placed;
 		}

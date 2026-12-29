@@ -72,7 +72,7 @@ const char *const FIGURE_WORD_NAMES[] = {"auto", "none", "CORONA", "BLOOM", "AUR
 static const char *const LAYOUTS[] = {"sheet", "strip", "board"}, *const PLACES[] = {"auto", "below", "centered", "beside", "stacked", "behind"},
 	*const FONTS_NAMED[] = {"plain", "wide", "tall"};
 static const OwnList CARDS = {"cards", offsetof(Figures, cards), offsetof(Figures, card_count), sizeof(FigureCard), MOST_FIGURE_CARDS, &USUAL_FIGURE_CARD,
-	GROUP(CARD), "figure", offsetof(FigureCard, figure), KINDS[K_FIGURES].variants, FIGURE_KINDS, 0};
+	GROUP(CARD), "figure", offsetof(FigureCard, figure), KINDS[K_FIGURES].variants, FIGURE_KINDS, 0, NULL};
 
 const FigureCard USUAL_FIGURE_CARD = {.x = 0.5, .y = 0.5, .width = 0.5, .height = 0.5, .size = 1, .pace = 1};
 

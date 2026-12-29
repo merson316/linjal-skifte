@@ -34,6 +34,7 @@ bool flag_of(const Members *m, const char *name, bool *value);
 enum LinkRead name_of(const Members *m, const char *name, const char *const *names, int count, int *value);
 bool own_of(const Members *m, const OwnGroup *group, void *held);
 bool color_of(const char *text, Rgba *color);
+bool color_or_none(const Members *m, const char *name, Rgba *color); /* see-through if it's null */
 
 bool id_is_one(const char *id); /* whether one of a list can have it for its name */
 
@@ -53,6 +54,7 @@ typedef struct {
 	const char *const *names;
 	int name_count;
 	size_t placed_at;
+	const char *flag; /* what that's called, if it isn't isPlaced */
 } OwnList;
 
 /* Every list that a link says something of; the others stay as they are. */
@@ -69,6 +71,7 @@ typedef struct {
 __attribute__((format(printf, 2, 3))) void put(Writer *w, const char *format, ...);
 /* Every setting of a group by its name, `before` the first and commas between. */
 void put_own(Writer *w, const OwnGroup *group, const void *held, const char *before);
+void put_color(Writer *w, const char *name, Rgba color); /* the same, after a comma */
 void put_lists(Writer *w, const OwnList *lists, int count, const void *held, const char *before);
 
 #endif

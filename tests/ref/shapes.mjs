@@ -4,7 +4,7 @@ import { makePattern } from "../src/doc/patterns/makePattern.ts";
 import { randomPattern } from "../src/doc/patterns/random.ts";
 import { linesOf } from "./shape-lines.js";
 for (const { id: kind, family } of PATTERN_KINDS) {
-	if (family === "mesh") continue;
+	if (family === "mesh" || (process.env.KIND && process.env.KIND !== kind)) continue;
 	for (const [w, h] of [[1920, 1080], [1080, 1920]]) {
 		for (let seed = 1; seed <= 12; seed++) {
 			const p = randomPattern(seed, kind);

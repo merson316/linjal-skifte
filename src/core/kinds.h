@@ -129,5 +129,25 @@ Map map_default(void);
 void map_throw(Pattern *pattern, uint32_t thrown, Rng *rng, bool in_set);
 enum LinkRead map_from(const Members *top, Pattern *pattern);
 void map_put(Writer *w, const Pattern *pattern);
+Flux flux_default(void);
+void flux_throw(Pattern *pattern, uint32_t thrown, Rng *rng, bool in_set);
+enum LinkRead flux_from(const Members *top, Pattern *pattern);
+void flux_put(Writer *w, const Pattern *pattern);
+Carved carved_default(void);
+void carved_throw(Pattern *pattern, uint32_t thrown, Rng *rng, bool in_set);
+enum LinkRead carved_from(const Members *top, Pattern *pattern);
+void carved_put(Writer *w, const Pattern *pattern);
+BlackHole black_hole_default(void);
+void black_hole_throw(Pattern *pattern, uint32_t thrown, Rng *rng, bool in_set);
+enum LinkRead black_hole_from(const Members *top, Pattern *pattern);
+void black_hole_put(Writer *w, const Pattern *pattern);
+Folded folded_default(void);
+void folded_throw(Pattern *pattern, uint32_t thrown, Rng *rng, bool in_set);
+enum LinkRead folded_from(const Members *top, Pattern *pattern);
+void folded_put(Writer *w, const Pattern *pattern);
+Wireframe wireframe_default(void);
+void wireframe_throw(Pattern *pattern, uint32_t thrown, Rng *rng, bool in_set);
+enum LinkRead wireframe_from(const Members *top, Pattern *pattern);
+void wireframe_put(Writer *w, const Pattern *pattern);
 
 #endif

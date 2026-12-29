@@ -116,29 +116,44 @@ void pen_line(Pen *pen, const Vec *spots, int count, Rgba color, double width, d
 	width = fmin(width, 200);
 	Gathered *into = gathered(pen, &pen->drawn, &(Gathered){.what = GATHERED_LINES, .areas = pen->areas, .how = how & ~PEN_CLOSED, .color = color,
 		.size = rounded(width), .dash = rounded((pen->dash ? pen->dash : dash) * width), .gap = rounded((pen->gap ? pen->gap : dash) * width)});
-	const bool closed = how & PEN_CLOSED;
+	pen_line_into(pen, into, spots, count, how & PEN_CLOSED);
+}
+
+/* A part of a line that shows, and where to look for the next: at 0 to begin with, and below it when there's none. */
+typedef struct {
+	const Vec *p;
+	int n, from;
+	bool closed;
+} Shown;
+
+static bool next_shown(Pen *pen, const Vec *spots, int count, bool closed, Shown *part) {
 	const Room *w = pen->window;
-	if (!count) return;
-	lay_spots(pen, &spots, &count, closed);
-	bool whole = true;
+	const int start = part->from;
+	bool whole = start == 0;
 	for (int i = 0; i < count && whole; i++) whole = is_shown(w, spots[i], 0);
-	if (whole) {
-		put_chain(pen, into, spots, count, closed);
-		return;
-	}
+	*part = (Shown){spots, count, -1, closed};
+	if (whole || start < 0) return whole && count;
 	Path *run = &pen->run;
 	run->n = 0;
-	for (int i = 0; i < count - !closed; i++) {
+	for (int i = start; i < count - !closed; i++) {
 		const Vec a = spots[i], b = spots[(i + 1) % count];
 		double from, to;
 		const bool inside = inside_of(a, b, w, &from, &to);
 		if (inside && !run->n) path_add(pen->m, run, (Vec){part_way(a.x, b.x, from), part_way(a.y, b.y, from)});
 		if (inside) path_add(pen->m, run, (Vec){part_way(a.x, b.x, to), part_way(a.y, b.y, to)});
 		if (inside && to >= 1) continue;
-		if (run->n > 1) put_chain(pen, into, run->p, run->n, false);
-		run->n = 0;
+		part->from = i + 1;
+		if (run->n > 1) break;
+		part->from = -1, run->n = 0;
 	}
-	if (run->n > 1) put_chain(pen, into, run->p, run->n, false);
+	part->p = run->p, part->n = run->n, part->closed = false;
+	return run->n > 1;
+}
+
+void pen_line_into(Pen *pen, Gathered *into, const Vec *spots, int count, bool closed) {
+	if (!count) return;
+	lay_spots(pen, &spots, &count, closed);
+	for (Shown part = {0}; next_shown(pen, spots, count, closed, &part);) put_chain(pen, into, part.p, part.n, part.closed);
 }
 
 /* The two handles of the side from place `i` to the next. */
@@ -173,16 +188,25 @@ void pen_curve(Pen *pen, const Vec *spots, int count, const PenLine *as) {
 		.size = rounded(width), .dash = rounded(as->dash * width), .gap = rounded(as->gap * width)});
 	const bool closed = as->how & PEN_CLOSED && count > 2;
 	if (count < 2) return;
-	if (as->shares) {
-		Curve *curves = arena_alloc(pen->scratch, (size_t)count * sizeof *curves);
-		for (int i = 0; i < count - 1; i++) curves[i] = side_of(spots, count, false, i);
+	for (Shown part = {0}; as->shares && next_shown(pen, spots, count, false, &part);) {
+		bool changes = false;
+		for (int i = 0; i < part.n && !changes; i++) changes = as->shares[i] != 1;
+		if (!changes && !(as->how & PEN_SMOOTH)) {
+			put_chain(pen, into, part.p, part.n, false);
+			continue;
+		}
+		Curve *curves = arena_alloc(pen->scratch, (size_t)part.n * sizeof *curves);
+		for (int i = 0; i < part.n - 1; i++) {
+			const Vec a = {rounded(part.p[i].x), rounded(part.p[i].y)}, b = {rounded(part.p[i + 1].x), rounded(part.p[i + 1].y)};
+			curves[i] = as->how & PEN_SMOOTH ? side_of(part.p, part.n, false, i) : (Curve){{a, a, b, b}};
+		}
 		Item outline = {.shape = into->outlines};
-		add_strand(pen->m, pen->scratch, &outline, &(Strand){.curves = curves, .shares = as->shares, .count = count - 1}, into->size / 2,
+		add_strand(pen->m, pen->scratch, &outline, &(Strand){.curves = curves, .shares = as->shares, .count = part.n - 1}, into->size / 2,
 			as->how & PEN_ROUND ? CAP_ROUND : CAP_BUTT, false);
 		into->outlines = outline.shape;
-		pen->work += count * 8;
-		return;
+		pen->work += part.n * 8;
 	}
+	if (as->shares) return;
 	if (as->how & PEN_SMOOTH) curve_through(pen, &spots, &count, closed);
 	else pen->work += count;
 	put_chain(pen, into, spots, count, closed);
@@ -324,25 +348,31 @@ void pen_end(Pen *pen, double glow, double glow_radius) {
 			Layer *layer = add_layer(m);
 			layer->glow_radius = glow_radius, layer->glow_strength = glow;
 		}
-		if (one->what == GATHERED_AREA && m->p->has_lines && m->p->kind != K_MAP) {
+		if (one->what == GATHERED_AREA && m->p->has_lines && m->p->kind != K_MAP && m->p->kind < K_FLUX) {
 			add_outlined(m, &(Item){.type = I_FILL, .color = one->color, .opacity = 1, .shape = one->outlines});
 			continue;
 		}
+		/* Dots are mixed with what's under them as one. */
+		const enum Blend blend = one->how & PEN_OVER ? BLEND_OVER : pen->blend;
+		const bool apart = blend && one->what == GATHERED_DOTS;
+		if (apart) add_layer(m)->blend = blend;
 		Item *item = add_item(m, one->outlines.n ? I_FILL : one->what == GATHERED_LINES ? I_LINE : I_DOTS, one->color);
+		if (!apart) item->blend = blend;
 		if (one->outlines.n) item->shape = one->outlines;
-		else if (one->what == GATHERED_LINES) {
+		if (one->outlines.n && one->chain_count) item = add_item(m, I_LINE, one->color), item->blend = blend; /* those as wide all along */
+		if (one->chain_count) {
 			item->chains = one->chains, item->chain_count = one->chain_count;
 			item->width = one->size, item->dash = one->dash, item->gap = one->gap;
 			item->cap = one->how & PEN_ROUND ? CAP_ROUND : CAP_BUTT;
 			if (one->how & PEN_OWN) set_stroke(item, m->p, one->size);
-		} else {
+		} else if (one->what == GATHERED_DOTS) {
 			item->mark = one->letter ? M_CHARACTER : one->how & PEN_SQUARES ? M_SQUARE : M_CIRCLE;
 			item->size = one->size;
 			item->spots = one->spots.p, item->spot_count = one->spots.n;
 			if (one->letter) item->shape = letters_shape(m, one);
 		}
 		if (one->what == GATHERED_AREA && one->size > 0) add_rim(m, one);
-		if (glows) end_layer(m);
+		if (glows || apart) end_layer(m);
 	}
 }
 

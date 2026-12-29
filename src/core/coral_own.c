@@ -61,7 +61,7 @@ static const char *const STARTS[] = {"auto", "circle", "ring", "square", "triang
 	*const COLORINGS[] = {"auto", "across", "outward", "each", "one"}, *const MIRRORS[] = {"none", "sides", "ends", "four"};
 static const CoralPiece USUAL_PIECE = {.x = 0.5, .y = 0.5, .size = 0.16};
 static const OwnList PIECES = {"pieces", offsetof(Coral, pieces), offsetof(Coral, piece_count), sizeof(CoralPiece), MOST_CORAL_PIECES, &USUAL_PIECE,
-	GROUP(PIECE), "kind", offsetof(CoralPiece, kind), STARTS + 1, 8, 0};
+	GROUP(PIECE), "kind", offsetof(CoralPiece, kind), STARTS + 1, 8, 0, NULL};
 
 Coral coral_default(void) {
 	return (Coral){.grown = 1, .reach = 0.55, .start_size = 1, .crowding = 0.5, .growth_bias = 0.8, .stiffness = 0.4, .current_size = 1, .symmetry = 1,

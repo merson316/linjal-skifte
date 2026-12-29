@@ -305,6 +305,11 @@ void own_default(Pattern *p) {
 	case K_CIRCUIT: p->circuit = circuit_default(); return;
 	case K_CORAL: p->coral = coral_default(); return;
 	case K_MAP: p->map = map_default(); return;
+	case K_FLUX: p->flux = flux_default(); return;
+	case K_CARVED: p->carved = carved_default(); return;
+	case K_BLACK_HOLE: p->black_hole = black_hole_default(); return;
+	case K_FOLDED: p->folded = folded_default(); return;
+	case K_WIREFRAME: p->wireframe = wireframe_default(); return;
 	default: return;
 	}
 }
@@ -338,6 +343,11 @@ void own_throw(Pattern *p, Rng *rng, bool in_set) {
 	case K_CIRCUIT: circuit_throw(p, thrown, rng, in_set); return;
 	case K_CORAL: coral_throw(p, thrown, rng, in_set); return;
 	case K_MAP: map_throw(p, thrown, rng, in_set); return;
+	case K_FLUX: flux_throw(p, thrown, rng, in_set); return;
+	case K_CARVED: carved_throw(p, thrown, rng, in_set); return;
+	case K_BLACK_HOLE: black_hole_throw(p, thrown, rng, in_set); return;
+	case K_FOLDED: folded_throw(p, thrown, rng, in_set); return;
+	case K_WIREFRAME: wireframe_throw(p, thrown, rng, in_set); return;
 	default: break;
 	}
 	if (p->kind == K_INDUSTRIAL) {

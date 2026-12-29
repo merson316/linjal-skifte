@@ -116,6 +116,11 @@ static void print_options(uint32_t seed, const Pattern *p, enum Age age) {
 		if (p->kind == K_CIRCUIT) circuit_put(&w, p);
 		if (p->kind == K_CORAL) coral_put(&w, p);
 		if (p->kind == K_MAP) map_put(&w, p);
+		if (p->kind == K_FLUX) flux_put(&w, p);
+		if (p->kind == K_CARVED) carved_put(&w, p);
+		if (p->kind == K_BLACK_HOLE) black_hole_put(&w, p);
+		if (p->kind == K_FOLDED) folded_put(&w, p);
+		if (p->kind == K_WIREFRAME) wireframe_put(&w, p);
 		for (char *at = text; *at; at++)
 			if (strchr("{}[],:\"", *at)) *at = ' ';
 		/* A link has these under shorter names than the kind's. */
@@ -129,7 +134,7 @@ static void print_options(uint32_t seed, const Pattern *p, enum Age age) {
 /* Linjal lists its newer kinds after the first ones, whatever family they're of. */
 static enum Kind listed_kind(int i, enum Age age) {
 	static const enum Kind LATER[] = {K_HEATMAP, K_RIDGELINES, K_DITHER, K_INDUSTRIAL, K_BOTANICAL, K_SASHIKO, K_CITY, K_WEAVE, K_ONE_LINE,
-		K_PIXEL_LAND, K_GUILLOCHE, K_ENGRAVING, K_SPECTROGRAM, K_SCANLINES, K_GROWTH, K_SPLIT_COLOR, K_LIGHT_BARS, K_GLASS_LIGHTS, K_ASCII, K_READOUTS, K_FIGURES, K_TURING, K_CIRCUIT, K_CORAL, K_MAP};
+		K_PIXEL_LAND, K_GUILLOCHE, K_ENGRAVING, K_SPECTROGRAM, K_SCANLINES, K_GROWTH, K_SPLIT_COLOR, K_LIGHT_BARS, K_FOLDED, K_GLASS_LIGHTS, K_ASCII, K_READOUTS, K_FIGURES, K_TURING, K_CIRCUIT, K_CORAL, K_CARVED, K_BLACK_HOLE, K_MAP, K_FLUX, K_WIREFRAME};
 	_Static_assert(sizeof LATER / sizeof *LATER == KIND_COUNT - V13_KIND_COUNT - 1, "all of them are listed");
 	/* Op art is in among the older ones. */
 	enum { OP_ART_AT = 22 };
@@ -488,7 +493,7 @@ static void print_item(const Item *item, double share, enum Kind kind) {
 
 /* Before what's laid otherwise than over what's under it, but for pills, which say so themselves. */
 static void print_blend(enum Blend blend, const Item *item) {
-	if (blend != BLEND_OVER && item->type != I_DOTS) printf("%s ", blend == BLEND_ADD ? "add" : "multiply");
+	if (blend != BLEND_OVER && item->type != I_DOTS) printf("%s ", blend == BLEND_ADD ? "add" : blend == BLEND_SCREEN ? "screen" : "multiply");
 }
 
 static const Layer *glow_before(const Scene *scene, int item) {
@@ -586,12 +591,18 @@ static void print_scene(const Scene *scene, enum Kind kind) {
 	}
 }
 
+/* With KIND=weave, drawings of that kind alone (tests/kind.py). */
+static bool is_asked(enum Kind kind) {
+	const char *only = getenv("KIND");
+	return !only || strcmp(only, KINDS[kind].id) == 0;
+}
+
 static void dump_shapes(void) {
 	for (int i = 0; i < KIND_COUNT * 24; i++) {
 		enum Kind kind = listed_kind(i / 24, NOW);
 		bool tall = i % 24 >= 12;
 		uint32_t seed = (uint32_t)(i % 12) + 1;
-		if (KINDS[kind].family == F_MESH) continue;
+		if (KINDS[kind].family == F_MESH || !is_asked(kind)) continue;
 		Arena *arena = arena_new();
 		Pattern p = pattern_random_of(seed, kind);
 		/* To Linjal, bands with contour lines or without have no outlines. */
@@ -697,6 +708,10 @@ static void dump_link_read(void) {
 			continue;
 		}
 		const KindInfo *kind = &KINDS[p.kind];
+		if (!is_asked(p.kind)) {
+			i++;
+			continue;
+		}
 		if (kind->family == F_MESH) {
 			printf("%d %s %s\n", i++, kind->id, kind->variant_count ? kind->variants[p.variant] : "");
 			if (!crop_is_whole(&p.crop)) print_cropped_mesh(&p);

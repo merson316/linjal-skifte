@@ -18,6 +18,7 @@ cases.forEach((json, i) => {
 	if (!read) return console.log(i, "none");
 	// Mosaics are one mesh, which the shapes don't show (shapes.mjs): what was read, then.
 	const { family, variants } = patternKindOf(read.settings.kind);
+	if (process.env.KIND && process.env.KIND !== read.settings.kind) return;
 	const drawn = () => makePattern({ ...read.settings, box: { minX: 0, minY: 0, maxX: w, maxY: h } }).shapes;
 	if (family === "mesh") {
 		console.log(i, read.settings.kind, read.settings.variant || (variants?.[0].value ?? ""));

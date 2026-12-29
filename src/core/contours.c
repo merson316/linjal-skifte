@@ -61,7 +61,7 @@ int line_simplify(Arena *arena, Vec *spots, int count, double tolerance) {
 		if (length == 0) length = 1e-9;
 		for (int i = from + 1; i < to; i++) {
 			double off = fabs((spots[i].x - a.x) * (b.y - a.y) - (spots[i].y - a.y) * (b.x - a.x)) / length;
-			if (off > far) {
+			if (off > far + 1e-7) { /* of those as far as each other the first, however they were rounded */
 				far = off;
 				farthest = i;
 			}

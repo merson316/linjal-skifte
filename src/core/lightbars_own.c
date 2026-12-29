@@ -59,7 +59,7 @@ static const char *const LAYOUT_NAMES[] = {"side", "fan", "bloom", "nested", "wa
 static const char *const SHAPE_NAMES[] = {"any", "bar", "petal", "circle", "hoop", "arch", "block", "diamond", "triangle", "drop", "wave"};
 static const char *const MIXING_NAMES[] = {"auto", "light", "ink"};
 static const OwnList ROW_LIST = {"rows", offsetof(LightBars, rows), offsetof(LightBars, own_count), sizeof(LightRow), MOST_LIGHT_ROWS, &USUAL_LIGHT_ROW,
-	GROUP(ROW), "layout", offsetof(LightRow, layout), LAYOUT_NAMES, LIGHT_LAYOUTS, 0};
+	GROUP(ROW), "layout", offsetof(LightRow, layout), LAYOUT_NAMES, LIGHT_LAYOUTS, 0, NULL};
 
 const LightRow USUAL_LIGHT_ROW = {.shape = BARS_BAR, .x = 0.5, .y = 0.5, .length = 0.8, .width = 0.16, .spread = 1, .inset = 0.1, .count_scale = 1,
 	.strength = 1, .pace = 1};

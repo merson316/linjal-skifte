@@ -241,6 +241,14 @@ bool flag_of(const Members *m, const char *name, bool *value) {
 	return *value || read_word(&r, "false");
 }
 
+bool color_or_none(const Members *m, const char *name, Rgba *color) {
+	Reader from;
+	char text[16];
+	if (!member(m, name, &from)) return true;
+	*color = (Rgba){0};
+	return read_word(&from, "null") || (read_string(&from, text, sizeof text) && color_of(text, color));
+}
+
 bool id_is_one(const char *id) {
 	size_t length = strlen(id);
 	/* It's written into Skifte's own links again. */
@@ -280,7 +288,7 @@ static enum LinkRead list_from(const Members *m, const OwnList *list, void *hold
 			if (known != LINK_READ) return known;
 		}
 		if (!own_of(&item, &list->numbers, held)) return LINK_NOT;
-		if (list->placed_at && !flag_of(&item, "isPlaced", (bool *)(held + list->placed_at))) return LINK_NOT;
+		if (list->placed_at && !flag_of(&item, list->flag ? list->flag : "isPlaced", (bool *)(held + list->placed_at))) return LINK_NOT;
 	}
 	*(int *)((char *)holder + list->count) = count;
 	return read ? LINK_READ : LINK_NOT;
@@ -550,8 +558,8 @@ static enum LinkRead pattern_from(const Members *m, int version, Pattern *p) {
 	if (version < 2 && (pattern_is_lines(p) || (kind == K_CONTOURS && p->variant == V_CONTOUR_MAP && !p->has_lines)))
 		p->finish.has_line_color = false;
 	/* Finer or more than this would take too long to draw: Linjal's own tiles stop at 6. A dither's
-	 * specks are held to a number of their own, and so are a weave's crossings. */
-	if (kind != K_DITHER && kind != K_WEAVE && kind != K_PIXEL_LAND && kind != K_SPECTROGRAM && kind != K_SCANLINES && kind != K_GROWTH && kind != K_ASCII)
+	 * specks are held to a number of their own, and so are a weave's crossings and all that the kinds since Flux draw. */
+	if (kind != K_DITHER && kind != K_WEAVE && kind != K_PIXEL_LAND && kind != K_SPECTROGRAM && kind != K_SCANLINES && kind != K_GROWTH && kind != K_ASCII && kind < K_FLUX)
 		p->size = fmax(p->size, kind == K_ENGRAVING || kind == K_SPLIT_COLOR ? 4 : 6);
 	/* And much larger than the picture there's nothing to see, but all the way there to work out. */
 	if (p->size > SIDE_MOST) p->size = SIDE_MOST;
@@ -584,6 +592,11 @@ static enum LinkRead pattern_from(const Members *m, int version, Pattern *p) {
 	case K_CIRCUIT: return circuit_from(m, p);
 	case K_CORAL: return coral_from(m, p);
 	case K_MAP: return map_from(m, p);
+	case K_FLUX: return flux_from(m, p);
+	case K_CARVED: return carved_from(m, p);
+	case K_BLACK_HOLE: return black_hole_from(m, p);
+	case K_FOLDED: return folded_from(m, p);
+	case K_WIREFRAME: return wireframe_from(m, p);
 	default: return LINK_READ;
 	}
 }
@@ -688,6 +701,11 @@ void put_own(Writer *w, const OwnGroup *group, const void *held, const char *bef
 		put(w, "%s\"%s\":%.10g", i ? "," : before, group->own[i].name, *own_at((void *)held, &group->own[i]) + 0.0);
 }
 
+void put_color(Writer *w, const char *name, Rgba color) {
+	if (color.a) put(w, ",\"%s\":\"#%02x%02x%02x\"", name, color.r, color.g, color.b);
+	else put(w, ",\"%s\":null", name);
+}
+
 void put_lists(Writer *w, const OwnList *lists, int list_count, const void *holder, const char *before) {
 	for (int k = 0; k < list_count; k++) {
 		const OwnList *list = &lists[k];
@@ -698,7 +716,7 @@ void put_lists(Writer *w, const OwnList *lists, int list_count, const void *hold
 			put(w, "%s{\"id\":\"%s\"", i ? "," : "", held);
 			if (list->choice) put(w, ",\"%s\":\"%s\"", list->choice, list->names[*(const int *)(held + list->choice_at)]);
 			put_own(w, &list->numbers, held, ",");
-			if (list->placed_at) put(w, ",\"isPlaced\":%s", *(const bool *)(held + list->placed_at) ? "true" : "false");
+			if (list->placed_at) put(w, ",\"%s\":%s", list->flag ? list->flag : "isPlaced", *(const bool *)(held + list->placed_at) ? "true" : "false");
 			put(w, "}");
 		}
 		put(w, "]");
@@ -836,6 +854,11 @@ bool link_make(const Pattern *pattern, int percent, int screen_w, int screen_h, 
 	if (p.kind == K_CIRCUIT) circuit_put(&w, &p);
 	if (p.kind == K_CORAL) coral_put(&w, &p);
 	if (p.kind == K_MAP) map_put(&w, &p);
+	if (p.kind == K_FLUX) flux_put(&w, &p);
+	if (p.kind == K_CARVED) carved_put(&w, &p);
+	if (p.kind == K_BLACK_HOLE) black_hole_put(&w, &p);
+	if (p.kind == K_FOLDED) folded_put(&w, &p);
+	if (p.kind == K_WIREFRAME) wireframe_put(&w, &p);
 	if (p.kind == K_TRUCHET && p.swell > 0) put(&w, ",\"truchet\":{\"swell\":%.10g,\"swellScale\":%.10g}", p.swell, p.swell_scale);
 	if (!crop_is_whole(&p.crop)) {
 		put_own(&w, &OWN_CROP, &p.crop, ",\"crop\":{");

@@ -61,7 +61,7 @@ static const char *const LANDS[] = {"auto", "hills", "mountains", "plains", "can
 	*const PIECE_KINDS[] = {"hill", "volcano", "crater", "town", "airfield", "flag", "cross", "target", "zone", "compass"};
 static const MapPiece USUAL_PIECE = {.x = 0.5, .y = 0.5, .size = 0.4, .height = 0.6};
 static const OwnList PIECES = {"pieces", offsetof(Map, pieces), offsetof(Map, piece_count), sizeof(MapPiece), MOST_MAP_PIECES, &USUAL_PIECE,
-	GROUP(PIECE), "kind", offsetof(MapPiece, kind), PIECE_KINDS, 10, 0};
+	GROUP(PIECE), "kind", offsetof(MapPiece, kind), PIECE_KINDS, 10, 0, NULL};
 
 Map map_default(void) {
 	Map map = {.rain = 0.6, .roughness = 0.5, .letter_size = 1, .grid_spacing = 1};

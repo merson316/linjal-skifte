@@ -617,6 +617,11 @@ Scene scene_make(Arena *arena, const Pattern *pattern, double w, double h) {
 	case K_CIRCUIT: add_circuit_board(&m); break;
 	case K_CORAL: add_coral(&m); break;
 	case K_MAP: add_map(&m); break;
+	case K_FLUX: add_flux(&m); break;
+	case K_CARVED: add_carved(&m); break;
+	case K_BLACK_HOLE: add_black_hole(&m); break;
+	case K_FOLDED: add_folded(&m); break;
+	case K_WIREFRAME: add_wireframe(&m); break;
 	default: add_mesh(&m);
 	}
 	if (own.has_lines && pattern_takes_outlines(&own) && own.kind != K_BOTANICAL && own.kind != K_LIGHT_BARS && own.kind != K_GLASS_LIGHTS && own.kind != K_ASCII && own.kind != K_READOUTS && own.kind != K_FIGURES && own.kind != K_TURING && own.kind != K_CIRCUIT && own.kind != K_CORAL && own.kind != K_MAP) add_outlines(&m);
