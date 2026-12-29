@@ -35,7 +35,7 @@ int folded_deal(const Pattern *p, double wide, FoldedScreen *out) {
 		many = (int)throw_whole(by, 3, 6);
 		s.width = wide * 1.12;
 		s.height = throw_between(by, 0.62, 0.95) / many;
-		s.panel_count = js_round(throw_whole(by, 5, 11) * fmax(wide, 0.6));
+		s.panel_count = fmin(js_round(throw_whole(by, 5, 11) * fmax(wide, 0.6)), MOST_PANELS); /* a screen can be very wide */
 		s.depth = throw_between(by, 0.3, 0.9);
 		s.overlap = throw_between(by, 0, 0.7);
 		break;
