@@ -108,6 +108,13 @@ those of very small cells in colours at random, which look like static, and One 
 and cream, which flicker, and Glass lights on paper with outlines on, which a line round every fine ring turns grey,
 and Carved ones of one colour with hardly a wall in them, and Folded ones that are mostly solid black,
 and Marbling whose few drops nearly all fell past the edges.
+
+**Odd ones** are passed over too (`pattern_is_odd`), about 1 in 14. They were found by marking about 4,000 wallpapers good or
+bad by hand: mosaics with their colours in a spiral, Squares and Hexagons and Penrose in repeating colours, chequered Bricks, Truchet's
+triangles, a pattern behind a Black hole, Ridgelines with nothing on either side, torn Split colour, Botanical's wreath, Map's moon,
+Nu Industrial's icons, light birdsong, Marbling's whirl, hearts, blooms and agate, and few and steep Waves and Peaks. Coral and Dither
+that are mostly empty count as having next to nothing to see, and so do Dots with a part of the screen black, which are three in four. A new pattern needs marking as well: a rule is for what was
+marked bad far more often than good, and not for one wallpaper.
 How a seed or a link is drawn is the same as ever.
 
 **Splinters** in use from Skifte 1.4 and before keep the picture they had. Linjal shuffled the shards with a sort whose
