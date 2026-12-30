@@ -27,4 +27,8 @@ bool pattern_has_seam(const Pattern *pattern);
  * from further away. A random pattern isn't one of these either, as long as there are others. */
 bool pattern_is_busy(const Pattern *pattern, int percent);
 
+/* Whether it's of a sort that looks out of place as a wallpaper, such as a chequerboard behind a black hole or a
+ * mosaic whose colours go round in a spiral. A random pattern isn't one of these, as long as there are others. */
+bool pattern_is_odd(const Pattern *pattern);
+
 #endif

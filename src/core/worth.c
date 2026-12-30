@@ -8,7 +8,7 @@
 #include "raster.h"
 #include "scene_parts.h"
 
-enum { AREA = 192 * 108, ACROSS = 8, DOWN = 6, PASSES = 8, MODE_PASSES = 24 };
+enum { AREA = 192 * 108, ACROSS = 8, DOWN = 6, PASSES = 8, MODE_PASSES = 24, ODD_PASSES = 40 };
 /* Chosen by eye, from 1,000 patterns of each kind: about 1 in 40 is below one of these. */
 #define FAINTEST 8.5   /* how far colours are from their average, of 255 */
 #define FEWEST 7       /* of the 48 parts of the screen, how many have anything in them */
@@ -23,7 +23,13 @@ enum { AREA = 192 * 108, ACROSS = 8, DOWN = 6, PASSES = 8, MODE_PASSES = 24 };
 #define APART 34       /* a difference from the picture's average that counts as something */
 #define MOST_SOLID 0.35
 #define BLACK 14
-#define FEWEST_DROPPED 12 /* of the 48 parts, for a marbled sheet: below it are 3 of 1,000, with rings at the edges only */
+/* Of the 48 parts again, for those that may be a small thing in the middle of nothing, by what was marked too empty by
+ * hand. Of a marbled sheet 3 of 1,000 are below it, with rings at the edges only. */
+static const uint8_t FEWEST_OF[KIND_COUNT] = {[K_MARBLING] = 12, [K_CORAL] = 20, [K_DITHER] = 16};
+/* Dots get so small or dark that a part of the screen is black: how far each part is to be from their ground on
+ * average, but for one. Three in four are below it. */
+#define LEAST_LIT 8
+static const int DOTS_GROUND[3] = {0x0b, 0x08, 0x07};
 
 /* How light a pattern may be on the whole to go with a dark Windows, and has to be with a light one: of
  * random ones a good third are either way, and the rest between. */
@@ -66,32 +72,38 @@ static Measure measure(const Pattern *pattern, int percent, int screen_w, int sc
 	uint8_t low[ACROSS * DOWN][3], high[ACROSS * DOWN][3];
 	for (int i = 0; i < ACROSS * DOWN; i++)
 		for (int c = 0; c < 3; c++) low[i][c] = 255, high[i][c] = 0;
-	double sum[3] = {0}, squares = 0;
+	double sum[3] = {0}, squares = 0, lit[ACROSS * DOWN] = {0};
 	for (int y = 0; y < h; y++)
 		for (int x = 0; x < w; x++) {
 			const uint8_t *at = &pixels[(y * w + x) * 4];
 			int part = y * DOWN / h * ACROSS + x * ACROSS / w;
+			int off = 0;
 			for (int c = 0; c < 3; c++) {
+				if (abs(at[c] - DOTS_GROUND[c]) > off) off = abs(at[c] - DOTS_GROUND[c]);
 				sum[c] += at[c];
 				squares += at[c] * at[c];
 				if (at[c] < low[part][c]) low[part][c] = at[c];
 				if (at[c] > high[part][c]) high[part][c] = at[c];
 			}
+			lit[part] += off;
 		}
 	double count = (double)w * h, same = (sum[0] * sum[0] + sum[1] * sum[1] + sum[2] * sum[2]) / count;
 	const bool bare = sparse(pattern, pixels, w * h, (double[]){sum[0] / count, sum[1] / count, sum[2] / count});
 	free(pixels);
 	int parts = 0;
+	double darkest = INFINITY, next = INFINITY;
 	for (int i = 0; i < ACROSS * DOWN; i++) {
 		bool any = false;
 		for (int c = 0; c < 3; c++) any |= high[i][c] - low[i][c] > SEEN;
 		parts += any;
+		if (lit[i] < darkest) next = darkest, darkest = lit[i];
+		else next = fmin(next, lit[i]);
 	}
 	Rgba mean = {(uint8_t)(sum[2] / count), (uint8_t)(sum[1] / count), (uint8_t)(sum[0] / count), 255};
-	const double worth = fmin(sqrt(fmax(squares - same, 0) / count) / FAINTEST, (double)parts / FEWEST);
-	/* Drops on water that nearly all fell past its edges. */
-	const bool adrift = pattern->kind == K_MARBLING && parts < FEWEST_DROPPED;
-	return (Measure){bare || adrift ? fmin(worth, SPARSE) : worth, color_lightness(mean)};
+	double worth = fmin(sqrt(fmax(squares - same, 0) / count) / FAINTEST, (double)parts / FEWEST);
+	if (pattern->kind == K_DOTS) worth = fmin(worth, next / count * ACROSS * DOWN / LEAST_LIT);
+	if (bare || parts < FEWEST_OF[pattern->kind]) worth = fmin(worth, SPARSE);
+	return (Measure){worth, color_lightness(mean)};
 }
 
 double pattern_worth(const Pattern *pattern, int percent, int screen_w, int screen_h) {
@@ -120,6 +132,8 @@ static const int LEAST_CELL[KIND_COUNT] = {
 #define LEAST_ROOM 26 /* from one to the next */
 #define STRONG 0.7    /* the difference in lightness */
 
+#define STEEPEST 0.2 /* how high waves may be for each of them: beyond it they're few and rough */
+
 static bool flickers(const Pattern *p, int percent) {
 	const bool stripes = p->kind == K_OP_ART && p->variant == OP_STRIPES;
 	const bool lines = p->kind == K_ONE_LINE && (p->variant == V_SWITCHBACK || p->variant == V_COILED);
@@ -139,6 +153,32 @@ bool pattern_is_busy(const Pattern *p, int percent) {
 	return random && p->size * percent / 100 < LEAST_CELL[p->kind];
 }
 
+/* A spiral or a chequerboard shows more than the mosaic that it's made of. */
+static bool odd_mosaic(const Pattern *p) {
+	if (KINDS[p->kind].family != F_MESH || p->kind == K_STRIPES || p->kind == K_RAYS) return false;
+	if (p->coloring == C_GRADIENT) return p->shape == G_SPIRAL;
+	if (p->kind == K_SQUARES) return p->coloring != C_FACETS;
+	return p->coloring == C_TILED && (p->kind == K_HEXAGONS || p->kind == K_PENROSE || (p->kind == K_BRICKS && p->variant == V_BASKET));
+}
+
+/* By what was marked bad by hand, of 4,000: each of these at least twice as often as good, and most nearly always. */
+bool pattern_is_odd(const Pattern *p) {
+	switch (p->kind) {
+	case K_WAVES:
+	case K_PEAKS: return p->variant == V_BANDS && p->height > p->count * STEEPEST;
+	case K_TRUCHET: return p->variant == V_HALVES;
+	case K_INDUSTRIAL: return p->variant == V_ICONS;
+	case K_BOTANICAL: return p->variant == BOTANICAL_WREATH;
+	case K_MAP: return p->variant == MAP_MOON;
+	case K_MARBLING: return p->variant == WHIRL || p->variant == HEARTS || p->variant == BLOOMS || p->variant == AGATE;
+	case K_BLACK_HOLE: return p->black_hole.sky >= HOLE_STRIPES && p->black_hole.sky <= HOLE_CHECKS;
+	case K_RIDGELINES: return p->ridgelines.room_beside >= 0.1; /* a slab of land with nothing on either side */
+	case K_SPLIT_COLOR: return p->split.slip_distance >= 0.13;  /* so torn that there's no telling what it is */
+	case K_SPECTROGRAM: return p->variant == SPECTROGRAM_BIRDSONG && color_lightness(p->colors[0]) > 0.5;
+	default: return odd_mosaic(p);
+	}
+}
+
 typedef struct {
 	const Settings *settings;
 	const uint64_t *others; /* or NULL: then it's of this kind and set */
@@ -150,10 +190,18 @@ static Pattern pick_good(const Wish *wish, uint64_t seed, int w, int h, uint64_t
 	Pattern best = {0};
 	const bool toned = wish->others && wish->settings->tone, dark = settings_wants_dark(wish->settings, wish->settings->dark_now);
 	double most = -10;
+	int odd = 0;
 	for (int i = 0; i < (toned ? MODE_PASSES : PASSES) && most < 1; i++) {
 		uint64_t tried;
 		Pattern p = wish->others ? settings_pick_unlike(wish->settings, seed, wish->others, wish->count, &tried) :
 			settings_try(wish->settings, wish->kind, wish->set, seed, &tried);
+		seed = (uint32_t)(rng_next(&rng) * 4294967296.0);
+		/* There's no need to draw one of these to tell, so they're no pass, unless there's nothing else. */
+		if (pattern_is_odd(&p) && odd < ODD_PASSES) {
+			odd++;
+			i--;
+			continue;
+		}
 		Measure m = measure(&p, wish->settings->look.size, w, h);
 		double worth = toned ? fmin(m.worth, suits(m.lightness, dark)) : m.worth;
 		if (pattern_has_seam(&p)) worth = fmin(worth, SEAM);
@@ -163,7 +211,6 @@ static Pattern pick_good(const Wish *wish, uint64_t seed, int w, int h, uint64_t
 			best = p;
 			*used = tried;
 		}
-		seed = (uint32_t)(rng_next(&rng) * 4294967296.0);
 	}
 	return best;
 }

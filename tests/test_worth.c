@@ -21,7 +21,7 @@ static void tells_empty_ones(void) {
 	for (size_t i = 0; i < sizeof faint / sizeof *faint; i++) CHECK(worth_of(&s, SEED_V16 | faint[i]) < 1);
 	/* And one of each kind that doesn't. */
 	const uint32_t full[V15_KIND_COUNT] = {
-		2373427596u, 3908715030u, 2641131087u, 3453520089u, 1402326800u, 2444734903u, 803007565u, 3311988824u,
+		2373427596u, 3908715030u, 2641131087u, 102947u, 1402326800u, 2444734903u, 803007565u, 3311988824u,
 		642176409u, 91711032u, 3815154637u, 2074251872u, 1767855884u, 613108510u, 4276676070u, 7932u,
 		707913242u, 690842164u, 1121413741u, 2885612002u, 842641453u, 910195731u, 71584389u, 3388143684u,
 		483076981u, 3574952828u, 2944936502u, 2753132351u, 514968399u, 3714959808u, 469049398u};
@@ -41,7 +41,7 @@ static void passes_over_them(void) {
 		Pattern p = settings_pick_good(&s, i * 7919, &none, 0, 1920, 1080, &used);
 		after += pattern_worth(&p, 100, 1920, 1080) < 1;
 		/* What's good already is left as it was, and the seed gives the same again. */
-		CHECK(empty || used == first);
+		CHECK(empty || pattern_is_odd(&plain) || used == first);
 		CHECK(settings_pick(&s, used, &again).seed == p.seed && again == used);
 	}
 	if (before < 2 || after) printf("empty: %d, then %d\n", before, after);
@@ -191,7 +191,101 @@ static void passes_over_flicker(void) {
 	}
 }
 
+/* What was marked bad by hand far more often than good, of 4,000 looked at: see docs/following-linjal.md. */
+static void passes_over_odd_ones(void) {
+	Pattern p = pattern_random_of(3, K_QUILT);
+	p.coloring = C_GRADIENT, p.shape = G_SPIRAL;
+	CHECK(pattern_is_odd(&p));
+	p.shape = G_LINEAR;
+	CHECK(!pattern_is_odd(&p));
+	p.shape = G_SPIRAL, p.coloring = C_FACETS;
+	CHECK(!pattern_is_odd(&p));
+	p = pattern_random_of(3, K_STRIPES); /* no mosaic, and its spirals were marked good */
+	p.coloring = C_GRADIENT, p.shape = G_SPIRAL;
+	CHECK(!pattern_is_odd(&p));
+	p = pattern_random_of(3, K_BRICKS);
+	p.coloring = C_TILED, p.variant = V_BASKET;
+	CHECK(pattern_is_odd(&p));
+	p.variant = V_RUNNING;
+	CHECK(!pattern_is_odd(&p));
+	p = pattern_random_of(3, K_SQUARES);
+	p.coloring = C_PALETTE;
+	CHECK(pattern_is_odd(&p));
+	p.kind = K_HEXAGONS;
+	CHECK(!pattern_is_odd(&p));
+	p.coloring = C_TILED;
+	CHECK(pattern_is_odd(&p));
+	const struct { int kind, odd, fine; } styles[] = {{K_TRUCHET, V_HALVES, V_ARCS}, {K_INDUSTRIAL, V_ICONS, V_SHEET},
+		{K_BOTANICAL, BOTANICAL_WREATH, BOTANICAL_MEADOW}, {K_MAP, MAP_MOON, MAP_ATLAS}, {K_MARBLING, WHIRL, CURLS},
+		{K_MARBLING, HEARTS, FLAMES}, {K_MARBLING, BLOOMS, STONES}, {K_MARBLING, AGATE, COMBED}};
+	for (size_t i = 0; i < sizeof styles / sizeof *styles; i++) {
+		p = pattern_random_of(3, styles[i].kind);
+		p.variant = styles[i].odd;
+		CHECK(pattern_is_odd(&p));
+		p.variant = styles[i].fine;
+		CHECK(!pattern_is_odd(&p));
+	}
+	p = pattern_random_of(3, K_BLACK_HOLE);
+	for (int sky = 0; sky < HOLE_SKIES; sky++) {
+		p.black_hole.sky = sky;
+		CHECK(pattern_is_odd(&p) == (sky == HOLE_STRIPES || sky == HOLE_GRID || sky == HOLE_ROUNDS || sky == HOLE_CHECKS));
+	}
+	p = pattern_random_of(3, K_RIDGELINES);
+	p.ridgelines.room_beside = 0.15;
+	CHECK(pattern_is_odd(&p));
+	p.ridgelines.room_beside = 0;
+	CHECK(!pattern_is_odd(&p));
+	p = pattern_random_of(3, K_SPLIT_COLOR);
+	p.split.slip_distance = 0.3;
+	CHECK(pattern_is_odd(&p));
+	p.split.slip_distance = 0;
+	CHECK(!pattern_is_odd(&p));
+	p = pattern_random_of(3, K_SPECTROGRAM);
+	p.variant = SPECTROGRAM_BIRDSONG, p.colors[0] = (Rgba){0xf3, 0xec, 0xdc, 0xff};
+	CHECK(pattern_is_odd(&p));
+	p.colors[0] = (Rgba){0x04, 0x07, 0x0c, 0xff};
+	CHECK(!pattern_is_odd(&p));
+	/* A few high waves, and not many of them, low ones or lines. */
+	for (int i = 0; i < 2; i++) {
+		p = pattern_random_of(3, i ? K_PEAKS : K_WAVES);
+		p.variant = V_BANDS, p.count = 4, p.height = 0.86;
+		CHECK(pattern_is_odd(&p));
+		p.count = 7;
+		CHECK(!pattern_is_odd(&p));
+		p.count = 4, p.height = 0.5;
+		CHECK(!pattern_is_odd(&p));
+		p.height = 0.86, p.variant = V_LINES;
+		CHECK(!pattern_is_odd(&p));
+	}
+
+	Settings s = settings_default();
+	int before = 0, after = 0;
+	for (uint32_t i = 0; i < 400; i++) {
+		uint64_t used, none = 0;
+		p = settings_pick_unlike(&s, i * 7919, &none, 0, &used);
+		before += pattern_is_odd(&p);
+		p = settings_pick_good(&s, i * 7919, &none, 0, 1920, 1080, &used);
+		after += pattern_is_odd(&p);
+		p = settings_try_good(&s, i % 2 ? K_SQUARES : K_BLACK_HOLE, -1, i * 7919, 1920, 1080, &used);
+		after += pattern_is_odd(&p);
+	}
+	if (before < 20 || after) printf("odd: %d, then %d\n", before, after);
+	CHECK(before >= 20 && after == 0);
+}
+
+/* Marked too empty: a small thing in the middle of nothing, and dots of which a good part are black. */
+static void passes_over_bare_ones(void) {
+	Settings s = settings_default();
+	const uint64_t bare[] = {2533276232732949, 2533277115269336, 2533277645465338, /* dots */
+		4785077283968615, 7318353381011306, 7318352276178013, 7318351517294517, /* coral */ 1970328465021698, 1407376917069170 /* dither */};
+	const uint64_t full[] = {4222128389989207, 1688853677964677, 7318351387901168, 7318352972704178, 2251800754655969, 281479037492639};
+	for (size_t i = 0; i < sizeof bare / sizeof *bare; i++) CHECK(worth_of(&s, bare[i]) < 1);
+	for (size_t i = 0; i < sizeof full / sizeof *full; i++) CHECK(worth_of(&s, full[i]) >= 1);
+}
+
 int main(void) {
+	passes_over_odd_ones();
+	passes_over_bare_ones();
 	passes_over_flicker();
 	passes_over_busy_ones();
 	passes_over_seams();
