@@ -9,7 +9,7 @@
 const int MINUTES[MINUTES_COUNT] = {1, 5, 15, 30, 60, 240, 720, 1440};
 const int SECONDS[SECONDS_COUNT] = {10, 30, 60, 300};
 const int FADES[FADES_COUNT] = {0, 1000, 3000};
-const int FAVOURITES_PERCENT[FAVOURITES_CHOICES] = {0, 20, 50, 100};
+const int FAVOURITES_PERCENT[FAVOURITES_CHOICES] = {0, 5, 50, 100};
 
 /* A bit for each of so many: at least one, and at most 64. */
 #define ALL(count) (((uint64_t)2 << ((count) - 1)) - 1)
