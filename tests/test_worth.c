@@ -315,14 +315,14 @@ static void passes_over_blank_corners(void) {
 	CHECK(pattern_worth(&p, 100, 1920, 1080) < 1);
 }
 
-/* Marked too empty: a small thing in the middle of nothing, and dots of which a good part are black. */
+/* Marked too empty: a small thing in the middle of nothing, and dots of which a good part are black. Seeds of Skifte 2.0. */
 static void passes_over_bare_ones(void) {
 	Settings s = settings_default();
 	const uint64_t bare[] = {2533276232732949, 2533277115269336, 2533277645465338, /* dots */
 		4785077283968615, 7318353381011306, 7318352276178013, 7318351517294517, /* coral */ 1970328465021698, 1407376917069170 /* dither */};
 	const uint64_t full[] = {4222128389989207, 1688853677964677, 7318351387901168, 7318352972704178, 2251800754655969, 281479037492639};
-	for (size_t i = 0; i < sizeof bare / sizeof *bare; i++) CHECK(worth_of(&s, bare[i]) < 1);
-	for (size_t i = 0; i < sizeof full / sizeof *full; i++) CHECK(worth_of(&s, full[i]) >= 1);
+	for (size_t i = 0; i < sizeof bare / sizeof *bare; i++) CHECK(worth_of(&s, bare[i] | SEED_V20) < 1);
+	for (size_t i = 0; i < sizeof full / sizeof *full; i++) CHECK(worth_of(&s, full[i] | SEED_V20) >= 1);
 }
 
 int main(void) {

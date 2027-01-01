@@ -2,6 +2,8 @@
 
 #include <math.h>
 
+#include "cutout.h"
+
 /* Everything is laid out for the whole picture as ever, and what's drawn is moved afterwards: so it's the very same pattern,
  * and as sharp however near. */
 
@@ -78,6 +80,7 @@ static void crop_item(Arena *arena, const Cropping *to, Item *item, double w, do
 		grain->turned = to->turned;
 		item->grain = grain;
 	}
+	if (item->cut) item->cut = cutout_seen(arena, to, item->cut, h);
 	if (item->spots) item->spots = places(arena, to, item->spots, item->spot_count);
 	if (item->specks) {
 		Speck *specks = arena_alloc(arena, ((size_t)item->spot_count + 1) * sizeof *specks);

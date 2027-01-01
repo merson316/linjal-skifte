@@ -180,7 +180,7 @@ void set_stroke(Item *line, const Pattern *p, double width) {
 }
 
 /* The colour of the lines between cells and round shapes: a darker shade of the first. */
-static Rgba outline_color(const Pattern *p) {
+Rgba outline_color(const Pattern *p) {
 	return own_line(p, color_mix(p->colors[0], (Rgba){0, 0, 0, 255}, 0.55));
 }
 
@@ -623,9 +623,11 @@ Scene scene_make(Arena *arena, const Pattern *pattern, double w, double h) {
 	case K_FOLDED: add_folded(&m); break;
 	case K_WIREFRAME: add_wireframe(&m); break;
 	case K_MARBLING: add_marbling(&m); break;
+	case K_PETALS: add_petals(&m); break;
+	case K_MID_CENTURY: add_mid_century(&m); break;
 	default: add_mesh(&m);
 	}
-	if (own.has_lines && pattern_takes_outlines(&own) && own.kind != K_BOTANICAL && own.kind != K_LIGHT_BARS && own.kind != K_GLASS_LIGHTS && own.kind != K_ASCII && own.kind != K_READOUTS && own.kind != K_FIGURES && own.kind != K_TURING && own.kind != K_CIRCUIT && own.kind != K_CORAL && own.kind != K_MAP) add_outlines(&m);
+	if (own.has_lines && pattern_takes_outlines(&own) && own.kind != K_BOTANICAL && own.kind != K_LIGHT_BARS && own.kind != K_GLASS_LIGHTS && own.kind != K_ASCII && own.kind != K_READOUTS && own.kind != K_FIGURES && own.kind != K_TURING && own.kind != K_CIRCUIT && own.kind != K_CORAL && own.kind != K_MAP && own.kind != K_MID_CENTURY) add_outlines(&m);
 	end_layer(&m);
 	/* Older ones keep the pictures they've had. */
 	for (int i = 0; own.kind >= V16_KIND_COUNT && i < m.scene.count; i++) m.scene.items[i].cuts_dashes = true;

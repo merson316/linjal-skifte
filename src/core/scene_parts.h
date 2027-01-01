@@ -44,6 +44,7 @@ int outline_round(Vec *out, Vec at, double radius, int sides, double turn);
 /* A mark reaching `radius` from a place. `pick`, from 0 to 1, chooses among mixed ones. */
 void add_mark(Maker *m, Item *item, enum Mark mark, Vec at, double radius, double turn, double pick);
 
+Rgba outline_color(const Pattern *pattern); /* of the lines round what's filled */
 /* A filled shape with a line round it, in the pattern's own style. It's kept by its place. */
 void add_outlined(Maker *m, const Item *filled);
 
@@ -91,6 +92,8 @@ void add_black_hole(Maker *m);
 void add_folded(Maker *m);
 void add_wireframe(Maker *m);
 void add_marbling(Maker *m);
+void add_petals(Maker *m);
+void add_mid_century(Maker *m);
 
 void industrial_code(Rng *rng, char out[8]); /* a code as Nu Industrial prints them */
 

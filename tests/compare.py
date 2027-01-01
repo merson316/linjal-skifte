@@ -2,7 +2,7 @@
 import sys
 
 # Made from whole numbers, so there is nothing to round.
-EXACT = {"num.txt", "options.txt", "old-options.txt", "v1-options.txt", "v13-options.txt", "v15-options.txt", "v16-options.txt", "v17-options.txt", "v18-options.txt", "sort.txt"}
+EXACT = {"num.txt", "options.txt", "old-options.txt", "v1-options.txt", "v13-options.txt", "v15-options.txt", "v16-options.txt", "v17-options.txt", "v18-options.txt", "v20-options.txt", "sort.txt"}
 name = sys.argv[1].rsplit("/", 1)[-1]
 TOL, COLOR_TOL = (1e-12, 0) if name in EXACT else (1e-6, 1)
 
@@ -31,7 +31,7 @@ def nearly(a, b):
     return abs(x - y) <= (3 if a.isdigit() and x > 1000 else 1e-5 * abs(x))
 
 
-is_rounded = is_grown = is_mapped = False
+is_rounded = is_grown = is_mapped = is_cut = False
 want, got = (open(path).read().splitlines() for path in sys.argv[1:3])
 for number, (a, b) in enumerate(zip(want, got), 1):
     left, right = a.split(), b.split()
@@ -46,8 +46,16 @@ for number, (a, b) in enumerate(zip(want, got), 1):
         # In a folded picture two places can be as far from a line, and rounding says which of them Turing's outline keeps.
         is_grown = "turing" in left[:2]
         is_mapped = "map" in left[:2]
+        is_cut = "midCentury" in left[:2]
     if is_rounded and left[0] in ("line", "dots"):
         tol = 1e-3
+    # Linjal cuts areas out of each other at rounded places, and its curves are cut into other straight lines than these.
+    if left[0] == "areas":
+        tol = 1e-4
+    if is_cut and left[0] == "line" and len(left) == len(right):
+        for at in range(-3, 0):
+            if same(left[at], right[at], 2e-4 * float(left[-3])):
+                right[at] = left[at]
     # Linjal puts the middle of what goes round at a share of its box, whose sides it has rounded.
     if "conic" in left:
         tol = max(tol, 2e-4)

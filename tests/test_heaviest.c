@@ -6,7 +6,7 @@
 #include "core/pattern.h"
 #include "core/scene.h"
 
-/* Flux, Carved, Black hole, Folded, Wireframe and Marbling with as much of everything as a link may ask for. */
+/* Flux, Carved, Black hole, Folded, Wireframe, Marbling, Mid-century and Petals with as much of everything as a link may ask for. */
 static void heavy_flux(Flux *f, int which) {
 	f->deals_parts = false, f->part_count = 1, f->thickness = 1, f->ghost_count = 6, f->ghost_strength = 1.5, f->slip = 1, f->slip_count = 60;
 	f->wear = 1, f->wear_length = 0.1, f->twist = 3, f->wind_strength = 1, f->wind_roughness = 3, f->dust = 1;
@@ -61,6 +61,22 @@ static void heavy_marbling(Marbling *m, bool large) {
 	}
 }
 
+static void heavy_mid_century(MidCentury *c, int which, bool large) {
+	c->deals_pieces = c->deals_cuts = false, c->piece_count = MOST_MID_PIECES, c->cut_count = MOST_MID_CUTS, c->band_count = 12, c->blends = which & 2;
+	c->wobble = c->ripple = 1, c->ripple_count = 12, c->swirl = 360, c->strip_count = 24, c->strip_slide = 1, c->strip_angle = 45, c->lean = 1;
+	for (int i = 0; i < MOST_MID_PIECES; i++) {
+		c->pieces[i] = USUAL_MID_PIECE;
+		c->pieces[i].shape = which % PIECE_SHAPES, c->pieces[i].size = large ? 3 : 0.3, c->pieces[i].turn = i * 9, c->pieces[i].x = i / 40.0;
+		snprintf(c->pieces[i].id, sizeof c->pieces[i].id, "p%d", i);
+	}
+	for (int i = 0; i < MOST_MID_CUTS; i++) c->cuts[i] = USUAL_MID_CUT, c->cuts[i].turn = i * 30, c->cuts[i].slide = 0.1;
+}
+
+static void heavy_petals(Petals *o, bool large) {
+	o->bloom_count = MOST_BLOOMS, o->length = large ? 4 : 0.2, o->width = large ? 3 : 0.2, o->depth = o->crease = o->light = o->tide = 1, o->growth = 0;
+	for (int i = 0; i < MOST_BLOOMS; i++) o->blooms[i] = (PetalBloom){"b", 0.5, i / 24.0, 8, 0};
+}
+
 /* These kinds' options share their place in a pattern. */
 static Pattern heaviest(enum Kind kind, int which) {
 	Pattern p = pattern_random_of(1, kind);
@@ -72,6 +88,8 @@ static Pattern heaviest(enum Kind kind, int which) {
 	if (kind == K_FOLDED) heavy_folded(&p.folded, which, large);
 	if (kind == K_WIREFRAME) heavy_wires(&p.wireframe, which, large);
 	if (kind == K_MARBLING) heavy_marbling(&p.marbling, large), p.variant = which / 2;
+	if (kind == K_MID_CENTURY) heavy_mid_century(&p.mid_century, which, large), p.has_lines = true;
+	if (kind == K_PETALS) heavy_petals(&p.petals, large), p.variant = which / 2;
 	return p;
 }
 
@@ -95,5 +113,7 @@ int main(void) {
 	is_made_in_seconds(K_FOLDED, 2 * FILLING_KINDS);
 	is_made_in_seconds(K_WIREFRAME, WIRE_SHAPES);
 	is_made_in_seconds(K_MARBLING, 2 * MARBLING_STYLES);
+	is_made_in_seconds(K_MID_CENTURY, PIECE_SHAPES);
+	is_made_in_seconds(K_PETALS, 2 * PETAL_STYLES);
 	CHECK_DONE();
 }
