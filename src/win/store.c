@@ -131,6 +131,7 @@ Settings store_load(void) {
 	s.dark_now = ui_is_dark();
 	s.all_desktops = get_number(SETTINGS, MAIN, L"all-desktops", s.all_desktops) != 0;
 	s.saver_span = get_number(SETTINGS, MAIN, L"saver-span", s.saver_span) != 0;
+	s.its_own = get_number(SETTINGS, MAIN, L"its-own-colours", s.its_own) != 0;
 	settings_fix(&s);
 	return s;
 }
@@ -167,7 +168,8 @@ bool store_save(const Settings *s) {
 		put_number(SETTINGS, MAIN, L"updates", s->updates) &&
 		put_number(SETTINGS, MAIN, L"by-mode", s->tone) &&
 		put_number(SETTINGS, MAIN, L"all-desktops", s->all_desktops) &&
-		put_number(SETTINGS, MAIN, L"saver-span", s->saver_span);
+		put_number(SETTINGS, MAIN, L"saver-span", s->saver_span) &&
+		put_number(SETTINGS, MAIN, L"its-own-colours", s->its_own);
 }
 
 bool store_save_tray(const Settings *s) {
@@ -823,7 +825,7 @@ Settings store_shared(void) {
 		UnmapViewOfFile(view);
 		bool *bools[] = {&settings.made_up, &settings.accent, &settings.one_for_all, &settings.paused, &settings.span,
 			&settings.night_dims, &settings.updates, &settings.dark_now, &settings.all_desktops,
-			&settings.saver_span};
+			&settings.saver_span, &settings.its_own};
 		for (int i = 0; i < (int)ARRAYSIZE(bools); i++) fix_bool(bools[i]);
 		settings_fix(&settings);
 	}

@@ -168,6 +168,11 @@ foreach ($scale in 100, 125, 150, 175) {
     foreach ($page in 401, 404, 400) {
         $null = [Screen]::PostMessage((Dialog), 0x111, $page, 0)
         Start-Sleep -Milliseconds 300
+        if ($page -eq 401) {
+            $photo = [Screen]::Take($window)
+            $photo.Save("$pictures\colours-$scale.png")
+            $photo.Dispose()
+        }
         foreach ($wheel in 3600, -120, -47, -7, -333, 61, -3600, 95) {
             1..3 | ForEach-Object { [Screen]::mouse_event(0x800, 0, 0, $wheel, 0) }
             Start-Sleep -Milliseconds 150

@@ -72,6 +72,7 @@ typedef struct {
 	bool dark_now;   /* whether Windows is dark: filled in on loading, never saved */
 	bool all_desktops; /* the same on every virtual desktop */
 	bool saver_span;   /* one picture of the screensaver across all monitors */
+	bool its_own;      /* the colours a kind has for itself, whichever are chosen: or else only while no set is left out */
 } Settings;
 
 /* The numbers are those in settings.ini, where the first two were off and on up to 1.4. */
