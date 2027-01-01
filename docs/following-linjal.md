@@ -142,7 +142,8 @@ Every new pattern goes through this before it's released, and so does one that L
    done by hand with `lab.py`: `options`, `examples`, `deal`, `sweep`, and `rule` for each rule. Linjal has examples of every pattern, made by hand to
    show it at its best (`examples/patterns`): `examples` has them drawn, and `rule` says which of them a rule would pass over. One that does is a reason to look
    at the rule again, and to ask the user, whose own answers count for more.
-3. `report.py RESULT.json` and then `serve.py 0.0.0.0` show the report, by a link with a key in it that it prints: what's good, what's bad, what could be better. The user says where it's right or wrong. Don't make
+3. `report.py RESULT.json` and then `serve.py 0.0.0.0` show the report, by a link with a key in it that it prints: what's good, what's bad, what could be better. The user says where it's right or wrong. Its last
+   page has the examples of all patterns that the rules pass over now, without those answered for before. Don't make
    rules of it before that.
 4. Write the rules that were agreed to in `src/core/odd.c`, or in `src/core/worth.c` where it has to be drawn to tell. `answers.py` checks them against the answers.
 5. Delete the cache, look at fresh ones with `lab.py deal` in several colour sets, and add a test to `tests/test_worth.c`.

@@ -1,5 +1,6 @@
-"""report.py RESULT.json: makes report.json out of the swarm's result, with random throws that each rule hits"""
-import sys, json, concurrent.futures as cf
+"""report.py RESULT.json: makes report.json out of the swarm's result, with random throws that each rule hits,
+and Linjal's examples that the app's rules pass over, for the user to say of each if it should be"""
+import sys, glob, json, os, concurrent.futures as cf
 import lab
 r = json.load(open(sys.argv[1])); r = r.get('result', r); r = json.loads(r) if isinstance(r, str) else r
 P, bad = {}, []
@@ -32,5 +33,12 @@ def fill(p):
     return out
 with cf.ThreadPoolExecutor(6) as x:
     for o in x.map(fill, P.values()): bad += o
-json.dump([P[n] for n in lab.NAMES if n in P], open(lab.H + '/report.json', 'w'))
+def passed_over(name):
+    x = lab.examples(name); return [f'{name}:example:{n}' for (n, _), j in zip(x, lab.judged([l for _, l in x])) if j[0]]
+said = {a['title'] for f in glob.glob(lab.ANSWERS + '/answers-*.jsonl') for a in map(json.loads, open(f)) if a['id'].startswith(lab.EXAMPLES) and a['says']}
+with cf.ThreadPoolExecutor(6) as x: odd = [s for l in x.map(passed_over, lab.NAMES) for s in l if s not in said]
+if odd: P[lab.EXAMPLES] = {'name': lab.EXAMPLES, 'verdict': "These are on linjal.app, made by hand to show a pattern at its best, but Skifte's rules pass over wallpapers like them.",
+    'idea': 'the best of each pattern', 'works': [], 'fails': [], 'better': [], 'questions': [], 'shown': [{'title': s, 'examples': [s]} for s in odd]}
+print(len(odd), 'examples of Linjal passed over that nobody has answered for')
+json.dump([P[n] for n in [*lab.NAMES, lab.EXAMPLES] if n in P], open(lab.H + '/report.json', 'w'))
 print(len(P), 'patterns; without:', [n for n in lab.NAMES if n not in P]); print('dropped:', bad)

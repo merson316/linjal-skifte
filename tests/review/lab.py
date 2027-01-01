@@ -84,9 +84,10 @@ def sheet(items, title):
         d.text((x + 2, y + T + 1), label[:58], fill='white', font=f)
     return save(o, title + str(items))
 def save(o, key): p = f'{H}/out/{hashlib.md5(key.encode()).hexdigest()[:12]}.png'; o.save(p); return p
+ANSWERS = os.path.dirname(MARKS)
 def answers_file():
-    d = os.path.expanduser('~/data/linjal-skifte/marks'); os.makedirs(d, exist_ok=True)
-    return f'{d}/answers-{time.strftime("%Y-%m-%d", time.localtime(os.path.getmtime(H + "/report.json")))}.jsonl'
+    os.makedirs(ANSWERS, exist_ok=True)
+    return f'{ANSWERS}/answers-{time.strftime("%Y-%m-%d", time.localtime(os.path.getmtime(H + "/report.json")))}.jsonl'
 def marks(name):
     k = kind_of(name); M = {}
     for l in open(MARKS) if os.path.exists(MARKS) else ():
@@ -101,6 +102,7 @@ def examples(name):
         if d.get('pattern', {}).get('kind') == kind: out.append((os.path.basename(f)[:-5], enc({x: d[x] for x in ('v', 'pattern', 'width', 'height') if x in d})))
     whole = subprocess.run([ENGINE, 'whole'], input=''.join(l + '\n' for _, l in out), capture_output=True, text=True, check=True).stdout.splitlines()
     return [(n, l) for (n, _), l in zip(out, whole) if l]  # without those that Skifte can't draw, such as ones that repeat
+EXAMPLES = "Linjal's examples"  # their page in the report
 def judged(links):
     """what the rules of the app say of each: (is odd, is scarce)"""
     out = subprocess.run([ENGINE, 'judge'], input='\n'.join(links) + '\n', capture_output=True, text=True, check=True).stdout.splitlines()
