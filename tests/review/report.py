@@ -40,5 +40,8 @@ with cf.ThreadPoolExecutor(6) as x: odd = [s for l in x.map(passed_over, lab.NAM
 if odd: P[lab.EXAMPLES] = {'name': lab.EXAMPLES, 'verdict': "These are on linjal.app, made by hand to show a pattern at its best, but Skifte's rules pass over wallpapers like them.",
     'idea': 'the best of each pattern', 'works': [], 'fails': [], 'better': [], 'questions': [], 'shown': [{'title': s, 'examples': [s]} for s in odd]}
 print(len(odd), 'examples of Linjal passed over that nobody has answered for')
+# A number stands for another wallpaper once the rules have changed, so answers.py needs the links.
+L = {s: lab.link_of(s) for p in P.values() for k in ('works', 'fails', 'better', 'shown') for f in p.get(k, []) for s in f.get('examples', []) + [f[x] for x in ('before', 'after') if x in f]}
+json.dump(L, open(lab.H + '/links.json', 'w'))
 json.dump([P[n] for n in [*lab.NAMES, lab.EXAMPLES] if n in P], open(lab.H + '/report.json', 'w'))
 print(len(P), 'patterns; without:', [n for n in lab.NAMES if n not in P]); print('dropped:', bad)

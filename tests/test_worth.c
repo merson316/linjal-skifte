@@ -274,6 +274,28 @@ static void passes_over_odd_ones(void) {
 	CHECK(pattern_is_odd(&p));
 	p.colors[0] = (Rgba){0x04, 0x07, 0x0c, 0xff};
 	CHECK(!pattern_is_odd(&p));
+	/* Mixed planks, but not those of one wood. */
+	p = pattern_random_of(3, K_HERRINGBONE);
+	p.coloring = C_PALETTE, p.has_lines = true, p.color_count = 3;
+	for (int i = 0; i < 3; i++) p.colors[i] = (Rgba){(uint8_t)(150 + i * 20), (uint8_t)(110 + i * 20), (uint8_t)(60 + i * 20), 255};
+	CHECK(!pattern_is_odd(&p));
+	p.colors[1] = (Rgba){20, 60, 200, 255};
+	CHECK(pattern_is_odd(&p));
+	/* A metro of straight lines on a plain page, and each thing that spoils one. */
+	for (int i = 0; i < 9; i++) {
+		p = pattern_random_of(3, K_METRO);
+		Metro *o = &p.metro;
+		o->name_share = o->zone_count = o->slip = o->melt = o->unravel = 0, p.count = 7, p.variant = METRO_GRID;
+		if (i == 1) p.count = 2;
+		if (i == 2) o->name_share = 0.5;
+		if (i == 3) o->zone_count = 2;
+		if (i == 4) o->slip = 0.1;
+		if (i == 5) o->melt = 0.2;
+		if (i >= 6) o->unravel = 0.3;
+		if (i == 7) p.variant = METRO_TRUNK;
+		if (i == 8) p.variant = METRO_ORBITAL;
+		CHECK(pattern_is_odd(&p) == (i >= 1 && i <= 6));
+	}
 	/* A few high waves, and not many of them, low ones or lines. */
 	for (int i = 0; i < 2; i++) {
 		p = pattern_random_of(3, i ? K_PEAKS : K_WAVES);

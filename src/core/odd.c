@@ -1,6 +1,7 @@
 /* Which random patterns look out of place as a wallpaper, by what was marked by hand: 4,000 wallpapers good or bad, and then what
  * was found of each kind right or wrong (docs/following-linjal.md). */
 #include <math.h>
+#include <stdlib.h>
 
 #include "color.h"
 #include "midcentury_parts.h"
@@ -29,6 +30,16 @@ static bool glows_from_middle(const Pattern *p) {
 	return KINDS[p->kind].family == F_MESH && p->coloring == C_GRADIENT && p->shape == G_RADIAL && is_middle(p->center_x) && is_middle(p->center_y);
 }
 
+/* Shades of one colour, as of wood. */
+static bool is_alike(const Pattern *p) {
+	const Rgba a = p->colors[0];
+	for (int i = 1; i < p->color_count; i++) {
+		const Rgba b = p->colors[i];
+		if (abs(a.r - b.r) > 50 || abs(a.g - b.g) > 50 || abs(a.b - b.b) > 50) return false;
+	}
+	return true;
+}
+
 static bool odd_mosaic(const Pattern *p) {
 	const bool palette = p->coloring == C_PALETTE, tiled = p->coloring == C_TILED;
 	/* A spiral shows more than the cells that it's made of. */
@@ -51,7 +62,7 @@ static bool odd_mosaic(const Pattern *p) {
 	case K_STRIPES: return palette && p->has_lines && p->line != L_SOLID && p->line_width >= 2;
 	case K_RAYS: return fabs(p->twist) >= 0.9 || has_dashes(p, 3) || (palette && p->count <= 10 && fabs(p->twist) < 0.1);
 	case K_BRICKS: return glows_from_middle(p) || (palette && !p->has_lines) || (tiled && (p->size < 33 || p->variant != V_RUNNING));
-	case K_HERRINGBONE: return glows_from_middle(p) || palette || tiled;
+	case K_HERRINGBONE: return glows_from_middle(p) || (palette && !(p->has_lines && is_alike(p))) || tiled;
 	case K_PENROSE: return tiled || (p->coloring == C_GRADIENT && p->has_lines && p->line == L_SOLID && p->line_width >= 3 && p->size < 55);
 	default: return false;
 	}
@@ -215,6 +226,12 @@ static bool odd_petals(const Pattern *p) {
 	return arms > 900 * reach && arms < (v == PETALS_DAHLIA ? 1700 : 1900) * reach;
 }
 
+/* Two lines on an empty page, names all over it, shapes behind it that outshine it, or lines that aren't straight. */
+static bool odd_metro(const Pattern *p) {
+	const Metro *o = &p->metro;
+	return p->count <= 2 || o->name_share > 0 || o->zone_count > 0 || o->slip > 0 || o->melt > 0 || (o->unravel > 0 && p->variant == METRO_GRID);
+}
+
 bool pattern_is_odd(const Pattern *p) {
 	if (KINDS[p->kind].family == F_MESH) return odd_mosaic(p);
 	const int v = p->variant;
@@ -230,7 +247,6 @@ bool pattern_is_odd(const Pattern *p) {
 	case K_ARCHES: return v == V_CORNERS && (p->size >= 90 ? p->gap >= 0.15 : p->size < 70 && p->count >= 5);
 	case K_CONTOURS: return v != V_CONTOUR_LINES && (p->gap * p->height > 0.125 || (p->size < 65 && p->stray > 0.65));
 	case K_TRUCHET: return v == V_HALVES || (p->line == L_DASHED && p->size < p->line_width * 6.5);
-	case K_FLOW: return p->stray >= 0.85;
 	case K_HEATMAP:
 		if (v == V_ORBITS) return p->count <= 5 && p->size < 35;
 		return p->height < 0.7 && (p->count <= 4 || (v == V_STREETS && p->heat.reach > 0.035 && p->heat.grounds[0].style == GROUND_BANDS &&
@@ -287,6 +303,7 @@ bool pattern_is_odd(const Pattern *p) {
 	case K_MARBLING: return odd_marbling(p);
 	case K_MID_CENTURY: return odd_mid_century(p);
 	case K_PETALS: return odd_petals(p);
+	case K_METRO: return odd_metro(p);
 	default: return false;
 	}
 }
