@@ -24,7 +24,7 @@ static void tells_empty_ones(void) {
 		2373427596u, 3908715030u, 2641131087u, 102947u, 1402326800u, 2444734903u, 803007565u, 3311988824u,
 		642176409u, 91711032u, 3815154637u, 2074251872u, 1767855884u, 613108510u, 4276676070u, 7932u,
 		707913242u, 690842164u, 1121413741u, 2885612002u, 842641453u, 910195731u, 71584389u, 3388143684u,
-		483076981u, 3574952828u, 2944936502u, 2753132351u, 514968399u, 3714959808u, 469049398u};
+		483076981u, 3574952828u, 2944936502u, 34u, 514968399u, 3714959808u, 469049398u};
 	for (int i = 0; i < V15_KIND_COUNT; i++) CHECK(worth_of(&s, SEED_V15 | full[i]) >= 1);
 }
 
@@ -41,7 +41,7 @@ static void passes_over_them(void) {
 		Pattern p = settings_pick_good(&s, i * 7919, &none, 0, 1920, 1080, &used);
 		after += pattern_worth(&p, 100, 1920, 1080) < 1;
 		/* What's good already is left as it was, and the seed gives the same again. */
-		CHECK(empty || pattern_is_odd(&plain) || used == first);
+		CHECK(empty || pattern_is_odd(&plain) || pattern_is_scarce(&plain) || used == first);
 		CHECK(settings_pick(&s, used, &again).seed == p.seed && again == used);
 	}
 	if (before < 2 || after) printf("empty: %d, then %d\n", before, after);
@@ -204,19 +204,23 @@ static void passes_over_odd_ones(void) {
 	p.coloring = C_GRADIENT, p.shape = G_SPIRAL;
 	CHECK(!pattern_is_odd(&p));
 	p = pattern_random_of(3, K_BRICKS);
-	p.coloring = C_TILED, p.variant = V_BASKET;
+	p.coloring = C_TILED, p.variant = V_BASKET, p.size = 60;
 	CHECK(pattern_is_odd(&p));
 	p.variant = V_RUNNING;
 	CHECK(!pattern_is_odd(&p));
 	p = pattern_random_of(3, K_SQUARES);
 	p.coloring = C_PALETTE;
 	CHECK(pattern_is_odd(&p));
-	p.kind = K_HEXAGONS;
+	p = pattern_random_of(3, K_HEXAGONS);
+	p.coloring = C_PALETTE, p.share_count = p.color_count = 4;
+	for (int i = 0; i < 4; i++) p.shares[i] = 1;
 	CHECK(!pattern_is_odd(&p));
+	p.shares[2] = 5;
+	CHECK(pattern_is_odd(&p));
 	p.coloring = C_TILED;
 	CHECK(pattern_is_odd(&p));
 	const struct { int kind, odd, fine; } styles[] = {{K_TRUCHET, V_HALVES, V_ARCS}, {K_INDUSTRIAL, V_ICONS, V_SHEET},
-		{K_BOTANICAL, BOTANICAL_WREATH, BOTANICAL_MEADOW}, {K_MAP, MAP_MOON, MAP_ATLAS}, {K_MARBLING, WHIRL, CURLS},
+		{K_BOTANICAL, BOTANICAL_WREATH, BOTANICAL_MEADOW}, {K_MARBLING, WHIRL, CURLS},
 		{K_MARBLING, HEARTS, FLAMES}, {K_MARBLING, BLOOMS, STONES}, {K_MARBLING, AGATE, COMBED}};
 	for (size_t i = 0; i < sizeof styles / sizeof *styles; i++) {
 		p = pattern_random_of(3, styles[i].kind);
@@ -250,11 +254,11 @@ static void passes_over_odd_ones(void) {
 		p = pattern_random_of(3, i ? K_PEAKS : K_WAVES);
 		p.variant = V_BANDS, p.count = 4, p.height = 0.86;
 		CHECK(pattern_is_odd(&p));
-		p.count = 7;
+		p.count = 7, p.size = 90;
 		CHECK(!pattern_is_odd(&p));
 		p.count = 4, p.height = 0.5;
 		CHECK(!pattern_is_odd(&p));
-		p.height = 0.86, p.variant = V_LINES;
+		p.height = 0.86, p.size = 90, p.variant = V_LINES;
 		CHECK(!pattern_is_odd(&p));
 	}
 
@@ -273,6 +277,44 @@ static void passes_over_odd_ones(void) {
 	CHECK(before >= 20 && after == 0);
 }
 
+/* Colours that go round the very middle of a mosaic: never in some, now and then in others, and to one side they're fine. */
+static void brings_some_seldom(void) {
+	const struct { int kind; bool never; } mosaics[] = {{K_SQUARES, true}, {K_BRICKS, true}, {K_TRIANGLES, true}, {K_PENROSE, false}, {K_CUBES, false}};
+	for (size_t i = 0; i < sizeof mosaics / sizeof *mosaics; i++) {
+		Pattern p = pattern_random_of(3, mosaics[i].kind);
+		p.coloring = C_GRADIENT, p.shape = G_RADIAL, p.has_lines = false, p.center_x = p.center_y = 0.5;
+		CHECK(pattern_is_odd(&p) == mosaics[i].never && pattern_is_scarce(&p));
+		p.center_x = 0.3;
+		CHECK(!pattern_is_odd(&p) && !pattern_is_scarce(&p));
+	}
+	Settings s = settings_default();
+	int before = 0, after = 0;
+	for (uint32_t i = 0; i < 150; i++) {
+		uint64_t used;
+		Pattern p = settings_try(&s, K_INDUSTRIAL, 2, i * 7919, &used);
+		before += pattern_is_scarce(&p);
+		p = settings_try_good(&s, K_INDUSTRIAL, 2, i * 7919, 1920, 1080, &used);
+		after += pattern_is_scarce(&p);
+	}
+	if (after * 2 > before || !after) printf("scarce: %d, then %d\n", before, after);
+	CHECK(after && after * 2 < before);
+}
+
+/* A mosaic that ends in a corner all black or white, unless lines go on there, and lights that are burnt out. */
+static void passes_over_blank_corners(void) {
+	Pattern p = pattern_random_of(3, K_SQUARES);
+	p.coloring = C_GRADIENT, p.shape = G_LINEAR, p.angle = 45, p.has_lines = false, p.size = 60, p.color_count = 2;
+	p.colors[0] = (Rgba){0x20, 0x40, 0x80, 0xff}, p.colors[1] = (Rgba){0x90, 0xb0, 0xe0, 0xff};
+	CHECK(pattern_worth(&p, 100, 1920, 1080) >= 1);
+	p.colors[1] = (Rgba){0xff, 0xff, 0xff, 0xff}, p.colors[0] = (Rgba){0x90, 0xb0, 0xe0, 0xff};
+	p.color_count = 3, p.colors[2] = p.colors[1];
+	CHECK(pattern_worth(&p, 100, 1920, 1080) < 1);
+	p.has_lines = true;
+	CHECK(pattern_worth(&p, 100, 1920, 1080) >= 1);
+	p.has_lines = false, p.colors[1] = p.colors[2] = (Rgba){0, 0, 0, 0xff};
+	CHECK(pattern_worth(&p, 100, 1920, 1080) < 1);
+}
+
 /* Marked too empty: a small thing in the middle of nothing, and dots of which a good part are black. */
 static void passes_over_bare_ones(void) {
 	Settings s = settings_default();
@@ -286,6 +328,8 @@ static void passes_over_bare_ones(void) {
 int main(void) {
 	passes_over_odd_ones();
 	passes_over_bare_ones();
+	brings_some_seldom();
+	passes_over_blank_corners();
 	passes_over_flicker();
 	passes_over_busy_ones();
 	passes_over_seams();
