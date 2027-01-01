@@ -137,7 +137,7 @@ Every new pattern goes through this before it's released, and so does one that L
 2. Look for what's bad, in two rounds: one reviewer studies the pattern's settings and writes rules, another checks each rule with fresh eyes on wallpapers
    nobody has looked at. `study.js` is that as a workflow for Claude Code, with about three patterns to an agent. For one or two patterns the same can be
    done by hand with `lab.py`: `options`, `deal`, `sweep`, and `rule` for each rule.
-3. `report.py RESULT.json` and then `serve.py` show the report on port 8462: what's good, what's bad, what could be better. The user says where it's right or wrong. Don't make
+3. `report.py RESULT.json` and then `serve.py 0.0.0.0` show the report, by a link with a key in it that it prints: what's good, what's bad, what could be better. The user says where it's right or wrong. Don't make
    rules of it before that.
 4. Write the rules that were agreed to in `src/core/odd.c`, or in `src/core/worth.c` where it has to be drawn to tell. `answers.py` checks them against the answers.
 5. Delete the cache, look at fresh ones with `lab.py deal` in several colour sets, and add a test to `tests/test_worth.c`.

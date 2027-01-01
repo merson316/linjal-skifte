@@ -16,7 +16,7 @@ SPEC is PATTERN:SET:N, as under each tile, with changes after it: "Waves:Deep se
 EXPR is Python over the settings as `p`: 'p.variant == "bands" and p.height > 0.4', 'p.ridgelines.roomBeside > 0.1', 'light(p.colors[0]) > 0.5'.
 A change to a value that doesn't exist gives a tile that says UNREADABLE.
 After a change to the engine or its rules, delete the folder "cache" in the folder of the round."""
-import argparse, base64, collections, hashlib, itertools, json, os, subprocess, sys, time
+import argparse, ast, base64, collections, hashlib, itertools, json, os, subprocess, sys, time
 from PIL import Image, ImageDraw, ImageFont
 R = os.path.dirname(os.path.abspath(__file__)); ENGINE = os.path.join(R, '../../build/review')  # make build/review
 H = os.path.expanduser(os.environ.get('REVIEW', '~/scratch/linjal-skifte-review/new'))  # what it draws and keeps: delete it after a round
@@ -91,7 +91,17 @@ def marks(name):
         m = json.loads(l)
         if m['kind'] == k: M[m['n']] = m
     return [m for m in M.values() if m['mark'] != 'none']
-def test(expr, link): return bool(eval(expr, {'light': light, 'len': len, 'min': min, 'max': max, 'any': any, 'all': all, 'abs': abs, 'sum': sum}, {'p': Obj(dec(link)['pattern'])}))
+HELPERS = {'light': light, 'len': len, 'min': min, 'max': max, 'any': any, 'all': all, 'abs': abs, 'sum': sum, 'int': int}
+NODES = (ast.Expression, ast.BoolOp, ast.boolop, ast.UnaryOp, ast.unaryop, ast.Compare, ast.cmpop, ast.BinOp, ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Mod, ast.Constant,
+         ast.Name, ast.expr_context, ast.Attribute, ast.Subscript, ast.Slice, ast.List, ast.Tuple, ast.IfExp, ast.Call, ast.GeneratorExp, ast.ListComp, ast.comprehension)
+def compiled(expr):
+    """A rule comes from a reviewer that is a model, so nothing but sums and comparisons of settings gets through."""
+    tree = ast.parse(expr.strip(), mode='eval')
+    for n in ast.walk(tree):
+        if (not isinstance(n, NODES) or (isinstance(n, ast.Attribute) and n.attr.startswith('_')) or (isinstance(n, ast.Name) and n.id.startswith('_'))
+                or (isinstance(n, ast.Call) and not (isinstance(n.func, ast.Name) and n.func.id in HELPERS))): raise ValueError(f'not allowed in a rule: {ast.unparse(n)}')
+    return compile(tree, 'rule', 'eval')
+def test(expr, link): return bool(eval(compiled(expr), {'__builtins__': {}, **HELPERS, 'p': Obj(dec(link)['pattern'])}))
 def walk(o, pre=''):
     for k, v in o.items():
         if isinstance(v, dict): yield from walk(v, pre + k + '.')
