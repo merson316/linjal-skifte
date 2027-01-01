@@ -63,8 +63,8 @@ $kinds = 'Triangles', 'Shards', 'Splinters', 'Cells', 'Squares', 'Hexagons', 'Cu
     'Arches', 'Colour wash', 'Bubbles', 'Dots', 'Blobs', 'Confetti', 'Contours', 'Truchet', 'Flow', 'Heat map', 'Dither', 'Nu Industrial',
     'Sashiko', 'Ridgelines', 'Weave', 'One line', 'Op art', 'Isometric city', 'Pixel land', 'Guilloche', 'Engraving',
     'Botanical', 'Spectrogram', 'Scanlines', 'Growth', 'Split color', 'Light bars', 'Glass lights', 'ASCII', 'Readouts', 'Figures', 'Turing', 'Circuit board', 'Coral', 'Map',
-    'Flux', 'Carved', 'Black hole', 'Folded', 'Wireframe', 'Marbling', 'Mid-century', 'Petals'
-$seeds = 6, 13, 46, 4, 41, 16, 7, 19, 65, 89, 55, 47, 261, 63, 242, 1, 15, 39, 10, 116, 12, 35, 192, 8, 231, 0, 3, 97, 45, 104, 2, 107, 50, 23, 108, 187, 58, 73, 293, 175, 114, 9, 21, 17, 51, 67, 11, 172, 32, 37, 28, 36, 95, 25, 278, 24, 64, 5, 49, 105, 57, 113, 27 # the first of each kind
+    'Flux', 'Carved', 'Black hole', 'Folded', 'Wireframe', 'Marbling', 'Mid-century', 'Petals', 'Metro'
+$seeds = 6, 13, 46, 4, 41, 16, 7, 19, 65, 89, 55, 47, 261, 63, 242, 1, 15, 39, 10, 116, 12, 35, 192, 8, 231, 0, 3, 97, 45, 104, 2, 107, 50, 23, 108, 187, 58, 73, 293, 175, 118, 9, 114, 17, 51, 21, 11, 172, 32, 37, 28, 36, 49, 25, 278, 81, 64, 5, 67, 105, 57, 113, 27, 24 # the first of each kind
 for ($i = 0; $i -lt $kinds.Count; $i++) {
     # Cloth is drawn thread by thread, and ridges and carvings are fades over most of the picture, one on another. Marbling takes every pixel back through all that was done to its ink. GitHub's slowest machines take twice as long as its fastest.
     $most = switch ($kinds[$i]) { 'Weave' { 6 } 'Guilloche' { 6 } 'Sashiko' { 4 } 'Ridgelines' { 4 } 'Scales' { 2 } 'Heat map' { 2 } 'Dither' { 2 } 'Engraving' { 2 } 'Botanical' { 2 } 'Spectrogram' { 2 } 'Scanlines' { 2 } 'Split color' { 2 } 'Light bars' { 2 } 'Turing' { 2 } 'Glass lights' { 3 } 'Carved' { 4 } 'Marbling' { 6 } default { 1 } }
@@ -299,8 +299,8 @@ else {
     $null = Until { $script:copied = [Windows.Forms.Clipboard]::GetImage(); $script:copied } 3
     $now = [Drawing.Image]::FromFile((Drawn)[0].FullName)
     $apart = 0
-    foreach ($i in 1..62) {
-        $x = [int]($now.Width * $i / 63); $y = [int]($now.Height * ($i * 11 % 63) / 63)
+    foreach ($i in 1..63) {
+        $x = [int]($now.Width * $i / 64); $y = [int]($now.Height * ($i * 11 % 64) / 64)
         if ($copied -and $copied.GetPixel($x, $y).ToArgb() -ne $now.GetPixel($x, $y).ToArgb()) { $apart++ }
     }
     Check ($code -eq 0 -and $copied.Width -eq $now.Width -and $copied.Height -eq $now.Height -and $apart -eq 0) "copies the picture itself ($code, $($copied.Width) x $($copied.Height), $apart apart)"
@@ -581,7 +581,7 @@ Check (-not [Native]::IsWindowVisible([Native]::GetDlgItem((Dialog), 135))) 'and
 $null = [Native]::PostMessage((Dialog), 0x111, 2, 0)
 Check (Until { (Dialog) -eq 0 } 10) 'which Close closes, as there is nothing to save'
 function Seen { "$((Lines (Join-Path $data 'state.ini')) -match '^kinds-seen=')" }
-Check ((Seen) -eq 'kinds-seen=9223372036854775807') 'all the patterns there are are seen at the first start'
+Check ((Seen) -eq 'kinds-seen=-1') 'all the patterns there are are seen at the first start'
 function Kinds { "$((Lines (Join-Path $data 'settings.ini')) -match '^kinds=')" }
 function Click-Settings([int[]]$ids) {
     $null = Start-Process $exe
@@ -592,7 +592,7 @@ function Click-Settings([int[]]$ids) {
 Click-Settings 400, 720, 701 # Only Scenes, and all of Graphic
 Photo (Dialog) 'styles.png'
 $null = [Native]::PostMessage((Dialog), 0x111, 1, 0)
-Check (Until { (Kinds) -eq 'kinds=745116425194045440' } 5) "Only these leaves one style, and Select all adds another ($(Kinds))"
+Check (Until { (Kinds) -eq 'kinds=-8478255611660730368' } 5) "Only these leaves one style, and Select all adds another ($(Kinds))"
 $null = [Native]::PostMessage((Dialog), 0x111, 723, 0)
 Start-Sleep 1
 Photo (Dialog) 'only-abstract.png'
@@ -600,14 +600,14 @@ $null = [Native]::PostMessage((Dialog), 0x111, 2, 0)
 function Question { [Native]::FindWindow('#32770', 'Linjal: Skifte') }
 $asked = Until { (Question) -ne 0 } 5
 $null = [Native]::PostMessage((Question), 0x111, 7, 0) # No
-Check ($asked -and (Until { (Dialog) -eq 0 } 10) -and (Kinds) -eq 'kinds=745116425194045440') 'and closing without saving takes Only these back'
+Check ($asked -and (Until { (Dialog) -eq 0 } 10) -and (Kinds) -eq 'kinds=-8478255611660730368') 'and closing without saving takes Only these back'
 Click-Settings 700, 701, 702, 703, 1
-Check (Until { (Kinds) -eq 'kinds=9223372036854775807' } 5) "the four styles are all the patterns ($(Kinds))"
+Check (Until { (Kinds) -eq 'kinds=-1' } 5) "the four styles are all the patterns ($(Kinds))"
 $null = [Native]::PostMessage((Dialog), 0x111, 2, 0)
 $null = Until { (Dialog) -eq 0 } 10
 Start-Sleep 5 # for the wallpapers that saving may have asked for
 # As if Penrose had come with an update.
-$null = [Native]::WritePrivateProfileString('state', 'kinds-seen', '9223372036852678655', (Join-Path $data 'state.ini'))
+$null = [Native]::WritePrivateProfileString('state', 'kinds-seen', '-2097153', (Join-Path $data 'state.ini'))
 $null = Start-Process $exe
 Check (Until { (Dialog) -ne 0 } 10) 'a second start opens the settings'
 Start-Sleep 1
@@ -638,7 +638,7 @@ $null = [Native]::PostMessage((Dialog), 0x100, 0x26, 0)
 $null = [Native]::PostMessage((Dialog), 0x100, 0x0d, 0)
 $copied = Until { "$(Get-Clipboard)" -like 'https://linjal.app/*' } 10
 Check ($menu -and $copied -and (Link-Json) -like '*"kind":"penrose"*') "a right click on the preview copies a link to it ($menu, $copied)"
-Check ((Seen) -eq 'kinds-seen=9223372036854775807') 'a new pattern is marked until it is tried'
+Check ((Seen) -eq 'kinds-seen=-1') 'a new pattern is marked until it is tried'
 $null = [Native]::PostMessage((Dialog), 0x111, 401, 0)
 Start-Sleep 1
 1..20 | ForEach-Object { $null = [Native]::PostMessage((Dialog), 0x20a, -7864320, 0) }

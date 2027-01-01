@@ -250,6 +250,25 @@ static Vec pull_at(const void *of, int c, int r) {
 /* --- Lines --- */
 
 /* Its corners, each cut off by up to `reach` with a curve in short pieces. */
+void line_rounded(Maker *m, const Path *line, double reach, int pieces, Path *out) {
+	for (int i = 0; i < line->n; i++) {
+		const Vec at = line->p[i];
+		if (reach <= 0 || !i || i == line->n - 1) {
+			path_add(m, out, at);
+			continue;
+		}
+		Vec cut[2];
+		for (int k = 0; k < 2; k++) {
+			const double x = line->p[i + 2 * k - 1].x - at.x, y = line->p[i + 2 * k - 1].y - at.y, long_by = js_hypot(x, y), far = long_by ? long_by : 1, by = fmin(reach, far / 2) / far;
+			cut[k] = (Vec){at.x + x * by, at.y + y * by};
+		}
+		for (int k = 0; k <= pieces; k++) {
+			const double t = (double)k / pieces, a = (1 - t) * (1 - t), b = 2 * t * (1 - t), c = t * t;
+			path_add(m, out, (Vec){cut[0].x * a + at.x * b + cut[1].x * c, cut[0].y * a + at.y * b + cut[1].y * c});
+		}
+	}
+}
+
 static void corners_of(Maker *m, const Layout *o, const Route *route, double reach, Path *out) {
 	Path at = {0};
 	for (int i = 0; i < route->count; i++) {
@@ -257,35 +276,17 @@ static void corners_of(Maker *m, const Layout *o, const Route *route, double rea
 		if (i && i < route->count - 1 && one[0] - one[-2] == one[2] - one[0] && one[1] - one[-1] == one[3] - one[1]) continue;
 		path_add(m, &at, place_at(o, one[0], one[1]));
 	}
-	if (reach <= 0) {
-		*out = at;
-		return;
-	}
-	for (int i = 0; i < at.n; i++) {
-		if (!i || i == at.n - 1) {
-			path_add(m, out, at.p[i]);
-			continue;
-		}
-		Vec cut[2];
-		for (int k = 0; k < 2; k++) {
-			const double x = at.p[i + 2 * k - 1].x - at.p[i].x, y = at.p[i + 2 * k - 1].y - at.p[i].y, far = js_hypot(x, y), by = fmin(reach, far / 2) / far;
-			cut[k] = (Vec){at.p[i].x + x * by, at.p[i].y + y * by};
-		}
-		for (int k = 0; k <= 5; k++) {
-			const double t = k / 5.0, a = (1 - t) * (1 - t), b = 2 * t * (1 - t), c = t * t;
-			path_add(m, out, (Vec){cut[0].x * a + at.p[i].x * b + cut[1].x * c, cut[0].y * a + at.p[i].y * b + cut[1].y * c});
-		}
-	}
+	line_rounded(m, &at, reach, 5, out);
 }
 
-static double length_of(const Path *line) {
+double line_length(const Path *line) {
 	double sum = 0;
 	for (int i = 1; i < line->n; i++) sum += js_hypot(line->p[i].x - line->p[i - 1].x, line->p[i].y - line->p[i - 1].y);
 	return sum;
 }
 
 /* The part of a line from one length along it to another; nothing where that's off its ends. */
-static void part_of(Maker *m, const Path *line, double from, double to, Path *part) {
+void line_part(Maker *m, const Path *line, double from, double to, Path *part) {
 	double gone = 0;
 	part->n = 0;
 	for (int i = 1; i < line->n; i++) {
@@ -316,9 +317,9 @@ typedef struct {
 typedef struct {
 	const Layout *o;
 	Pen pen;
-	Noise melts[2];
+	Bending bending;
 	BoardInks inks;
-	double time, reach;
+	double time;
 	bool is_bent, flips_x, flips_y;
 	int chip_lights;
 	Path line, part; /* used over and over */
@@ -347,22 +348,30 @@ static Vec flipped(const Drawing *d, Vec at) {
 	return (Vec){d->flips_x ? 2 * d->o->middle.x - at.x : at.x, d->flips_y ? 2 * d->o->middle.y - at.y : at.y};
 }
 
+Bending bending_make(Maker *m, double melt, double bulge, double unit, double time) {
+	Bending made = {.melt = melt, .bulge = bulge, .unit = unit, .drift = sin(time * TAU) * unit * 0.02, .reach = js_hypot(m->w, m->h) / 2, .middle = {m->w / 2, m->h / 2}};
+	for (int i = 0; melt > 0 && i < 2; i++) made.melts[i] = noise_make(m->arena, m->p->seed + 31.0 + i, unit * 0.55, 0.15);
+	return made;
+}
+
+Vec bending_at(const Bending *by, Vec at) {
+	Vec to = at;
+	if (by->melt > 0) {
+		const double far = by->melt * by->unit * 0.55;
+		to.x += (noise_at(&by->melts[0], at.x + by->drift, at.y) - 0.5) * far;
+		to.y += (noise_at(&by->melts[1], at.x, at.y + by->drift) - 0.5) * far;
+	}
+	if (by->bulge != 0) {
+		const double dx = to.x - by->middle.x, dy = to.y - by->middle.y, far = fmin(js_hypot(dx, dy) / by->reach, 1), grown = 1 + by->bulge * 0.75 * (1 - far * far);
+		to = (Vec){by->middle.x + dx * grown, by->middle.y + dy * grown};
+	}
+	return to;
+}
+
 /* Where a place on the picture is once the board has melted, swollen and been folded over. */
 static Vec melted(const void *by, Vec at) {
 	const Drawing *d = by;
-	const Circuit *own = d->o->own;
-	Vec to = at;
-	if (own->melt > 0) {
-		const double drift = sin(d->time * TAU) * d->o->unit * 0.02, far = own->melt * d->o->unit * 0.55;
-		to.x += (noise_at(&d->melts[0], at.x + drift, at.y) - 0.5) * far;
-		to.y += (noise_at(&d->melts[1], at.x, at.y + drift) - 0.5) * far;
-	}
-	if (own->bulge != 0) {
-		const Vec middle = d->o->middle;
-		const double dx = to.x - middle.x, dy = to.y - middle.y, far = fmin(js_hypot(dx, dy) / d->reach, 1), grown = 1 + own->bulge * 0.75 * (1 - far * far);
-		to = (Vec){middle.x + dx * grown, middle.y + dy * grown};
-	}
-	return flipped(d, to);
+	return flipped(d, bending_at(&d->bending, at));
 }
 
 /* Straight lines stay straight unless the board is bent, which the pen then does on their way. */
@@ -394,7 +403,7 @@ static void draw_round(Drawing *d, Vec at, double radius, Rgba color) {
 /* A small part on its trace. */
 static void draw_part(Drawing *d, const Trace *trace) {
 	const double at = trace->length * part_way(0.3, 0.7, trace->part_at), pitch = d->o->pitch;
-	part_of(d->o->m, &trace->spots, at - 0.01, at + 0.01, &d->part);
+	line_part(d->o->m, &trace->spots, at - 0.01, at + 0.01, &d->part);
 	if (d->part.n < 2) return;
 	const Vec a = d->part.p[0], b = d->part.p[1];
 	const double angle = atan2(b.y - a.y, b.x - a.x);
@@ -483,12 +492,12 @@ static Trace *traces_of(const Layout *o, const BoardInks *inks, const Route *rou
 		for (int k = 0; k < 7; k++) r[k] = rng_next(&rng);
 		*t = (Trace){.color = inks->trace, .light = r[2] < own->light_share ? r[3] : -1, .part_at = r[5], .part_kind = r[6]};
 		corners_of(m, o, route, own->corner_rounding * o->pitch * 1.6, &t->spots);
-		t->length = length_of(&t->spots);
+		t->length = line_length(&t->spots);
 		/* Those drawn first are done first, and the last just as everything is drawn. */
 		const double late = route->is_from_chip ? route->share * 0.35 : 0.2 + route->share * 0.4;
 		const double done = own->drawn >= 1 ? 1 : between((own->drawn - late) / (1 - late - 0.1), 0, 1);
 		t->is_done = done >= 1, t->shown = t->spots;
-		if (!t->is_done) t->shown = (Path){0}, part_of(m, &t->spots, 0, t->length * done, &t->shown);
+		if (!t->is_done) t->shown = (Path){0}, line_part(m, &t->spots, 0, t->length * done, &t->shown);
 		if (own->coloring == TRACED_BY_BUNDLE) t->color = marks[(int)left_of(route->owner * 7.0 + p->seed, mark_total)];
 		if (own->coloring == TRACED_BY_LENGTH) t->color = color_ramp(marks, mark_total, js_round(between(route->count / (own->trace_length * 1.6), 0, 1) * 5) / 5);
 		if (own->coloring == TRACED_ACROSS)
@@ -537,7 +546,7 @@ static void draw_board(Drawing *d, const Trace *traces, int count, const uint8_t
 			const Trace *t = &traces[i];
 			if (t->light < 0 || !t->is_done) continue;
 			const double end = left_of(d->time * own->light_rounds + t->light, 1) * (t->length + all);
-			part_of(o->m, &t->spots, fmax(end - all * (1 - (double)k / TAIL), 0), fmin(end, t->length), &d->part);
+			line_part(o->m, &t->spots, fmax(end - all * (1 - (double)k / TAIL), 0), fmin(end, t->length), &d->part);
 			draw_line(d, &d->part, here, color_mix(t->color, inks->light, pow((k + 1.0) / TAIL, 0.8)), t->width * 1.02, PEN_ROUND | (k == TAIL - 1 ? PEN_GLOWS : 0));
 		}
 	for (int i = 0; i < count; i++)
@@ -594,10 +603,9 @@ void add_circuit_board(Maker *m) {
 		.straightness = between(own->straightness + added[1], 0, 1), .togetherness = between(own->togetherness + added[2], 0, 1),
 		.windings = fmax(own->windings, LOOKS[p->variant].windings / 100.0), .seed = p->seed, .pull = LOOKS[p->variant].pull ? pull_at : NULL, .of = &o}, taken, &count);
 
-	Drawing d = {.o = &o, .pen = {.m = m}, .inks = board_inks(p), .time = p->finish.flow_shift - floor(p->finish.flow_shift), .reach = js_hypot(m->w, m->h) / 2,
+	Drawing d = {.o = &o, .pen = {.m = m}, .inks = board_inks(p), .time = p->finish.flow_shift - floor(p->finish.flow_shift),
 		.is_bent = own->melt > 0 || own->bulge != 0};
-	if (own->melt > 0)
-		for (int i = 0; i < 2; i++) d.melts[i] = noise_make(m->arena, p->seed + 31.0 + i, o.unit * 0.55, 0.15);
+	d.bending = bending_make(m, own->melt, own->bulge, o.unit, d.time);
 	const Trace *traces = traces_of(&o, &d.inks, routes, count);
 	/* Folded over, each part of the picture is drawn through a window of its own. */
 	for (int k = 0; k < 4; k++) {

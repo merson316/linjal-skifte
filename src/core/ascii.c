@@ -202,9 +202,11 @@ Polys character_outline(Maker *m, char letter, bool is_bold, double size) {
 	return g.polys;
 }
 
+enum { LETTERED = 64, MAPPED = LETTERED - 3 }; /* only the plain face has the last three */
 static int letter_place(char letter, int face) {
 	const char *found = face ? strchr(MAP_LETTERS, letter) : NULL;
-	return found && letter ? (int)(found - MAP_LETTERS) : -1;
+	const int at = found && letter ? (int)(found - MAP_LETTERS) : -1;
+	return face == FACE_PLAIN || at < MAPPED ? at : -1;
 }
 
 double letter_width(char letter, int face) {
@@ -218,7 +220,7 @@ Polys letter_outline(Maker *m, char letter, int face, bool is_bold, double size)
 	Glyph g = {.m = m, .size = size};
 	const uint8_t *at = MAP_STEPS;
 	Step steps[MOST_STEPS];
-	for (place += (face - 1) * (int)strlen(MAP_LETTERS); place >= 0; place--) steps_read(&at, steps, &count);
+	for (place += face == FACE_PLAIN ? 0 : LETTERED + (face - FACE_SERIF) * MAPPED; place >= 0; place--) steps_read(&at, steps, &count);
 	for (int i = 0; i < count; i++) steps[i].x *= 3, steps[i].y *= 3; /* as tools/make_map_letters.mjs has them */
 	glyph_steps(&g, steps, count);
 	return g.polys;

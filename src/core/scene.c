@@ -624,6 +624,7 @@ Scene scene_make(Arena *arena, const Pattern *pattern, double w, double h) {
 	case K_WIREFRAME: add_wireframe(&m); break;
 	case K_MARBLING: add_marbling(&m); break;
 	case K_PETALS: add_petals(&m); break;
+	case K_METRO: add_metro(&m); break;
 	case K_MID_CENTURY: add_mid_century(&m); break;
 	default: add_mesh(&m);
 	}

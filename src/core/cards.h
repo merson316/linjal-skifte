@@ -63,6 +63,7 @@ typedef struct {
 	Vec (*melt)(const void *melted, Vec at); /* in place of the bend, if there is one */
 	const void *melted;
 	const Turned *turned; /* if it is: all but type */
+	double slack;         /* how far past a whole number of pieces a bent line still has that many */
 	double dash, gap;     /* of lines, in widths, if they're not to be as long as each other */
 	bool draws_squares;   /* dots are */
 	bool is_mute;       /* writes nothing */
@@ -107,6 +108,7 @@ typedef struct {
 void pen_ready(Pen *pen, const PenType *as, const char *letters); /* their place in the order, before there are any */
 void pen_type(Pen *pen, const char *words, Vec at, const PenType *as);
 double type_width(const char *words, double size, int face, double spacing);
+bool line_in_room(Vec a, Vec b, const Room *w, double *from, double *to); /* the part of a straight line inside it, as shares of the way along: false for none */
 void pen_end(Pen *pen, double glow, double glow_radius);     /* and it's all in the scene */
 
 /* A circle, or part of one: how many places. With `pieces` 0 as many as it needs, up to 160. */
@@ -135,6 +137,7 @@ void draw_card_ground(Pen *pen, const Room *room, Rgba color);
 Room room_inside(Room room, double by);
 int letters_in(double room, double size);
 
+double contrast_of(Rgba one, Rgba other); /* how well one colour can be read on another, from 1 to 21 */
 Inks inks_of(const Pattern *p, int ground, double color_shift);
 Inks inks_faded(Inks inks, double left); /* as they'd be left behind, `left` of the way still there */
 void draw_frame(Pen *pen, const Room *room, int style, const Inks *inks, double thin, double unit);

@@ -600,6 +600,7 @@ static enum LinkRead pattern_from(const Members *m, int version, Pattern *p) {
 	case K_MARBLING: return marbling_from(m, p);
 	case K_MID_CENTURY: return mid_century_from(m, p);
 	case K_PETALS: return petals_from(m, p);
+	case K_METRO: return metro_from(m, p);
 	default: return LINK_READ;
 	}
 }
@@ -865,6 +866,7 @@ bool link_make(const Pattern *pattern, int percent, int screen_w, int screen_h, 
 	if (p.kind == K_MARBLING) marbling_put(&w, &p);
 	if (p.kind == K_MID_CENTURY) mid_century_put(&w, &p);
 	if (p.kind == K_PETALS) petals_put(&w, &p);
+	if (p.kind == K_METRO) metro_put(&w, &p);
 	if (p.kind == K_TRUCHET && p.swell > 0) put(&w, ",\"truchet\":{\"swell\":%.10g,\"swellScale\":%.10g}", p.swell, p.swell_scale);
 	if (!crop_is_whole(&p.crop)) {
 		put_own(&w, &OWN_CROP, &p.crop, ",\"crop\":{");

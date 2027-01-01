@@ -313,6 +313,7 @@ void own_default(Pattern *p) {
 	case K_MARBLING: p->marbling = marbling_default(); return;
 	case K_MID_CENTURY: p->mid_century = mid_century_default(); return;
 	case K_PETALS: p->petals = petals_default(); return;
+	case K_METRO: p->metro = metro_default(); return;
 	default: return;
 	}
 }
@@ -354,6 +355,7 @@ void own_throw(Pattern *p, Rng *rng, bool in_set) {
 	case K_MARBLING: marbling_throw(p, rng, in_set); return;
 	case K_MID_CENTURY: mid_century_throw(p, thrown, rng, in_set); return;
 	case K_PETALS: petals_throw(p, thrown, rng, in_set); return;
+	case K_METRO: metro_throw(p, thrown, rng, in_set); return;
 	default: break;
 	}
 	if (p->kind == K_INDUSTRIAL) {

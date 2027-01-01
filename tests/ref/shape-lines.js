@@ -217,6 +217,8 @@ export const linesOf = (all, w, h) => {
 		if (shape.points.length === 0 && /^((Coral|Age \d+)(, color \d+)?|Bristles)$/.test(shape.name)) continue;
 		// And Turing, whose inks may have no island.
 		if (shape.points.length === 0 && /^((Ink|Layer \d+)(, color \d+)?|Middles|Dots \d+)$/.test(shape.name)) continue;
+		// And Metro, whose trains may all be past the picture, and its marks.
+		if (shape.points.length === 0 && /^((Line|Train|Over) \d+( inside)?|Zone|River|Shadow|Stations?|End|Interchange( link)?)$/.test(shape.name)) continue;
 		// And Map, that may have none of what's in one of its inks. What its sheet is cut off by draws nothing either.
 		if (shape.points.length === 0 && /^(Area|Height|Light|Water|Woods|Rain|Bed|Trees|Houses|Tops|Towns|Built up|Cloud|Mare|Open|Thicket|Front|Sheet|Travelers)$/.test(shape.name)) continue;
 		// And Flux, whose lines may all lie outside what they're seen through.

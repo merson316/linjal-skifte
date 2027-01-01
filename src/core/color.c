@@ -93,3 +93,5 @@ Rgba color_ramp(const Rgba *colors, int count, double share) {
 	int from = (int)fmin(floor(at), count - 2);
 	return color_mix(colors[from], colors[from + 1], at - from);
 }
+
+Rgba contrast_on(Rgba color) { return color_lightness(color) > 0.62 ? (Rgba){0, 0, 0, 255} : (Rgba){255, 255, 255, 255}; }

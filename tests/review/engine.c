@@ -2,6 +2,7 @@
  * engine deal <kind> <set|-1> <from> <count>: as the app picks them
  * engine throw <kind> <set|-1> <from> <count>: before any is passed over
  * engine draw <screen w> <screen h> <w> <h>: links on stdin, and for each a byte (1 if it could be drawn) and its RGB
+ * engine whole: links on stdin, and for each one with every setting in it, or nothing if it can't be read
  * engine judge: links on stdin, and for each whether it's odd, whether it's scarce, and its worth */
 #include <stdio.h>
 #include <stdlib.h>
@@ -53,6 +54,8 @@ int main(int count, char **args) {
 	if (count == 6 && (!strcmp(what, "deal") || !strcmp(what, "throw")))
 		deal(atoi(args[2]), atoi(args[3]), (unsigned)atoi(args[4]), atoi(args[5]), *what == 'd');
 	else if (count == 6 && !strcmp(what, "draw")) draw(atoi(args[2]), atoi(args[3]), atoi(args[4]), atoi(args[5]));
+	else if (!strcmp(what, "whole"))
+		for (bool good; next_link(&p, &good);) puts(good && link_make(&p, 100, 1920, 1080, link) ? link : "");
 	else if (!strcmp(what, "judge"))
 		for (bool good; next_link(&p, &good);)
 			if (good) printf("%d %d %.3f\n", pattern_is_odd(&p), pattern_is_scarce(&p), pattern_worth(&p, 100, 1920, 1080));

@@ -77,8 +77,7 @@ static double luminance(Rgba color) {
 	for (int i = 0; i < 3; i++) sum += much[i] * (share[i] <= 0.04 ? share[i] * 255 / 3294 : pow((share[i] + 0.055) / 1.055, 2.4));
 	return sum;
 }
-/* How well one colour can be read on another, from 1 to 21. */
-static double contrast_of(Rgba one, Rgba other) {
+double contrast_of(Rgba one, Rgba other) {
 	const double a = luminance(one) + 0.05, b = luminance(other) + 0.05;
 	return fmax(a, b) / fmin(a, b);
 }

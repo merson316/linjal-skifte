@@ -106,7 +106,7 @@ typedef struct {
 } Control;
 
 #define MOST_CONTROLS 560
-_Static_assert(KIND_COUNT <= 63 && SET_COUNT < 32, "the chosen ones are bits of a number that settings.ini can hold");
+_Static_assert(KIND_COUNT <= 64 && SET_COUNT < 32, "the chosen ones are bits of a number that settings.ini can hold");
 _Static_assert(IDC_SETS + SET_NUMBERS <= IDC_OWN && IDC_TRY_SETS + SET_NUMBERS <= IDC_GROUP_ALL && KIND_COUNT + SET_NUMBERS <= 100 && IDC_SETS - IDC_KINDS >= KIND_COUNT && IDC_TRY_SETS - IDC_TRY_KINDS >= KIND_COUNT,
 	"each has a number of its own");
 _Static_assert(2 * (KIND_COUNT + SET_NUMBERS) + GALLERY_COUNT + 60 <= MOST_CONTROLS, "there's room for all controls");
@@ -190,7 +190,7 @@ static struct {
 static const uint32_t SEEDS[KIND_COUNT] = {52, 4, 7, 10, 3, 14, 11, 14, 7, 12, 10, 10, 2, 10, 10,
 	14, 43, 14, 4, 7, 7, 7, 4, 10, 7, 16, 4, 12, 12, 7, 25, 27, 5, 2, 18, 5, 1, 1, 11, 20, 1, 38, 18, 3,
 	18, 4, 20, 14, 12, 26, 7, 4, 14, 14, 19,
-	9, 20, 25, 10, 10, 21, 15, 12};
+	9, 20, 25, 10, 10, 21, 15, 12, 29};
 
 /* Takes the next picture to draw; the preview goes first. False if there's none. */
 static bool next_picture(int *number, int *turn, Pattern *pattern, int *percent, SIZE *screen, SIZE *size) {

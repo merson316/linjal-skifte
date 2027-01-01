@@ -57,7 +57,7 @@ static void bend_spots(Pen *pen, const Vec **spots, int *count, bool closed) {
 	path->n = 0;
 	for (int i = 0; i < *count - !closed; i++) {
 		const Vec a = (*spots)[i], b = (*spots)[(i + 1) % *count];
-		const int pieces = (int)between(ceil(hypot(b.x - a.x, b.y - a.y) / 7), 1, 200);
+		const int pieces = (int)between(ceil(hypot(b.x - a.x, b.y - a.y) / 7 - pen->slack), 1, 200);
 		for (int k = 0; k < pieces; k++)
 			path_add(pen->m, path, bent_by(pen, (Vec){part_way(a.x, b.x, (double)k / pieces), part_way(a.y, b.y, (double)k / pieces)}));
 	}
@@ -97,8 +97,7 @@ static void put_chain(Pen *pen, Gathered *into, const Vec *spots, int count, boo
 	into->chains[into->chain_count++] = (Chain){kept, count, closed && count > 2};
 }
 
-/* The part of a straight line inside a room, as shares of the way along it: false for none. */
-static bool inside_of(Vec a, Vec b, const Room *w, double *from, double *to) {
+bool line_in_room(Vec a, Vec b, const Room *w, double *from, double *to) {
 	const double starts[] = {a.x, a.y}, steps[] = {b.x - a.x, b.y - a.y}, least[] = {w->x, w->y}, most[] = {w->x + w->width, w->y + w->height};
 	*from = 0, *to = 1;
 	for (int i = 0; i < 2; i++) {
@@ -138,7 +137,7 @@ static bool next_shown(Pen *pen, const Vec *spots, int count, bool closed, Shown
 	for (int i = start; i < count - !closed; i++) {
 		const Vec a = spots[i], b = spots[(i + 1) % count];
 		double from, to;
-		const bool inside = inside_of(a, b, w, &from, &to);
+		const bool inside = line_in_room(a, b, w, &from, &to);
 		if (inside && !run->n) path_add(pen->m, run, (Vec){part_way(a.x, b.x, from), part_way(a.y, b.y, from)});
 		if (inside) path_add(pen->m, run, (Vec){part_way(a.x, b.x, to), part_way(a.y, b.y, to)});
 		if (inside && to >= 1) continue;

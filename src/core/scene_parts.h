@@ -94,6 +94,7 @@ void add_wireframe(Maker *m);
 void add_marbling(Maker *m);
 void add_petals(Maker *m);
 void add_mid_century(Maker *m);
+void add_metro(Maker *m);
 
 void industrial_code(Rng *rng, char out[8]); /* a code as Nu Industrial prints them */
 
@@ -104,7 +105,7 @@ enum { FACE_TYPED, FACE_PLAIN, FACE_SERIF, FACE_ITALIC };
 Polys letter_outline(Maker *m, char letter, int face, bool is_bold, double size);
 double letter_width(char letter, int face);
 extern const char MAP_LETTERS[];
-extern const uint16_t MAP_WIDTHS[3][61];
+extern const uint16_t MAP_WIDTHS[3][64];
 extern const uint8_t MAP_STEPS[];
 
 /* What Light bars and Glass lights share. A shape laid as light or as ink, with a line of its own round it if lines are asked for: then as

@@ -161,5 +161,9 @@ Petals petals_default(void);
 void petals_throw(Pattern *pattern, uint32_t thrown, Rng *rng, bool in_set);
 enum LinkRead petals_from(const Members *top, Pattern *pattern);
 void petals_put(Writer *w, const Pattern *pattern);
+Metro metro_default(void);
+void metro_throw(Pattern *pattern, uint32_t thrown, Rng *rng, bool in_set);
+enum LinkRead metro_from(const Members *top, Pattern *pattern);
+void metro_put(Writer *w, const Pattern *pattern);
 
 #endif

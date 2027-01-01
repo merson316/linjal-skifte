@@ -28,7 +28,7 @@ def blocks(text, name):
 
 
 def folder_of(name):
-    return root / ("tests/fixtures" if name == "options" else os.environ.get("REF", "tests/fixtures"))
+    return root / (os.environ.get("REF", "tests/fixtures") if name != "options" or (root / os.environ.get("REF", "tests/fixtures") / "options.txt").exists() else "tests/fixtures")
 
 
 names = ("options", "shapes", "link-read")

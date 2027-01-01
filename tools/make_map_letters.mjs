@@ -3,12 +3,12 @@
 import { writeFileSync } from "node:fs";
 import { LETTER_OUTLINES } from "../reference/linjal/src/doc/text/letterOutlines.ts";
 import { read, whole } from "./letter_steps.mjs";
-// Only those that a map's words are made of.
-const wanted = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghiklmnorstuvwy0123456789.-()";
+// Only those that a map's words are made of, and after them those that only Metro's are, which has one face.
+const mapped = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghiklmnorstuvwy0123456789.-()", wanted = `${mapped}pqz`;
 const steps = [], widths = [];
 for (const face of ["plain", "serif", "italic"]) {
 	widths.push([...wanted].map((letter) => Math.round(LETTER_OUTLINES[face][letter].wide * 10)));
-	for (const letter of wanted) {
+	for (const letter of face === "plain" ? wanted : mapped) {
 		// In steps of 0.003 of the em: no larger than a tenth of a pixel in the largest type there is, and a fifth smaller.
 		const points = read(LETTER_OUTLINES[face][letter].d).map(({ way, to }) => ({ way, to: to.map((one) => Math.round(one / 3)) }));
 		if (points.length > 128) throw new Error(`${letter} has ${points.length} steps`);

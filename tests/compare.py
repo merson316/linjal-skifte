@@ -62,6 +62,10 @@ for number, (a, b) in enumerate(zip(want, got), 1):
     # A character's curves are cut as finely as its size asks for, and drawn from fewer handles: only which one it is counts.
     if "character" in left and left[:-1] and len(left) == len(right) and same(left[-1], right[-1], 0.3 + 4 / float(left[3])):
         right[-1] = left[-1]
+        # Where type is turned, Skifte's places are rounded once they are, and Linjal's before it.
+        for at in (5, 6):
+            if abs(float(left[at]) - float(right[at])) <= 4e-6 * float(left[4]):
+                right[at] = left[at]
     # What a marbled sheet comes to on the whole is seen in only a thousand places, whose edges are smoothed another way.
     if left[0] == "ink" and len(left) == len(right):
         for at in range(-3, 0):

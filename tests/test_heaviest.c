@@ -6,7 +6,7 @@
 #include "core/pattern.h"
 #include "core/scene.h"
 
-/* Flux, Carved, Black hole, Folded, Wireframe, Marbling, Mid-century and Petals with as much of everything as a link may ask for. */
+/* Flux, Carved, Black hole, Folded, Wireframe, Marbling, Mid-century, Petals and Metro with as much of everything as a link may ask for. */
 static void heavy_flux(Flux *f, int which) {
 	f->deals_parts = false, f->part_count = 1, f->thickness = 1, f->ghost_count = 6, f->ghost_strength = 1.5, f->slip = 1, f->slip_count = 60;
 	f->wear = 1, f->wear_length = 0.1, f->twist = 3, f->wind_strength = 1, f->wind_roughness = 3, f->dust = 1;
@@ -77,6 +77,21 @@ static void heavy_petals(Petals *o, bool large) {
 	for (int i = 0; i < MOST_BLOOMS; i++) o->blooms[i] = (PetalBloom){"b", 0.5, i / 24.0, 8, 0};
 }
 
+static void heavy_metro(Metro *o, int which, bool large) {
+	o->line_width = large ? 1 : 0.02, o->bundle_gap = 0.02, o->most_together = MOST_TOGETHER, o->togetherness = large, o->loop_count = 4, o->zone_count = 8, o->zone_strength = 1;
+	o->line_style = which % 4, o->styled_share = o->station_share = o->name_share = o->train_share = o->glow = 1, o->name_size = large ? 3 : 0.3, o->crossings = o->name_turn = 1;
+	o->train_length = 0.5, o->bulge = o->melt = o->slip = o->unravel = o->relief = 1, o->river_count = MOST_METRO_RIVERS, o->deals_hubs = which & 2;
+	for (int i = 0; i < MOST_METRO_RIVERS; i++) snprintf(o->rivers[i].id, sizeof o->rivers[i].id, "r%d", i), o->rivers[i].x = i / 6.0, o->rivers[i].y = 0.5, o->rivers[i].width = o->rivers[i].bend = 1;
+	o->hub_count = MOST_METRO_HUBS, o->line_count = large ? MOST_METRO_LINES : 0;
+	for (int i = 0; i < MOST_METRO_HUBS; i++) snprintf(o->hubs[i].id, sizeof o->hubs[i].id, "h%d", i), o->hubs[i].x = i * 5 % 16 / 15.0, o->hubs[i].y = i / 15.0, o->hubs[i].size = 4, o->hubs[i].is_labelled = true;
+	for (int i = 0; i < MOST_METRO_LINES; i++) {
+		MetroLine *line = &o->lines[i];
+		*line = (MetroLine){.width = 1, .is_loop = true, .hub_count = MOST_METRO_HUBS};
+		snprintf(line->id, sizeof line->id, "l%d", i);
+		for (int k = 0; k < MOST_METRO_HUBS; k++) line->hubs[k] = (uint8_t)((k * (2 * i + 1) + i) % MOST_METRO_HUBS);
+	}
+}
+
 /* These kinds' options share their place in a pattern. */
 static Pattern heaviest(enum Kind kind, int which) {
 	Pattern p = pattern_random_of(1, kind);
@@ -90,6 +105,7 @@ static Pattern heaviest(enum Kind kind, int which) {
 	if (kind == K_MARBLING) heavy_marbling(&p.marbling, large), p.variant = which / 2;
 	if (kind == K_MID_CENTURY) heavy_mid_century(&p.mid_century, which, large), p.has_lines = true;
 	if (kind == K_PETALS) heavy_petals(&p.petals, large), p.variant = which / 2;
+	if (kind == K_METRO) heavy_metro(&p.metro, which, large), p.variant = which / 2;
 	return p;
 }
 
@@ -115,5 +131,6 @@ int main(void) {
 	is_made_in_seconds(K_MARBLING, 2 * MARBLING_STYLES);
 	is_made_in_seconds(K_MID_CENTURY, PIECE_SHAPES);
 	is_made_in_seconds(K_PETALS, 2 * PETAL_STYLES);
+	is_made_in_seconds(K_METRO, 2 * METRO_STYLES);
 	CHECK_DONE();
 }

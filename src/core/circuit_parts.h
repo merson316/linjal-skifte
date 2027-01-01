@@ -37,4 +37,19 @@ typedef struct {
 Route *routes_of(Arena *arena, const RouteWants *wants, uint8_t *taken, int *count);
 int step_towards(const Lattice *lattice, Vec way); /* the step that leads closest to it */
 
+/* What Metro takes from it too: a line whose corners are cut off by up to `reach` with a curve in short pieces, how long one is, and the part
+ * from one length along it to another, or nothing where that's off its ends. */
+void line_rounded(Maker *m, const Path *line, double reach, int pieces, Path *out);
+double line_length(const Path *line);
+void line_part(Maker *m, const Path *line, double from, double to, Path *part);
+
+/* What's drawn, melted and swollen as if by heat. */
+typedef struct {
+	double melt, bulge, unit, drift, reach;
+	Vec middle;
+	Noise melts[2];
+} Bending;
+Bending bending_make(Maker *m, double melt, double bulge, double unit, double time);
+Vec bending_at(const Bending *by, Vec at);
+
 #endif

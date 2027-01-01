@@ -18,7 +18,7 @@ Linjal's links say which version of its patterns they were made for (`"v"`), and
 as that version did, by taking it up one version at a time. Skifte draws as the Linjal in `PIN`
 does (`LINK_VERSION_FOLLOWED` in `src/core/link.h`), writes that version in its own links, and
 reads links up to `LINK_VERSION_READ`, taking each newer version's change back in `pattern_from`.
-Versions 5 to 13 and 15 to 37 only added kinds, marks and settings; 14 has each wave of Ridgelines say its own height,
+Versions 5 to 13 and 15 to 38 only added kinds, marks and settings; 14 has each wave of Ridgelines say its own height,
 where older ones shared one out (`ridgelines_from` takes them up).
 A link that's newer than that, or names a kind, style or other name Skifte doesn't know, is refused
 with a message that a newer Skifte will open it, never drawn as a guess.
@@ -26,8 +26,8 @@ with a message that a newer Skifte will open it, never drawn as a guess.
 Skifte's own Contours keep the names from before version 2: its `V_CONTOUR_MAP` is Linjal's Bands with
 contour lines, and its bands with outlines are Linjal's Outlined (`pattern_linjal_variant`). Every
 setting that only Heat map, Dither or Nu Industrial has is in the lists in `src/core/own.c`, which throws,
-reads and writes them. Sashiko, Ridgelines, Weave, One line, Op art, Isometric city, Pixel land, Guilloche, Engraving, Botanical, Spectrogram, Scanlines, Growth, Split color, Light bars, Glass lights, ASCII, Readouts, Figures, Turing, Circuit board, Coral, Map, Flux, Carved, Black hole, Folded, Wireframe, Marbling, Mid-century and Petals each have files of their own (`src/core/kinds.h`). Letters in Nu Industrial and Figures are Linjal's outlines: `tools/make_lettering.mjs` writes
-`src/core/lettering.c`. ASCII's and Readouts', and Figures' small type, are cut from the font the same way, by `tools/make_ascii_letters.mjs`, and Map's three typefaces from Linjal's own by `tools/make_map_letters.mjs`, which has only the characters that maps write: a new word on them may need more. A pattern that moves is opened as it is when still, and margins, borders and finishes (grain, folds, light over the picture) are left out, which it says.
+reads and writes them. Sashiko, Ridgelines, Weave, One line, Op art, Isometric city, Pixel land, Guilloche, Engraving, Botanical, Spectrogram, Scanlines, Growth, Split color, Light bars, Glass lights, ASCII, Readouts, Figures, Turing, Circuit board, Coral, Map, Flux, Carved, Black hole, Folded, Wireframe, Marbling, Mid-century, Petals and Metro each have files of their own (`src/core/kinds.h`). Letters in Nu Industrial and Figures are Linjal's outlines: `tools/make_lettering.mjs` writes
+`src/core/lettering.c`. ASCII's and Readouts', and Figures' small type, are cut from the font the same way, by `tools/make_ascii_letters.mjs`, and Map's three typefaces from Linjal's own by `tools/make_map_letters.mjs`, which has only the characters that maps write, and in the plain one those of Metro's names: a new word on them may need more. A pattern that moves is opened as it is when still, and margins, borders and finishes (grain, folds, light over the picture) are left out, which it says.
 
 `tests/ref/link-cases.txt` holds links of each version. `link-read.mjs` has Linjal read and draw
 them, and `make test` has Skifte do the same. Its first line is the newest version Linjal makes, so
@@ -139,7 +139,9 @@ Every new pattern goes through this before it's released, and so does one that L
 1. `make build/review`, and set `REVIEW` to a new folder on the disk for what's drawn (not in `/tmp`, which is in memory).
 2. Look for what's bad, in two rounds: one reviewer studies the pattern's settings and writes rules, another checks each rule with fresh eyes on wallpapers
    nobody has looked at. `study.js` is that as a workflow for Claude Code, with about three patterns to an agent. For one or two patterns the same can be
-   done by hand with `lab.py`: `options`, `deal`, `sweep`, and `rule` for each rule.
+   done by hand with `lab.py`: `options`, `examples`, `deal`, `sweep`, and `rule` for each rule. Linjal has examples of every pattern, made by hand to
+   show it at its best (`examples/patterns`): `examples` has them drawn, and `rule` says which of them a rule would pass over. One that does is a reason to look
+   at the rule again, and to ask the user, whose own answers count for more.
 3. `report.py RESULT.json` and then `serve.py 0.0.0.0` show the report, by a link with a key in it that it prints: what's good, what's bad, what could be better. The user says where it's right or wrong. Don't make
    rules of it before that.
 4. Write the rules that were agreed to in `src/core/odd.c`, or in `src/core/worth.c` where it has to be drawn to tell. `answers.py` checks them against the answers.
@@ -170,7 +172,7 @@ Wait until a round of changes in Linjal is finished, and take them together.
    above it one up, add one for the last release, and have `pattern_of` give its seeds what they gave.
    Wallpapers in use and Previous then stay as they are. Links name Linjal's version (`"v"`) as well.
 6. New kinds go at the end of `enum Kind`, with a style in `KINDS`: the settings window groups the patterns by it. `settings_more_kinds` turns them on for those who had all of
-   the kinds there were (`kinds-known` in settings.ini). Add new patterns and colours to the settings window, and compare by eye with `tests/look`.
+   the kinds there were (`kinds-known` in settings.ini). There are 64, which is all that a number of 64 bits has room for (`Settings.kinds`): one more needs another way to keep them. Add new patterns and colours to the settings window, and compare by eye with `tests/look`.
 7. Review each new pattern for bad wallpapers, as under "Reviewing a new pattern". No release before the user has answered the report.
 8. Put the new version in `src/win/app.h` and `src/win/app.manifest`. Wait for the checks on Windows, then release. Name the Linjal commit in the release notes, and
    close the issue.
