@@ -36,10 +36,10 @@ Write for somebody who doesn't know the code: plain, short, concrete titles ("Fe
 const study = g => `${BASE}
 
 Patterns to study: ${g.join(', ')}. For each:
-1. \`lab options\` and \`lab marks\`: know its settings and the owner's taste.
+1. \`lab options\` and \`lab marks\`: know its settings and the owner's taste. \`lab examples\`: what its makers picked by hand as its best. They show what the pattern is meant to be and which settings bring that out, so compare what's thrown with them. They aren't all to the owner's taste, some are best moving, and where the two differ the owner's marks count.
 2. \`lab deal\` at least 60 random ones in the focus colours (--from 0, 20, 40), and more of a style or setting that looks doubtful (--where).
 3. Test the settings: take two or three typical wallpapers and \`sweep\` every setting that random throws vary, over its range (several settings in one go where it makes sense), and each style. Also try those that random throws always leave at one value, and values just outside the usual range: one may look better than what's thrown now. Skip what plainly does nothing here.
-4. For each way to be bad, find the setting or combination that causes it and write it as a rule. Run \`lab rule\` and look at both sheets: a rule is good when nearly all it hits is bad. Narrow it until that's so. Don't chase a single unlucky wallpaper.
+4. For each way to be bad, find the setting or combination that causes it and write it as a rule. Run \`lab rule\` and look at both sheets: a rule is good when nearly all it hits is bad. If it hits an example of Linjal, look at that one closely: either the rule is too wide or the example wouldn't do as a wallpaper, and say which under "why". Narrow it until that's so. Don't chase a single unlucky wallpaper.
 5. Report what works (2 to 4 entries: the settings to hone in on), what fails (most harmful first), what would be better with settings thrown differently ("better", with a before and an after SPEC; leave it empty if nothing is), and questions only where it's truly the owner's taste.`
 const check = (g, found) => `${BASE}
 

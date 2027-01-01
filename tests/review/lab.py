@@ -11,12 +11,13 @@ lab.py json SPEC                       its settings
 lab.py rule PATTERN EXPR [--from 0]    how many of 300 random throws EXPR hits, and how many that the user marked bad or good by hand;
                                        draws a sheet of throws it hits and a sheet of those it doesn't
 lab.py marks PATTERN                   sheets of what the user marked bad and (some of) what they marked good
+lab.py examples PATTERN                the examples on linjal.app, made by hand to show the pattern at its best, and which of them Skifte's rules pass over
 
-SPEC is PATTERN:SET:N, as under each tile, with changes after it: "Waves:Deep sea:12;height=0.3;variant=lines" (nested: "ridgelines.sky=sun").
+SPEC is PATTERN:SET:N, as under each tile (or PATTERN:example:NAME), with changes after it: "Waves:Deep sea:12;height=0.3;variant=lines" (nested: "ridgelines.sky=sun").
 EXPR is Python over the settings as `p`: 'p.variant == "bands" and p.height > 0.4', 'p.ridgelines.roomBeside > 0.1', 'light(p.colors[0]) > 0.5'.
 A change to a value that doesn't exist gives a tile that says UNREADABLE.
 After a change to the engine or its rules, delete the folder "cache" in the folder of the round."""
-import argparse, ast, base64, collections, hashlib, itertools, json, os, subprocess, sys, time
+import argparse, ast, base64, collections, glob, hashlib, itertools, json, os, subprocess, sys, time
 from PIL import Image, ImageDraw, ImageFont
 R = os.path.dirname(os.path.abspath(__file__)); ENGINE = os.path.join(R, '../../build/review')  # make build/review
 H = os.path.expanduser(os.environ.get('REVIEW', '~/scratch/linjal-skifte-review/new'))  # what it draws and keeps: delete it after a round
@@ -58,6 +59,7 @@ def value(t):
 def link_of(spec):
     base, *changes = spec.split(';'); name, s, n = base.rsplit(':', 2)
     if s == 'mark': link = next(m['link'] for m in marks(name) if m['n'] == int(n))
+    elif s == 'example': link = dict(examples(name))[n]
     else: link = deals(kind_of(name), set_of(s), int(n), 1)[0][1]
     if not changes: return link
     d = dec(link)
@@ -82,15 +84,29 @@ def sheet(items, title):
         d.text((x + 2, y + T + 1), label[:58], fill='white', font=f)
     return save(o, title + str(items))
 def save(o, key): p = f'{H}/out/{hashlib.md5(key.encode()).hexdigest()[:12]}.png'; o.save(p); return p
+ANSWERS = os.path.dirname(MARKS)
 def answers_file():
-    d = os.path.expanduser('~/data/linjal-skifte/marks'); os.makedirs(d, exist_ok=True)
-    return f'{d}/answers-{time.strftime("%Y-%m-%d", time.localtime(os.path.getmtime(H + "/report.json")))}.jsonl'
+    os.makedirs(ANSWERS, exist_ok=True)
+    return f'{ANSWERS}/answers-{time.strftime("%Y-%m-%d", time.localtime(os.path.getmtime(H + "/report.json")))}.jsonl'
 def marks(name):
     k = kind_of(name); M = {}
     for l in open(MARKS) if os.path.exists(MARKS) else ():
         m = json.loads(l)
         if m['kind'] == k: M[m['n']] = m
     return [m for m in M.values() if m['mark'] != 'none']
+def examples(name):
+    """(name, link) of each example that Linjal has of a pattern, still, as Skifte draws it"""
+    kind = dec(deals(kind_of(name), -1, 0, 20)[0][1])['pattern']['kind']; out = []
+    for f in sorted(glob.glob(os.path.join(R, '../../reference/linjal/examples/patterns/*.json'))):
+        d = json.load(open(f))
+        if d.get('pattern', {}).get('kind') == kind: out.append((os.path.basename(f)[:-5], enc({x: d[x] for x in ('v', 'pattern', 'width', 'height') if x in d})))
+    whole = subprocess.run([ENGINE, 'whole'], input=''.join(l + '\n' for _, l in out), capture_output=True, text=True, check=True).stdout.splitlines()
+    return [(n, l) for (n, _), l in zip(out, whole) if l]  # without those that Skifte can't draw, such as ones that repeat
+EXAMPLES = "Linjal's examples"  # their page in the report
+def judged(links):
+    """what the rules of the app say of each: (is odd, is scarce)"""
+    out = subprocess.run([ENGINE, 'judge'], input='\n'.join(links) + '\n', capture_output=True, text=True, check=True).stdout.splitlines()
+    return [tuple(x == '1' for x in l.split()[:2]) for l in out]
 HELPERS = {'light': light, 'len': len, 'min': min, 'max': max, 'any': any, 'all': all, 'abs': abs, 'sum': sum, 'int': int}
 NODES = (ast.Expression, ast.BoolOp, ast.boolop, ast.UnaryOp, ast.unaryop, ast.Compare, ast.cmpop, ast.BinOp, ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Mod, ast.Pow, ast.Constant,
          ast.Name, ast.expr_context, ast.Attribute, ast.Subscript, ast.Slice, ast.List, ast.Tuple, ast.IfExp, ast.Call, ast.GeneratorExp, ast.ListComp, ast.comprehension)
@@ -148,6 +164,7 @@ def main():
     elif a.do == 'rule':
         k = kind_of(w[0]); D = deals(k, -1, a.start, 300); hit = [(f'{NAMES[k]}:any:{i}', l) for i, l in D if test(w[1], l)]; miss = [(f'{NAMES[k]}:any:{i}', l) for i, l in D if not test(w[1], l)]; M = marks(w[0])
         for m in ('bad', 'good'): x = [q for q in M if q['mark'] == m]; print(f'marked {m} by the user: hits {sum(test(w[1], q["link"]) for q in x)} of {len(x)}')
+        x = examples(w[0]); print(f"examples of Linjal: hits {sum(test(w[1], l) for _, l in x)} of {len(x)}: {', '.join(n for n, l in x if test(w[1], l))}")
         print(f'random throws: hits {len(hit)} of {len(D)}')
         if hit: print('hit:', sheet(hit[:20], 'HIT ' + w[1]))
         if miss: print('not hit:', sheet(miss[:12], 'NOT HIT ' + w[1]))
@@ -155,5 +172,8 @@ def main():
         M = marks(w[0])
         for m in ('bad', 'good'):
             x = [(f'{w[0]}:mark:{q["n"]} {q["why"]}', q['link']) for q in M if q['mark'] == m]; print(m, len(x), sheet(x[:20], f'{w[0]} marked {m}') if x else '')
+    elif a.do == 'examples':
+        x = examples(w[0]); said = ['PASSED OVER' if j[0] else 'kept now and then' if j[1] else '' for j in judged([l for _, l in x])]
+        for i in range(0, len(x), 20): print(sheet([(f'{w[0]}:example:{n} {t}', l) for (n, l), t in list(zip(x, said))[i:i+20]], f'{w[0]} examples {i}'))
     else: sys.exit(__doc__)
 if __name__ == "__main__": main()

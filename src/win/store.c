@@ -628,7 +628,7 @@ uint64_t store_kinds_seen(void) {
 void store_set_kinds_seen(uint64_t seen) { put_number(STATE, L"state", L"kinds-seen", (int64_t)seen); }
 
 void store_note_kinds(void) {
-	if (get_number(STATE, L"state", L"kinds-seen", -1) != -1) return;
+	if (get_number(STATE, L"state", L"kinds-seen", 0)) return; /* -1 is all 64 */
 	/* None is kept from before 1.3. Settings saved before 1.4 don't say how many kinds there were. */
 	bool older = store_exists() && get_number(SETTINGS, MAIN, L"kinds-known", 0) == 0;
 	store_set_kinds_seen(older ? ((uint64_t)1 << V13_KIND_COUNT) - 1 : ALL_KINDS);

@@ -77,9 +77,6 @@ static double brightest_at(const Look *look, double share) {
 	return most;
 }
 
-/* Black or white, whichever reads on a colour. */
-static Rgba contrast_on(Rgba color) { return color_lightness(color) > 0.62 ? (Rgba){0, 0, 0, 255} : (Rgba){255, 255, 255, 255}; }
-
 static Rgba color_at(const Look *look, int step, int pulse) {
 	int held = step * (PULSE_STEPS + 1) + pulse, index = step / COLOR_STEPS;
 	if (look->is_known[held]) return look->known[held];

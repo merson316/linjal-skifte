@@ -288,14 +288,14 @@ static uint64_t bits(int count, const enum Kind *kinds) {
 
 static void every_pattern_has_a_style(void) {
 	const uint64_t scenes = bits(4, (enum Kind[]){K_CITY, K_PIXEL_LAND, K_BOTANICAL, K_BLACK_HOLE});
-	const uint64_t graphic = bits(14, (enum Kind[]){K_OP_ART, K_DITHER, K_INDUSTRIAL, K_HEATMAP, K_ENGRAVING, K_SPECTROGRAM, K_SCANLINES, K_SPLIT_COLOR, K_ASCII, K_READOUTS, K_FIGURES, K_CIRCUIT, K_MAP,
-		K_WIREFRAME});
+	const uint64_t graphic = bits(15, (enum Kind[]){K_OP_ART, K_DITHER, K_INDUSTRIAL, K_HEATMAP, K_ENGRAVING, K_SPECTROGRAM, K_SCANLINES, K_SPLIT_COLOR, K_ASCII, K_READOUTS, K_FIGURES, K_CIRCUIT, K_MAP,
+		K_WIREFRAME, K_METRO});
 	const uint64_t fabric = bits(9, (enum Kind[]){K_BRICKS, K_HERRINGBONE, K_CHEVRONS, K_QUILT, K_PLAID, K_SCALES,
 		K_ARCHES, K_WEAVE, K_SASHIKO});
 	CHECK(kinds_of_style(STYLE_SCENES) == scenes);
 	CHECK(kinds_of_style(STYLE_GRAPHIC) == graphic);
 	CHECK(kinds_of_style(STYLE_FABRIC) == fabric);
-	CHECK(kinds_of_style(STYLE_ABSTRACT) == (((uint64_t)1 << KIND_COUNT) - 1) - scenes - graphic - fabric);
+	CHECK(kinds_of_style(STYLE_ABSTRACT) == ALL_KINDS - scenes - graphic - fabric);
 }
 
 int main(void) {

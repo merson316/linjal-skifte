@@ -234,6 +234,31 @@ static void passes_over_odd_ones(void) {
 		p.black_hole.sky = sky;
 		CHECK(pattern_is_odd(&p) == (sky == HOLE_STRIPES || sky == HOLE_GRID || sky == HOLE_ROUNDS || sky == HOLE_CHECKS));
 	}
+	const struct { int style, count, colors; double strips, turn, swirl, wobble, bands; bool is_odd; } shapes[] = {
+		{MID_HILLS, 4, 5, 0, 0, 0, 0, 0, false}, {MID_HILLS, 4, 5, 0.2, 0, 0, 0, 0, true}, {MID_HILLS, 4, 2, 0, 12, 90, 0.3, 3, false}, {MID_TOTEM, 7, 5, 0, 0, 0, 0, 3, false},
+		{MID_TOTEM, 7, 5, 0, 12, 0, 0, 3, true}, {MID_TOTEM, 7, 5, 0, 0, 90, 0, 0, true}, {MID_TOTEM, 7, 5, 0, 0, 0, 0.3, 0, true}, {MID_TOTEM, 4, 5, 0, 0, 0, 0.3, 0, false},
+		{MID_RIBBONS, 4, 5, 0, 12, 0, 0, 3, true}, {MID_MIX, 4, 2, 0, 0, 0, 0, 0, true}, {MID_MIX, 4, 3, 0, 0, 0, 0, 0, false}, {MID_MIX, 4, 3, 0, 0, -90, 0, 0, true},
+		{MID_ATOMIC, 5, 4, 0, 0, 0, 0, 0, false}, {MID_ATOMIC, 5, 4, 0, 0, 0, 0, 3, true}};
+	for (size_t i = 0; i < sizeof shapes / sizeof *shapes; i++) {
+		p = pattern_random_of(3, K_MID_CENTURY);
+		p.variant = shapes[i].style, p.count = shapes[i].count, p.color_count = shapes[i].colors;
+		MidCentury *c = &p.mid_century;
+		c->strip_slide = shapes[i].strips, c->band_turn = shapes[i].turn, c->swirl = shapes[i].swirl, c->wobble = shapes[i].wobble, c->band_count = shapes[i].bands;
+		CHECK(pattern_is_odd(&p) == shapes[i].is_odd);
+	}
+	p = pattern_random_of(3, K_MID_CENTURY); /* arches in a row, and not one far larger */
+	p.variant = MID_ARCHES, p.mid_century = (MidCentury){0}, p.seed = 5097;
+	CHECK(!pattern_is_odd(&p));
+	p.seed = 9043;
+	CHECK(pattern_is_odd(&p));
+	p = pattern_random_of(3, K_PETALS);
+	p.variant = PETALS_PINECONE, p.size = 78, p.petals.bloom_count = 1, p.petals.colors_by = PETALS_SPIRALS, p.petals.arm_count = 13;
+	p.petals.blooms[0].x = p.petals.blooms[0].y = 0.5;
+	CHECK(pattern_is_odd(&p));
+	p.petals.arm_count = 34;
+	CHECK(!pattern_is_odd(&p));
+	p.petals.arm_count = 13, p.petals.colors_by = PETALS_OUTWARD;
+	CHECK(!pattern_is_odd(&p));
 	p = pattern_random_of(3, K_RIDGELINES);
 	p.ridgelines.room_beside = 0.15;
 	CHECK(pattern_is_odd(&p));
@@ -249,6 +274,28 @@ static void passes_over_odd_ones(void) {
 	CHECK(pattern_is_odd(&p));
 	p.colors[0] = (Rgba){0x04, 0x07, 0x0c, 0xff};
 	CHECK(!pattern_is_odd(&p));
+	/* Mixed planks, but not those of one wood. */
+	p = pattern_random_of(3, K_HERRINGBONE);
+	p.coloring = C_PALETTE, p.has_lines = true, p.color_count = 3;
+	for (int i = 0; i < 3; i++) p.colors[i] = (Rgba){(uint8_t)(150 + i * 20), (uint8_t)(110 + i * 20), (uint8_t)(60 + i * 20), 255};
+	CHECK(!pattern_is_odd(&p));
+	p.colors[1] = (Rgba){20, 60, 200, 255};
+	CHECK(pattern_is_odd(&p));
+	/* A metro of straight lines on a plain page, and each thing that spoils one. */
+	for (int i = 0; i < 9; i++) {
+		p = pattern_random_of(3, K_METRO);
+		Metro *o = &p.metro;
+		o->name_share = o->zone_count = o->slip = o->melt = o->unravel = 0, p.count = 7, p.variant = METRO_GRID;
+		if (i == 1) p.count = 2;
+		if (i == 2) o->name_share = 0.5;
+		if (i == 3) o->zone_count = 2;
+		if (i == 4) o->slip = 0.1;
+		if (i == 5) o->melt = 0.2;
+		if (i >= 6) o->unravel = 0.3;
+		if (i == 7) p.variant = METRO_TRUNK;
+		if (i == 8) p.variant = METRO_ORBITAL;
+		CHECK(pattern_is_odd(&p) == (i >= 1 && i <= 6));
+	}
 	/* A few high waves, and not many of them, low ones or lines. */
 	for (int i = 0; i < 2; i++) {
 		p = pattern_random_of(3, i ? K_PEAKS : K_WAVES);
@@ -315,14 +362,14 @@ static void passes_over_blank_corners(void) {
 	CHECK(pattern_worth(&p, 100, 1920, 1080) < 1);
 }
 
-/* Marked too empty: a small thing in the middle of nothing, and dots of which a good part are black. */
+/* Marked too empty: a small thing in the middle of nothing, and dots of which a good part are black. Seeds of Skifte 2.0. */
 static void passes_over_bare_ones(void) {
 	Settings s = settings_default();
 	const uint64_t bare[] = {2533276232732949, 2533277115269336, 2533277645465338, /* dots */
 		4785077283968615, 7318353381011306, 7318352276178013, 7318351517294517, /* coral */ 1970328465021698, 1407376917069170 /* dither */};
 	const uint64_t full[] = {4222128389989207, 1688853677964677, 7318351387901168, 7318352972704178, 2251800754655969, 281479037492639};
-	for (size_t i = 0; i < sizeof bare / sizeof *bare; i++) CHECK(worth_of(&s, bare[i]) < 1);
-	for (size_t i = 0; i < sizeof full / sizeof *full; i++) CHECK(worth_of(&s, full[i]) >= 1);
+	for (size_t i = 0; i < sizeof bare / sizeof *bare; i++) CHECK(worth_of(&s, bare[i] | SEED_V20) < 1);
+	for (size_t i = 0; i < sizeof full / sizeof *full; i++) CHECK(worth_of(&s, full[i] | SEED_V20) >= 1);
 }
 
 int main(void) {

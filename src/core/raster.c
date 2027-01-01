@@ -6,6 +6,7 @@
 #include <string.h>
 
 #include "crew.h"
+#include "cutout.h"
 
 /* The picture is drawn a band of rows at a time, in floating point, so it takes little memory
  * besides its own. An outline is drawn by the exact share of each pixel it covers: each of its
@@ -795,6 +796,48 @@ static void draw_ink(Band *b, const Item *item) {
 		}
 }
 
+/* A row of pixels of flat areas as it's gone across: how much each pixel differs from the one before it. */
+typedef struct {
+	Ink *change;
+	int width;
+	double scale;
+	float share; /* how much of the row this line across it stands for */
+	Rgba was;
+} AreaRow;
+
+static void change_color(void *held, double x, Rgba color) {
+	AreaRow *row = held;
+	const double at = x * row->scale;
+	const int pixel = (int)at;
+	if (pixel < row->width) {
+		const float after = (float)(at - pixel);
+		const float by[3] = {(float)(color.r - row->was.r) * row->share, (float)(color.g - row->was.g) * row->share, (float)(color.b - row->was.b) * row->share};
+		for (int k = 0; k < 2 && pixel + k < row->width; k++) {
+			Ink *to = &row->change[pixel + k];
+			const float part = k ? after : 1 - after;
+			to->r += by[0] * part, to->g += by[1] * part, to->b += by[2] * part;
+		}
+	}
+	row->was = color;
+}
+
+/* Each row of pixels by so many lines across it: where the colours change along those is worked out exactly. */
+static void draw_areas(Band *b, const Item *item, double w) {
+	enum { ACROSS = 16 };
+	for (int row = 0; row < b->rows; row++) {
+		Ink *change = &b->cells[(size_t)row * b->width], *line = &b->ink[(size_t)row * b->width], sum = {0, 0, 0, 255};
+		for (int i = 0; i < ACROSS; i++) {
+			AreaRow held = {.change = change, .width = b->width, .scale = b->scale_x, .share = 1.0f / ACROSS};
+			cutout_walk(item->cut, (b->top + row + (i + 0.5) / ACROSS) / b->scale_y, w, change_color, &held);
+		}
+		for (int x = 0; x < b->width; x++) {
+			sum.r += change[x].r, sum.g += change[x].g, sum.b += change[x].b;
+			line[x] = sum;
+		}
+		memset(change, 0, (size_t)b->width * sizeof *change);
+	}
+}
+
 static void draw_items(Band *b, const Scene *scene, int from, int to) {
 	for (int i = from; i < to; i++) {
 		const Item *item = &scene->items[i];
@@ -806,6 +849,8 @@ static void draw_items(Band *b, const Scene *scene, int from, int to) {
 			draw_dots(b, item);
 		} else if (item->type == I_INK) {
 			draw_ink(b, item);
+		} else if (item->type == I_AREAS) {
+			draw_areas(b, item, scene->w);
 		} else if (item->type == I_SPECKS) {
 			draw_specks(b, item);
 		} else if (item->type == I_PIXELS) {

@@ -153,5 +153,17 @@ Marbling marbling_default(void);
 void marbling_throw(Pattern *pattern, Rng *rng, bool in_set); /* all of it at once */
 enum LinkRead marbling_from(const Members *top, Pattern *pattern);
 void marbling_put(Writer *w, const Pattern *pattern);
+MidCentury mid_century_default(void);
+void mid_century_throw(Pattern *pattern, uint32_t thrown, Rng *rng, bool in_set);
+enum LinkRead mid_century_from(const Members *top, Pattern *pattern);
+void mid_century_put(Writer *w, const Pattern *pattern);
+Petals petals_default(void);
+void petals_throw(Pattern *pattern, uint32_t thrown, Rng *rng, bool in_set);
+enum LinkRead petals_from(const Members *top, Pattern *pattern);
+void petals_put(Writer *w, const Pattern *pattern);
+Metro metro_default(void);
+void metro_throw(Pattern *pattern, uint32_t thrown, Rng *rng, bool in_set);
+enum LinkRead metro_from(const Members *top, Pattern *pattern);
+void metro_put(Writer *w, const Pattern *pattern);
 
 #endif

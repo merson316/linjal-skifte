@@ -44,6 +44,7 @@ int outline_round(Vec *out, Vec at, double radius, int sides, double turn);
 /* A mark reaching `radius` from a place. `pick`, from 0 to 1, chooses among mixed ones. */
 void add_mark(Maker *m, Item *item, enum Mark mark, Vec at, double radius, double turn, double pick);
 
+Rgba outline_color(const Pattern *pattern); /* of the lines round what's filled */
 /* A filled shape with a line round it, in the pattern's own style. It's kept by its place. */
 void add_outlined(Maker *m, const Item *filled);
 
@@ -91,6 +92,9 @@ void add_black_hole(Maker *m);
 void add_folded(Maker *m);
 void add_wireframe(Maker *m);
 void add_marbling(Maker *m);
+void add_petals(Maker *m);
+void add_mid_century(Maker *m);
+void add_metro(Maker *m);
 
 void industrial_code(Rng *rng, char out[8]); /* a code as Nu Industrial prints them */
 
@@ -101,7 +105,7 @@ enum { FACE_TYPED, FACE_PLAIN, FACE_SERIF, FACE_ITALIC };
 Polys letter_outline(Maker *m, char letter, int face, bool is_bold, double size);
 double letter_width(char letter, int face);
 extern const char MAP_LETTERS[];
-extern const uint16_t MAP_WIDTHS[3][61];
+extern const uint16_t MAP_WIDTHS[3][64];
 extern const uint8_t MAP_STEPS[];
 
 /* What Light bars and Glass lights share. A shape laid as light or as ink, with a line of its own round it if lines are asked for: then as

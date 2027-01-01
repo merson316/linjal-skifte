@@ -7,8 +7,8 @@ H = lab.H; R = json.load(open(H + '/report.json')); A = lab.answers_file(); os.m
 SPECS, IDS = set(), set()
 for p in R:
     IDS.add(p['name'] + '/all')
-    for k in ('works', 'fails', 'better', 'questions'):
-        for i, f in enumerate(p[k]): IDS.add(f"{p['name']}/{k}/{i}"); SPECS.update(f.get('examples', []) + f.get('hits', []) + [f[x] for x in ('before', 'after') if x in f])
+    for k in ('works', 'fails', 'better', 'questions', 'shown'):
+        for i, f in enumerate(p.get(k, [])): IDS.add(f"{p['name']}/{k}/{i}"); SPECS.update(f.get('examples', []) + f.get('hits', []) + [f[x] for x in ('before', 'after') if x in f])
 answers, guard, drawing = {}, threading.Lock(), threading.Semaphore(5)
 if os.path.exists(A):
     for l in open(A): a = json.loads(l); answers[a['id']] = a

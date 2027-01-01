@@ -2,7 +2,8 @@
 import { chainsOf } from "../src/doc/display/outlines.ts";
 import { matrixOfShape } from "../src/doc/display/posed.ts";
 import { localBoundsOf } from "../src/doc/display/reach.ts";
-import { indexShape } from "../src/doc/geometry/topology/shapeIndex.ts";
+import { freshTopologyOf } from "../src/doc/geometry/topology/findSurfaces.ts";
+import { indexShape, polygonsOfSurface } from "../src/doc/geometry/topology/shapeIndex.ts";
 import { inkReader } from "../src/doc/look/marbled/inkAt.ts";
 import { packInk, sheetOf } from "../src/doc/look/marbled/packInk.ts";
 import { profiledPolygons } from "../src/doc/geometry/widthProfile.ts";
@@ -171,9 +172,34 @@ const inkOfSheet = (paint, w, h) => {
 	return ["ink", count, ...sums, ...sheet.half, ...sheet.folds, ...sheet.slices, sheet.bleed, ...sheet.rim, ...sheet.relief, ...sheet.light, sheet.thinning,
 		...sheet.uneven, sheet.seed, ...mean];
 };
+// What's left of an outline in the picture.
+const inBox = (outline, w, h) => [[0, 0, 1], [0, w, -1], [1, 0, 1], [1, h, -1]].reduce((left, [axis, at, way]) => left.flatMap((a, i) => {
+	const b = left[(i + 1) % left.length], [here, there] = [(a[axis] - at) * way, (b[axis] - at) * way];
+	const t = here / (here - there), middle = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+	return [...(here >= 0 ? [a] : []), ...(here >= 0 !== there >= 0 ? [middle] : [])];
+}), outline);
+// A picture cut into areas: how much each color has of it, and where that lies on the whole.
+const areasOf = (shape, w, h) => {
+	const index = indexShape(shape), all = new Map();
+	for (const surface of freshTopologyOf(shape).surfaces) {
+		const color = full((shape.surfaces[surface.key] ?? shape.fill).color), held = all.get(color) ?? [0, 0, 0];
+		all.set(color, held);
+		polygonsOfSurface(surface, index).forEach((polygon, k) => {
+			const outline = inBox(polygon, w, h), sum = [0, 0, 0];
+			outline.forEach((a, i) => {
+				const b = outline[(i + 1) % outline.length], cross = a[0] * b[1] - b[0] * a[1];
+				[cross / 2, (cross * (a[0] + b[0])) / 6, (cross * (a[1] + b[1])) / 6].forEach((one, n) => { sum[n] += one; });
+			});
+			const way = Math.sign(sum[0]) * (k ? -1 : 1);
+			sum.forEach((one, n) => { held[n] += one * way; });
+		});
+	}
+	return ["areas", ...[...all].filter(([, [area]]) => area > 0).sort(([a], [b]) => (a < b ? -1 : 1))
+		.flatMap(([color, [area, x, y]]) => [color, ...[area, x / w, y / h].map((one) => (one / w / h).toFixed(6))])];
+};
 export const linesOf = (all, w, h) => {
-	// What cuts a crop off draws nothing.
-	const shapes = all[0]?.name === "Margin edge" ? all.slice(1) : all;
+	// What cuts a crop off draws nothing, and nor does what petals that reach past the picture are cut off by.
+	const shapes = (all[0]?.name === "Margin edge" ? all.slice(1) : all).filter(({ name }) => name !== "Mask");
 	const lines = [], isWoven = shapes[1]?.name === "Edge";
 	for (const made of shapes) {
 		const shape = shapeSeen(made);
@@ -191,6 +217,8 @@ export const linesOf = (all, w, h) => {
 		if (shape.points.length === 0 && /^((Coral|Age \d+)(, color \d+)?|Bristles)$/.test(shape.name)) continue;
 		// And Turing, whose inks may have no island.
 		if (shape.points.length === 0 && /^((Ink|Layer \d+)(, color \d+)?|Middles|Dots \d+)$/.test(shape.name)) continue;
+		// And Metro, whose trains may all be past the picture, and its marks.
+		if (shape.points.length === 0 && /^((Line|Train|Over) \d+( inside)?|Zone|River|Shadow|Stations?|End|Interchange( link)?)$/.test(shape.name)) continue;
 		// And Map, that may have none of what's in one of its inks. What its sheet is cut off by draws nothing either.
 		if (shape.points.length === 0 && /^(Area|Height|Light|Water|Woods|Rain|Bed|Trees|Houses|Tops|Towns|Built up|Cloud|Mare|Open|Thicket|Front|Sheet|Travelers)$/.test(shape.name)) continue;
 		// And Flux, whose lines may all lie outside what they're seen through.
@@ -231,7 +259,8 @@ export const linesOf = (all, w, h) => {
 			continue;
 		}
 		const blended = blendOf(shape);
-		if (fill?.kind === "marbled") lines.push(inkOfSheet(fill, w, h));
+		if (fill && shape.name === "Mid-century") lines.push(areasOf(shape, w, h));
+		else if (fill?.kind === "marbled") lines.push(inkOfSheet(fill, w, h));
 		else if (fill?.kind === "grain") {
 			lines.push([...blended, "grain", full(fill.color), fill.grainStrength, fill.grainSize]);
 		} else if (fill) {
