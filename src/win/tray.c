@@ -422,17 +422,17 @@ static void tell_next(wchar_t text[64]) {
 	else _snwprintf(text, 64, L"Next change in %d hours", (minutes + 30) / 60);
 }
 
-/* How many patterns or sets of colours are ticked. */
-static int count_of(uint64_t bits) {
-	int count = 0;
-	for (; bits; bits &= bits - 1) count++;
-	return count;
+/* Unticks what a screen shows, its pattern or its colours. False if that can't be: it isn't ticked, or nothing would be left. */
+static bool untick(Settings *s, const Screen *one, bool kind) {
+	const bool was = kind ? s->kinds >> one->kind & 1 : settings_uses(s, one->set);
+	if (kind) s->kinds &= ~((uint64_t)1 << one->kind);
+	else settings_use(s, one->set, false);
+	return was && settings_possible(s);
 }
 
 /* A menu of its own for each monitor that shows something else, named by what that is. */
 static void add_screens(HMENU menu) {
 	static const wchar_t *const places[PLACE_NUMBERED] = {L"", L"Left:  ", L"Right:  ", L"Middle:  ", L"Top:  ", L"Bottom:  "};
-	const Settings *s = &tray.settings;
 	tray.screen_count = store_screens(tray.screens);
 	for (int i = 0; i < tray.screen_count; i++) {
 		const Screen *one = &tray.screens[i];
@@ -452,12 +452,12 @@ static void add_screens(HMENU menu) {
 			AppendMenuW(own, MF_SEPARATOR, 0, NULL);
 		}
 		_snwprintf(text, ARRAYSIZE(text), L"Stop using %hs", KINDS[one->kind].name);
-		bool last = !(s->kinds >> one->kind & 1) || count_of(s->kinds) < 2;
-		AppendMenuW(own, MF_STRING | (last ? MF_GRAYED : 0), base + ON_NO_KIND, text);
+		Settings left = tray.settings;
+		AppendMenuW(own, MF_STRING | (untick(&left, one, true) ? 0 : MF_GRAYED), base + ON_NO_KIND, text);
 		if (set_is_offered(one->set)) {
 			_snwprintf(text, ARRAYSIZE(text), L"Stop using %hs", colors_name(one->set));
-			last = !settings_uses(s, one->set) || settings_sets(s) < 2;
-			AppendMenuW(own, MF_STRING | (last ? MF_GRAYED : 0), base + ON_NO_SET, text);
+			left = tray.settings;
+			AppendMenuW(own, MF_STRING | (untick(&left, one, false) ? 0 : MF_GRAYED), base + ON_NO_SET, text);
 		}
 		_snwprintf(text, ARRAYSIZE(text), L"%ls%hs  \x00b7  %hs", place, KINDS[one->kind].name, colors_name(one->set));
 		AppendMenuW(menu, MF_POPUP, (UINT_PTR)own, text);
@@ -537,9 +537,7 @@ static void stop_using(const Screen *one, bool kind) {
 	wchar_t title[64];
 	Settings *s = &tray.settings;
 	*s = store_load();
-	if (kind) s->kinds &= ~((uint64_t)1 << one->kind);
-	else settings_use(s, one->set, false);
-	if (!s->kinds || !settings_sets(s) || !store_save(s)) {
+	if (!untick(s, one, kind) || !store_save(s)) {
 		*s = store_load();
 		return;
 	}

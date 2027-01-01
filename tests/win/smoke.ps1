@@ -606,6 +606,22 @@ Check (Until { (Kinds) -eq 'kinds=-1' } 5) "the four styles are all the patterns
 $null = [Native]::PostMessage((Dialog), 0x111, 2, 0)
 $null = Until { (Dialog) -eq 0 } 10
 Start-Sleep 5 # for the wallpapers that saving may have asked for
+# No set of colours, only patterns' own.
+function Colours { "$((Lines (Join-Path $data 'settings.ini')) -match '^(sets|its-own-colours)=')" }
+$null = [Native]::WritePrivateProfileString('settings', 'its-own-colours', '1', (Join-Path $data 'settings.ini'))
+Click-Settings 401, 714
+Photo (Dialog) 'only-own-colours.png'
+$null = [Native]::PostMessage((Dialog), 0x111, 1, 0)
+Check (Until { (Colours) -match 'sets=0( |$)' } 5) "every set can be cleared while patterns' own colours are on ($(Colours))"
+$null = [Native]::PostMessage((Dialog), 0x111, 2, 0)
+$null = Until { (Dialog) -eq 0 } 10
+Check ((Run '--render', 'next') -eq 0 -and (Colours) -match 'sets=0( |$)') 'and there are wallpapers in them'
+$null = [Native]::WritePrivateProfileString('settings', 'its-own-colours', '0', (Join-Path $data 'settings.ini'))
+Click-Settings 704, 1
+Check (Until { (Colours) -notmatch 'sets=0( |$)' } 5) "and all sets can be chosen again ($(Colours))"
+$null = [Native]::PostMessage((Dialog), 0x111, 2, 0)
+$null = Until { (Dialog) -eq 0 } 10
+Start-Sleep 5
 # As if Penrose had come with an update.
 $null = [Native]::WritePrivateProfileString('state', 'kinds-seen', '-2097153', (Join-Path $data 'state.ini'))
 $null = Start-Process $exe
