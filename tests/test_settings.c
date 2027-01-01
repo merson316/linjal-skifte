@@ -97,6 +97,37 @@ static void makes_up_colours_among_the_sets(void) {
 	CHECK(settings_pick(&s, 1, &used).set == SET_MADE_UP);
 }
 
+/* The colours that a kind has for itself, though sets are left out: as often as the others come, and not when trying a set. */
+static void uses_a_kinds_own_colours(void) {
+	Settings s = settings_default();
+	s.sets = 1u << 5;
+	for (int i = 0; i < 3; i++) {
+		int own = 0, usual = 0;
+		for (uint32_t seed = 0; seed < 600; seed++) {
+			uint64_t used, again;
+			s.its_own = false;
+			Pattern p = settings_pick(&s, seed, &used);
+			CHECK(p.set != SET_ITS_OWN);
+			usual += p.kind == K_MAP || p.kind == K_CITY;
+			s.its_own = true;
+			Pattern q = settings_pick(&s, seed, &again);
+			CHECK(again == used && q.kind == p.kind && (q.set == p.set || q.set == SET_ITS_OWN));
+			CHECK(same(settings_pick(&s, used, &again), q) && again == used);
+			CHECK(same(settings_pick(&s, seed_exact(used, q.set), &again), q));
+			own += q.set == SET_ITS_OWN;
+		}
+		CHECK(own > 100 && own < 500 && usual < 60);
+		if (i == 0) s.made_up = true;
+		else s.sets = 0, s.accent = true, s.own = 2;
+	}
+	uint64_t used;
+	CHECK(settings_try(&s, K_MAP, 3, 7, &used).set == 3);
+	Settings other = s;
+	CHECK(settings_look_alike(&s, &other));
+	other.its_own = false;
+	CHECK(!settings_look_alike(&s, &other) && !settings_default().its_own);
+}
+
 static void uses_own_colours(void) {
 	Settings s = settings_default();
 	s.sets = 1u << 5;
@@ -583,6 +614,7 @@ int main(void) {
 	picks_only_what_is_wanted();
 	makes_up_colours_among_the_sets();
 	uses_own_colours();
+	uses_a_kinds_own_colours();
 	uses_the_accent_colours();
 	keeps_old_seeds();
 	keeps_v1_seeds();

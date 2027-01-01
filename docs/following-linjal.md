@@ -109,17 +109,39 @@ and cream, which flicker, and Glass lights on paper with outlines on, which a li
 and Carved ones of one colour with hardly a wall in them, and Folded ones that are mostly solid black,
 and Marbling whose few drops nearly all fell past the edges.
 
-**Odd ones** are passed over too (`pattern_is_odd`), about 1 in 14. They were found by marking about 4,000 wallpapers good or
-bad by hand: mosaics with their colours in a spiral, Squares and Hexagons and Penrose in repeating colours, chequered Bricks, Truchet's
-triangles, a pattern behind a Black hole, Ridgelines with nothing on either side, torn Split colour, Botanical's wreath, Map's moon,
-Nu Industrial's icons, light birdsong, Marbling's whirl, hearts, blooms and agate, and few and steep Waves and Peaks. Coral and Dither
-that are mostly empty count as having next to nothing to see, and so do Dots with a part of the screen black, which are three in four. A new pattern needs marking as well: a rule is for what was
-marked bad far more often than good, and not for one wallpaper.
+**Blank corners** are passed over as well: a mosaic or Colour wash with a corner that's all black, or all white without lines there.
+So are Light bars burnt out to white, a Map in steps of height that's mostly one flat sea, and a Nu Industrial sheet with next to nothing on it.
+
+**Odd ones** are passed over too (`pattern_is_odd` in `src/core/odd.c`), and **scarce ones** (`pattern_is_scarce`) four times in five: those are
+good only now and then, such as a Penrose with a round glow in the very middle. Both were found by marking about 4,000 wallpapers good or bad by hand, and then
+by a review of all patterns (see "Reviewing a new pattern"). `odd.c` has a line or a few for each pattern. A rule is for what's bad far more
+often than good, and not for one wallpaper. What the reviews taught, for patterns to come:
+
+- Bad: corners all white or black, colours in a spiral or glowing from the very middle (to one side is fine), colours at random that
+  hide the shapes, a screen that's mostly empty, few and steep waves, thick dashes on small shapes, and anything torn, sliced or bent until nobody can tell what it is.
+- Good: smooth gradients, filled screens, calm order, one clear subject.
+
 How a seed or a link is drawn is the same as ever.
 
 **Splinters** in use from Skifte 1.4 and before keep the picture they had. Linjal shuffled the shards with a sort whose
 comparison was random until its pull request 9, so that browsers disagreed; now every one gives the same, and so does
 Skifte for new seeds and for links. `sorts_shards` in `src/core/pattern.h` keeps the old order for older seeds.
+
+**A pattern's own colours** (29 patterns have some) come while no colour set is left out, or always with "Always use patterns' own colours" (`its_own`).
+
+## Reviewing a new pattern
+
+Every new pattern goes through this before it's released, and so does one that Linjal changed a lot. The tools are in `tests/review`; they need Python with Pillow.
+
+1. `make build/review`, and set `REVIEW` to a new folder on the disk for what's drawn (not in `/tmp`, which is in memory).
+2. Look for what's bad, in two rounds: one reviewer studies the pattern's settings and writes rules, another checks each rule with fresh eyes on wallpapers
+   nobody has looked at. `study.js` is that as a workflow for Claude Code, with about three patterns to an agent. For one or two patterns the same can be
+   done by hand with `lab.py`: `options`, `deal`, `sweep`, and `rule` for each rule.
+3. `report.py RESULT.json` and then `serve.py 0.0.0.0` show the report, by a link with a key in it that it prints: what's good, what's bad, what could be better. The user says where it's right or wrong. Don't make
+   rules of it before that.
+4. Write the rules that were agreed to in `src/core/odd.c`, or in `src/core/worth.c` where it has to be drawn to tell. `answers.py` checks them against the answers.
+5. Delete the cache, look at fresh ones with `lab.py deal` in several colour sets, and add a test to `tests/test_worth.c`.
+6. Stop the server and delete the folder. Keep the answers, in `~/data/linjal-skifte/marks`.
 
 ## What to do with a change
 
@@ -146,7 +168,8 @@ Wait until a round of changes in Linjal is finished, and take them together.
    Wallpapers in use and Previous then stay as they are. Links name Linjal's version (`"v"`) as well.
 6. New kinds go at the end of `enum Kind`, with a style in `KINDS`: the settings window groups the patterns by it. `settings_more_kinds` turns them on for those who had all of
    the kinds there were (`kinds-known` in settings.ini). Add new patterns and colours to the settings window, and compare by eye with `tests/look`.
-7. Put the new version in `src/win/app.h` and `src/win/app.manifest`. Wait for the checks on Windows, then release. Name the Linjal commit in the release notes, and
+7. Review each new pattern for bad wallpapers, as under "Reviewing a new pattern". No release before the user has answered the report.
+8. Put the new version in `src/win/app.h` and `src/win/app.manifest`. Wait for the checks on Windows, then release. Name the Linjal commit in the release notes, and
    close the issue.
 
 ## Size

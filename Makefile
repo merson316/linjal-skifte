@@ -37,6 +37,11 @@ build/bench build/sheet: build/%: tools/%.c $(CORE) $(HDRS)
 	@mkdir -p build
 	$(CC) $(WARN) -O2 $< $(CORE) -o $@ -lm
 
+# For tests/review, by which a new pattern is looked over (docs/following-linjal.md).
+build/review: tests/review/engine.c $(CORE) $(HDRS)
+	@mkdir -p build
+	$(CC) $(WARN) -O2 $< $(CORE) -o $@ -lm
+
 $(FIXTURES:%=check-%): check-%: build/dump
 	@build/dump $* > build/$*.out
 	@python3 tests/compare.py tests/fixtures/$*.txt build/$*.out

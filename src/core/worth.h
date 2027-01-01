@@ -30,5 +30,7 @@ bool pattern_is_busy(const Pattern *pattern, int percent);
 /* Whether it's of a sort that looks out of place as a wallpaper, such as a chequerboard behind a black hole or a
  * mosaic whose colours go round in a spiral. A random pattern isn't one of these, as long as there are others. */
 bool pattern_is_odd(const Pattern *pattern);
+/* Whether it's good only now and then, such as a few small things on an empty ground: one in five of these is let through. */
+bool pattern_is_scarce(const Pattern *pattern);
 
 #endif

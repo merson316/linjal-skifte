@@ -115,7 +115,8 @@ static void give_colors(const Settings *s, uint64_t seed, Pattern *p, int choice
 static bool fits(const Settings *s, uint64_t seed, Pattern *p) {
 	if (!(s->kinds >> pattern_kind_of(seed) & 1)) return false;
 	*p = pattern_of(seed);
-	/* A kind's own colours stand in for a set's, and only while no set is left out. */
+	/* A kind's own colours stand in for a set's while no set is left out, or for any if that's wanted. What's chosen is still
+	 * looked at, so that these kinds come no more often than others. */
 	Pattern own = *p;
 	if (own.set == SET_ITS_OWN) *p = pattern_in_set(seed);
 	bool others = s->made_up || s->own || s->accent;
@@ -125,11 +126,8 @@ static bool fits(const Settings *s, uint64_t seed, Pattern *p) {
 	/* A seed comes with one of the sets. Holding the other colours to one of them too gives them
 	 * the same chance as each set that's wanted. */
 	if (others && p->set != (from_set ? choice : 0)) return false;
-	if (from_set) {
-		if (s->sets == ALL(SET_COUNT)) *p = own;
-		return true;
-	}
-	give_colors(s, seed, p, choice);
+	if (own.set == SET_ITS_OWN && (s->its_own || (from_set && s->sets == ALL(SET_COUNT)))) *p = own;
+	else if (!from_set) give_colors(s, seed, p, choice);
 	return true;
 }
 
@@ -233,7 +231,7 @@ Pattern settings_try(const Settings *settings, int kind, int set, uint64_t seed,
 	s.kinds = (uint64_t)1 << kind;
 	if (set_is_offered(set)) {
 		s.sets = s.own = 0;
-		s.made_up = s.accent = false;
+		s.made_up = s.accent = s.its_own = false;
 		settings_use(&s, set, true);
 	} else set = -1;
 	Pattern p = settings_pick_like(&s, kind, set, seed, used);
@@ -335,7 +333,7 @@ static bool owns_alike(const Settings *a, const Settings *b) {
 }
 
 bool settings_look_alike(const Settings *a, const Settings *b) {
-	return a->kinds == b->kinds && a->sets == b->sets && a->made_up == b->made_up &&
+	return a->kinds == b->kinds && a->sets == b->sets && a->made_up == b->made_up && a->its_own == b->its_own &&
 		a->own == b->own && owns_alike(a, b) &&
 		a->accent == b->accent &&
 		(!a->accent || !memcmp(a->accent_colors, b->accent_colors, sizeof a->accent_colors)) &&

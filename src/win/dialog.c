@@ -475,6 +475,7 @@ static void fill(void) {
 	name_choice(IDC_TONE);
 	tick(IDC_DESKTOPS, s->all_desktops);
 	tick(IDC_SAVER_SPAN, s->saver_span);
+	tick(IDC_ITS_OWN, s->its_own);
 	name_choice(IDC_LOCK);
 	dialog.monitors = s->span ? ACROSS_ALL : s->one_for_all ? ALL_ALIKE : EACH_OWN;
 	tick(IDC_NIGHT, s->night_dims);
@@ -1266,7 +1267,9 @@ static void add_all(void) {
 
 	add(IDC_TONE, T_CHOICE, P_COLORS, LEFT, VIEW_TOP + 4, ACROSS, CARD_H, L"Light or dark wallpapers",
 		L"Which ones Skifte picks");
-	y = add_group(GROUP_SETS, VIEW_TOP + 4 + CARD_H + 14);
+	add(IDC_ITS_OWN, T_SWITCH, P_COLORS, LEFT, VIEW_TOP + 4 + CARD_H + 8, ACROSS, CARD_H, L"Always use patterns' own colours",
+		L"Even if you turn off some colour sets");
+	y = add_group(GROUP_SETS, VIEW_TOP + 4 + 2 * (CARD_H + 8) + 6);
 	for (int i = 0; i < SET_COUNT; i++)
 		add_tile(IDC_TRY_SETS + i, IDC_SETS + i, T_SET, P_COLORS, i, y, SET_H, wide(SETS[i].name, KIND_COUNT + i),
 			KIND_COUNT + i);
@@ -1859,6 +1862,7 @@ static bool ticked(int id, bool on) {
 		}
 		else if (id == IDC_DESKTOPS) s->all_desktops = on;
 		else if (id == IDC_SAVER_SPAN) s->saver_span = on;
+		else if (id == IDC_ITS_OWN) s->its_own = on;
 		else if (id == IDC_UPDATES) s->updates = on;
 		else if (id == IDC_STARTUP || id == IDC_STARTUP_FIRST) {
 			dialog.startup = on;
