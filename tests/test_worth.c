@@ -234,6 +234,31 @@ static void passes_over_odd_ones(void) {
 		p.black_hole.sky = sky;
 		CHECK(pattern_is_odd(&p) == (sky == HOLE_STRIPES || sky == HOLE_GRID || sky == HOLE_ROUNDS || sky == HOLE_CHECKS));
 	}
+	const struct { int style, count, colors; double strips, turn, swirl, wobble, bands; bool is_odd; } shapes[] = {
+		{MID_HILLS, 4, 5, 0, 0, 0, 0, 0, false}, {MID_HILLS, 4, 5, 0.2, 0, 0, 0, 0, true}, {MID_HILLS, 4, 2, 0, 12, 90, 0.3, 3, false}, {MID_TOTEM, 7, 5, 0, 0, 0, 0, 3, false},
+		{MID_TOTEM, 7, 5, 0, 12, 0, 0, 3, true}, {MID_TOTEM, 7, 5, 0, 0, 90, 0, 0, true}, {MID_TOTEM, 7, 5, 0, 0, 0, 0.3, 0, true}, {MID_TOTEM, 4, 5, 0, 0, 0, 0.3, 0, false},
+		{MID_RIBBONS, 4, 5, 0, 12, 0, 0, 3, true}, {MID_MIX, 4, 2, 0, 0, 0, 0, 0, true}, {MID_MIX, 4, 3, 0, 0, 0, 0, 0, false}, {MID_MIX, 4, 3, 0, 0, -90, 0, 0, true},
+		{MID_ATOMIC, 5, 4, 0, 0, 0, 0, 0, false}, {MID_ATOMIC, 5, 4, 0, 0, 0, 0, 3, true}};
+	for (size_t i = 0; i < sizeof shapes / sizeof *shapes; i++) {
+		p = pattern_random_of(3, K_MID_CENTURY);
+		p.variant = shapes[i].style, p.count = shapes[i].count, p.color_count = shapes[i].colors;
+		MidCentury *c = &p.mid_century;
+		c->strip_slide = shapes[i].strips, c->band_turn = shapes[i].turn, c->swirl = shapes[i].swirl, c->wobble = shapes[i].wobble, c->band_count = shapes[i].bands;
+		CHECK(pattern_is_odd(&p) == shapes[i].is_odd);
+	}
+	p = pattern_random_of(3, K_MID_CENTURY); /* arches in a row, and not one far larger */
+	p.variant = MID_ARCHES, p.mid_century = (MidCentury){0}, p.seed = 5097;
+	CHECK(!pattern_is_odd(&p));
+	p.seed = 9043;
+	CHECK(pattern_is_odd(&p));
+	p = pattern_random_of(3, K_PETALS);
+	p.variant = PETALS_PINECONE, p.size = 78, p.petals.bloom_count = 1, p.petals.colors_by = PETALS_SPIRALS, p.petals.arm_count = 13;
+	p.petals.blooms[0].x = p.petals.blooms[0].y = 0.5;
+	CHECK(pattern_is_odd(&p));
+	p.petals.arm_count = 34;
+	CHECK(!pattern_is_odd(&p));
+	p.petals.arm_count = 13, p.petals.colors_by = PETALS_OUTWARD;
+	CHECK(!pattern_is_odd(&p));
 	p = pattern_random_of(3, K_RIDGELINES);
 	p.ridgelines.room_beside = 0.15;
 	CHECK(pattern_is_odd(&p));

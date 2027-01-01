@@ -10,5 +10,7 @@ typedef struct {
 	MidCut cuts[MOST_MID_CUTS];
 } MidLaid;
 void mid_century_lay(const Pattern *pattern, double w, double h, MidLaid *out);
+/* Whether its arches stand in a row, all of a size, and not across the foot of one far larger than the picture. */
+bool mid_century_has_row(const Pattern *pattern);
 
 #endif

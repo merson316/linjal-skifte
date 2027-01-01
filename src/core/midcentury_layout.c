@@ -11,6 +11,7 @@
 #define LEAST_PROPORTION 0.12
 
 typedef struct {
+	const Pattern *of;
 	MidLaid *out;
 	double wide, tall; /* from the picture's middle to its side and to its foot */
 	double seed, side; /* which way it leans: -1 or 1 */
@@ -47,10 +48,12 @@ static Vec along_at(const Room *r, int i, double aside) {
 	return r->wide >= r->tall ? (Vec){along * r->wide + step, off} : (Vec){off, along * r->tall + step};
 }
 
+bool mid_century_has_row(const Pattern *p) { return under(&(Room){.seed = p->seed}, 0, 6, 0.35); }
+
 /* One arch far larger than the picture, whose foot smaller ones stand across; or now and then a row of them, all of a size. */
 static void arches(Room *r) {
 	const double wide = r->wide, tall = r->tall, side = r->side;
-	if (under(r, 0, 6, 0.35)) {
+	if (mid_century_has_row(r->of)) {
 		for (int i = 0; i < r->most; i++) {
 			const double size = between(r, i, 0, 0.62, 1.06) * fmin(tall * 2, 1.2);
 			MidPiece *one = lay(r, PIECE_ARCH, (Vec){((i + 0.5) / r->most * 2 - 1) * wide * 0.92 + between(r, i, 2, -0.08, 0.08), tall + FOOT_ROOM - size / 2}, size);
@@ -240,7 +243,7 @@ void mid_century_lay(const Pattern *p, double w, double h, MidLaid *out) {
 	static void (*const STYLES[MID_STYLES])(Room *) = {mix, arches, hills, circles, leaves, pebbles, ribbons, totem, atomic};
 	const MidCentury *own = &p->mid_century;
 	const double shorter = fmin(w, h);
-	Room r = {.out = out, .wide = w / shorter / 2, .tall = h / shorter / 2, .seed = p->seed, .most = p->count < MOST_MID_PIECES ? p->count : MOST_MID_PIECES};
+	Room r = {.of = p, .out = out, .wide = w / shorter / 2, .tall = h / shorter / 2, .seed = p->seed, .most = p->count < MOST_MID_PIECES ? p->count : MOST_MID_PIECES};
 	r.side = under(&r, 0, 15, 0.5) ? -1 : 1;
 	out->piece_count = out->cut_count = 0;
 	STYLES[p->variant](&r);

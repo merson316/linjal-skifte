@@ -3,6 +3,7 @@
 #include <math.h>
 
 #include "color.h"
+#include "midcentury_parts.h"
 #include "scanlines_parts.h"
 #include "worth.h"
 
@@ -186,6 +187,34 @@ static bool rolls_a_ball(const Pattern *p) {
 	return false;
 }
 
+/* Cut into strips, melted, or with bands that no longer follow their shape: what's in order has the most to lose by it. */
+static bool odd_mid_century(const Pattern *p) {
+	const MidCentury *c = &p->mid_century;
+	if (c->strip_slide != 0) return true;
+	switch (p->variant) {
+	case MID_ARCHES: return c->band_turn != 0 || !mid_century_has_row(p);
+	case MID_RIBBONS: return c->band_turn != 0;
+	case MID_TOTEM: return c->band_turn != 0 || c->swirl != 0 || (c->wobble > 0 && p->count > 5);
+	case MID_MIX: return c->swirl != 0 || p->color_count == 2;
+	case MID_ATOMIC: return c->swirl != 0 || c->band_count > 1 || p->color_count == 2;
+	default: return false;
+	}
+}
+
+/* A few blooms of which the one in front is seen through; and coloured arms that come apart into a chequerboard further out, as
+ * there are too few of them for how large the petals are and how far off the furthest corner is. */
+static bool odd_petals(const Pattern *p) {
+	const Petals *o = &p->petals;
+	const int v = p->variant;
+	if (o->bloom_count > 1) {
+		const double covers = o->length * o->width;
+		return (v == PETALS_SUNFLOWER && covers < 1.1) || ((v == PETALS_BEADS || v == PETALS_MOSAIC) && covers < 1.2 && (ground(p) > 0.5 || o->colors_by == PETALS_SPIRALS));
+	}
+	if (o->colors_by != PETALS_SPIRALS || (v != PETALS_PINECONE && v != PETALS_DAHLIA) || !o->bloom_count || o->arm_count >= 34) return false;
+	const double x = o->blooms[0].x, y = o->blooms[0].y, reach = hypot(fmax(x, 1 - x), 0.566 * fmax(y, 1 - y)), arms = o->arm_count * p->size;
+	return arms > 900 * reach && arms < (v == PETALS_DAHLIA ? 1700 : 1900) * reach;
+}
+
 bool pattern_is_odd(const Pattern *p) {
 	if (KINDS[p->kind].family == F_MESH) return odd_mosaic(p);
 	const int v = p->variant;
@@ -256,6 +285,8 @@ bool pattern_is_odd(const Pattern *p) {
 			p->folded.echo_count > 3 && (v == FOLDED_CROSSING || v == FOLDED_SCROLL));
 	case K_WIREFRAME: return odd_wires(p);
 	case K_MARBLING: return odd_marbling(p);
+	case K_MID_CENTURY: return odd_mid_century(p);
+	case K_PETALS: return odd_petals(p);
 	default: return false;
 	}
 }
