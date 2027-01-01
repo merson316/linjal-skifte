@@ -94,15 +94,22 @@ def marks(name):
 HELPERS = {'light': light, 'len': len, 'min': min, 'max': max, 'any': any, 'all': all, 'abs': abs, 'sum': sum, 'int': int}
 NODES = (ast.Expression, ast.BoolOp, ast.boolop, ast.UnaryOp, ast.unaryop, ast.Compare, ast.cmpop, ast.BinOp, ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Mod, ast.Pow, ast.Constant,
          ast.Name, ast.expr_context, ast.Attribute, ast.Subscript, ast.Slice, ast.List, ast.Tuple, ast.IfExp, ast.Call, ast.GeneratorExp, ast.ListComp, ast.comprehension)
+def setting(of, name):
+    if not isinstance(of, dict): raise ValueError(f'no settings to take {name} from')
+    return of.get(name)
+class Dots(ast.NodeTransformer):
+    """A dot only ever looks a setting up, and never something of Python's own."""
+    def visit_Attribute(self, n):
+        return ast.copy_location(ast.Call(ast.Name('_setting', ast.Load()), [self.visit(n.value), ast.Constant(n.attr)], []), n)
 def compiled(expr):
     """A rule comes from a reviewer that is a model, so nothing but sums and comparisons of settings gets through."""
     tree = ast.parse(expr.strip(), mode='eval')
     for n in ast.walk(tree):
-        if (not isinstance(n, NODES) or (isinstance(n, ast.Attribute) and n.attr.startswith('_')) or (isinstance(n, ast.Name) and n.id.startswith('_'))
+        if (not isinstance(n, NODES) or (isinstance(n, ast.Attribute) and (n.attr.startswith('_') or not isinstance(n.ctx, ast.Load))) or (isinstance(n, ast.Name) and (n.id.startswith('_') or (not isinstance(n.ctx, ast.Load) and n.id in (*HELPERS, 'p'))))
                 or (isinstance(n, ast.BinOp) and isinstance(n.op, ast.Pow) and not (isinstance(n.right, ast.Constant) and n.right.value in (2, 3)))
                 or (isinstance(n, ast.Call) and not (isinstance(n.func, ast.Name) and n.func.id in HELPERS))): raise ValueError(f'not allowed in a rule: {ast.unparse(n)}')
-    return compile(tree, 'rule', 'eval')
-def test(expr, link): return bool(eval(compiled(expr), {'__builtins__': {}, **HELPERS, 'p': Obj(dec(link)['pattern'])}))
+    return compile(ast.fix_missing_locations(Dots().visit(tree)), 'rule', 'eval')
+def test(expr, link): return bool(eval(compiled(expr), {'__builtins__': {}, **HELPERS, '_setting': setting, 'p': Obj(dec(link)['pattern'])}))
 def walk(o, pre=''):
     for k, v in o.items():
         if isinstance(v, dict): yield from walk(v, pre + k + '.')
