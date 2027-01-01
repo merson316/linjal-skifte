@@ -149,7 +149,7 @@ foreach ($scale in 100, 125, 150, 175) {
     foreach ($turn in 0..12) {
         if ($turn) { 1..3 | ForEach-Object { [Screen]::mouse_event(0x800, 0, 0, -120, 0) } }
         Start-Sleep -Milliseconds 700
-        foreach ($kind in 0..60) {
+        foreach ($kind in 0..62) {
             $tile = [Screen]::Of([Screen]::GetDlgItem($scroller, 550 + $kind))
             if ($tile.Bottom -gt $view.Bottom -or $tile.Top -lt $view.Top -or $seen[$kind]) { continue }
             $seen[$kind] = $true
@@ -162,7 +162,7 @@ foreach ($scale in 100, 125, 150, 175) {
             $photo.Dispose()
         }
     }
-    Check ($seen.Count -eq 61 -and $blank.Count -eq 0) "its $($seen.Count) tiles have pictures at $scale% (blank: $blank)"
+    Check ($seen.Count -eq 63 -and $blank.Count -eq 0) "its $($seen.Count) tiles have pictures at $scale% (blank: $blank)"
     # Scrolling moves what's on the screen: it has to be as if all were painted again.
     $stale = @()
     foreach ($page in 401, 404, 400) {
