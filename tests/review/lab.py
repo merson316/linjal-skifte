@@ -92,13 +92,14 @@ def marks(name):
         if m['kind'] == k: M[m['n']] = m
     return [m for m in M.values() if m['mark'] != 'none']
 HELPERS = {'light': light, 'len': len, 'min': min, 'max': max, 'any': any, 'all': all, 'abs': abs, 'sum': sum, 'int': int}
-NODES = (ast.Expression, ast.BoolOp, ast.boolop, ast.UnaryOp, ast.unaryop, ast.Compare, ast.cmpop, ast.BinOp, ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Mod, ast.Constant,
+NODES = (ast.Expression, ast.BoolOp, ast.boolop, ast.UnaryOp, ast.unaryop, ast.Compare, ast.cmpop, ast.BinOp, ast.Add, ast.Sub, ast.Mult, ast.Div, ast.Mod, ast.Pow, ast.Constant,
          ast.Name, ast.expr_context, ast.Attribute, ast.Subscript, ast.Slice, ast.List, ast.Tuple, ast.IfExp, ast.Call, ast.GeneratorExp, ast.ListComp, ast.comprehension)
 def compiled(expr):
     """A rule comes from a reviewer that is a model, so nothing but sums and comparisons of settings gets through."""
     tree = ast.parse(expr.strip(), mode='eval')
     for n in ast.walk(tree):
         if (not isinstance(n, NODES) or (isinstance(n, ast.Attribute) and n.attr.startswith('_')) or (isinstance(n, ast.Name) and n.id.startswith('_'))
+                or (isinstance(n, ast.BinOp) and isinstance(n.op, ast.Pow) and not (isinstance(n.right, ast.Constant) and n.right.value in (2, 3)))
                 or (isinstance(n, ast.Call) and not (isinstance(n.func, ast.Name) and n.func.id in HELPERS))): raise ValueError(f'not allowed in a rule: {ast.unparse(n)}')
     return compile(tree, 'rule', 'eval')
 def test(expr, link): return bool(eval(compiled(expr), {'__builtins__': {}, **HELPERS, 'p': Obj(dec(link)['pattern'])}))
