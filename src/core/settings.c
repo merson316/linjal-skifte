@@ -40,6 +40,13 @@ bool settings_wants_dark(const Settings *s, bool windows_is_dark) {
 	return s->tone == TONE_DARK || (s->tone == TONE_MATCH && windows_is_dark);
 }
 
+/* The kinds that have colours of their own. */
+#define KINDS_WITH_OWN (ALL(KIND_COUNT) & ~(ALL(K_INDUSTRIAL) | (uint64_t)1 << K_GROWTH))
+
+bool settings_has_colors(const Settings *s) { return s->sets || s->made_up || s->own || s->accent; }
+
+bool settings_possible(const Settings *s) { return s->kinds && (settings_has_colors(s) || (s->its_own && s->kinds & KINDS_WITH_OWN)); }
+
 void settings_fix(Settings *s) {
 	Settings usual = settings_default();
 	if (!among(MINUTES, MINUTES_COUNT, s->wallpaper_minutes))
@@ -49,7 +56,7 @@ void settings_fix(Settings *s) {
 	s->sets &= usual.sets;
 	if (!s->kinds) s->kinds = usual.kinds;
 	s->own &= ALL_OWN;
-	if (!s->sets && !s->made_up && !s->own && !s->accent) s->sets = usual.sets;
+	if (!settings_possible(s)) s->sets = usual.sets;
 	for (int i = 0; i < 4; i++) {
 		for (int k = 0; k < OWN_COUNT; k++) s->own_colors[k][i] &= 0xffffff;
 		s->accent_colors[i] &= 0xffffff;
@@ -118,6 +125,7 @@ static bool fits(const Settings *s, uint64_t seed, Pattern *p) {
 	/* A kind's own colours stand in for a set's while no set is left out, or for any if that's wanted. What's chosen is still
 	 * looked at, so that these kinds come no more often than others. */
 	Pattern own = *p;
+	if (!settings_has_colors(s)) return own.set == SET_ITS_OWN;
 	if (own.set == SET_ITS_OWN) *p = pattern_in_set(seed);
 	bool others = s->made_up || s->own || s->accent;
 	int choice = others ? colors_of(s, seed) : p->set;

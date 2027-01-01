@@ -128,6 +128,30 @@ static void uses_a_kinds_own_colours(void) {
 	CHECK(!settings_look_alike(&s, &other) && !settings_default().its_own);
 }
 
+/* With no other colours chosen, only the kinds that have some of their own. */
+static void uses_only_kinds_own_colours(void) {
+	Settings s = settings_default();
+	s.sets = 0;
+	CHECK(!settings_possible(&s));
+	s.its_own = true;
+	settings_fix(&s);
+	CHECK(settings_possible(&s) && s.sets == 0);
+	uint64_t seen = 0, used, again;
+	for (uint32_t seed = 0; seed < 1500; seed++) {
+		Pattern p = settings_pick(&s, seed, &used);
+		CHECK(p.set == SET_ITS_OWN && same(settings_pick(&s, used, &again), p) && again == used);
+		seen |= (uint64_t)1 << p.kind;
+	}
+	for (int kind = 0; kind < KIND_COUNT; kind++) {
+		s.kinds = (uint64_t)1 << kind;
+		CHECK(settings_possible(&s) == (seen >> kind & 1)); /* or it would look for one for ever */
+		CHECK(settings_try(&s, kind, -1, 7, &used).kind == (enum Kind)kind);
+	}
+	s.kinds = (uint64_t)1 << K_WAVES;
+	settings_fix(&s);
+	CHECK(s.sets == (1u << SET_COUNT) - 1);
+}
+
 static void uses_own_colours(void) {
 	Settings s = settings_default();
 	s.sets = 1u << 5;
@@ -615,6 +639,7 @@ int main(void) {
 	picks_as_linjal_by_default();
 	picks_only_what_is_wanted();
 	makes_up_colours_among_the_sets();
+	uses_only_kinds_own_colours();
 	uses_own_colours();
 	uses_a_kinds_own_colours();
 	uses_the_accent_colours();

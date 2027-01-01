@@ -413,14 +413,8 @@ static bool is_changed(void) {
 		dialog.saver != dialog.saver_before;
 }
 
-/* There has to be something to draw, and something to draw it in. */
-static bool is_possible(void) {
-	const Settings *s = &dialog.settings;
-	return s->kinds && (s->sets || s->made_up || s->own || s->accent);
-}
-
 static void allow_save(void) {
-	enable(IDOK, is_possible() && (dialog.first_run || dialog.saver_old || is_changed()));
+	enable(IDOK, settings_possible(&dialog.settings) && (dialog.first_run || dialog.saver_old || is_changed()));
 }
 
 /* Only until the first save. Why nothing can be saved is said in the same place. */
@@ -432,7 +426,7 @@ static void show_startup_first(void) {
 /* After any choice: shows what comes of it. */
 static void show_choice(void) {
 	const Settings *s = &dialog.settings;
-	bool possible = is_possible();
+	bool possible = settings_possible(s);
 	allow_save();
 	enable(IDC_USE, possible && (dialog.first_run || dialog.started || FindWindowW(TRAY_CLASS, NULL)));
 	enable(IDC_ANOTHER, possible);
@@ -948,8 +942,7 @@ static void draw_slider_cards(Canvas *c) {
 static const wchar_t *why_not(void) {
 	const Settings *s = &dialog.settings;
 	if (!s->kinds) return L"Select at least one pattern.";
-	if (!s->sets && !s->made_up && !s->own && !s->accent) return L"Select at least one colour set.";
-	return NULL;
+	return settings_possible(s) ? NULL : s->its_own ? L"Select a colour set, or other patterns." : L"Select at least one colour set.";
 }
 
 static void paint(void) {
@@ -965,7 +958,9 @@ static void paint(void) {
 		draw_preview(&c);
 		canvas_text(&c, PAGES[dialog.page].name, (RECT){px(LEFT), px(16), px(LEFT + 260), px(54)},
 			dialog.title, p->text, ONE_LINE);
-		if (why_not()) canvas_text(&c, why_not(), (RECT){px(LEFT), px(HEIGHT - 50), px(LEFT + ACROSS - 240), px(HEIGHT - 18)},
+		const wchar_t *note = why_not();
+		if (!note && !dialog.first_run && !settings_has_colors(&dialog.settings)) note = L"Only patterns with their own colours.";
+		if (note) canvas_text(&c, note, (RECT){px(LEFT), px(HEIGHT - 50), px(LEFT + ACROSS - 240), px(HEIGHT - 18)},
 			dialog.small, p->text, ONE_LINE);
 		if (dialog.page == P_ADVANCED) draw_slider_cards(&c);
 		if (dialog.page == P_PATTERNS || dialog.page == P_COLORS || dialog.page == P_GALLERY) {
@@ -1698,10 +1693,8 @@ static bool apply(void) {
 
 /* Saves, and puts the preview on the desktop. */
 static void use_preview(void) {
-	const Settings *s = &dialog.settings;
-	if (!s->kinds || !(s->sets || s->made_up || s->own || s->accent)) {
-		say(dialog.window, L"Select at least one pattern and one colour set first.",
-			MB_ICONINFORMATION);
+	if (why_not()) {
+		say(dialog.window, why_not(), MB_ICONINFORMATION);
 		return;
 	}
 	if (!dialog.first_run && !FindWindowW(TRAY_CLASS, NULL)) {
@@ -1862,7 +1855,10 @@ static bool ticked(int id, bool on) {
 		}
 		else if (id == IDC_DESKTOPS) s->all_desktops = on;
 		else if (id == IDC_SAVER_SPAN) s->saver_span = on;
-		else if (id == IDC_ITS_OWN) s->its_own = on;
+		else if (id == IDC_ITS_OWN) {
+			s->its_own = on;
+			show_choice();
+		}
 		else if (id == IDC_UPDATES) s->updates = on;
 		else if (id == IDC_STARTUP || id == IDC_STARTUP_FIRST) {
 			dialog.startup = on;

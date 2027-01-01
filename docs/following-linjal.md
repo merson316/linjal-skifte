@@ -130,7 +130,8 @@ How a seed or a link is drawn is the same as ever.
 comparison was random until its pull request 9, so that browsers disagreed; now every one gives the same, and so does
 Skifte for new seeds and for links. `sorts_shards` in `src/core/pattern.h` keeps the old order for older seeds.
 
-**A pattern's own colours** (29 patterns have some) come while no colour set is left out, or always with "Always use patterns' own colours" (`its_own`).
+**A pattern's own colours** (32 patterns have some) come while no colour set is left out, or always with "Always use patterns' own colours" (`its_own`). With that on and no set
+chosen, only those patterns are drawn: `KINDS_WITH_OWN` in `src/core/settings.c` has them, and a test checks it.
 
 ## Reviewing a new pattern
 

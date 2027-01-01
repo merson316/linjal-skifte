@@ -89,6 +89,11 @@ extern const int FAVOURITES_PERCENT[FAVOURITES_CHOICES]; /* of the changes that 
 
 Settings settings_default(void);
 
+/* Whether any colours are chosen, other than those that kinds have for themselves. */
+bool settings_has_colors(const Settings *settings);
+/* Whether there's something to draw, and colours to draw it in. With none chosen but kinds' own, only the kinds that have some are drawn. */
+bool settings_possible(const Settings *settings);
+
 /* Puts back the default of whatever can't be so, as when the file was changed by hand. */
 /* Whether patterns are to be dark, if they're to be either. */
 bool settings_wants_dark(const Settings *settings, bool windows_is_dark);
