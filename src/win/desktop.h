@@ -29,14 +29,14 @@ enum Render {
 	                  * that the user has chosen since are left alone */
 };
 
-/* Draws and sets a wallpaper for each monitor. True if any was set; the others keep theirs. With a
- * seed, which only goes with RENDER_NEXT, that pattern is drawn on every monitor. */
 /* From here on only for the monitor with this key (store_key). It has to stay in memory. */
 void desktop_only_on(const wchar_t *key);
 
 /* One picture across all monitors with the next RENDER_NEXT, whatever the settings say. */
 void desktop_across(void);
 
+/* Draws and sets a wallpaper for each monitor. True if any was set; the others keep theirs. With a
+ * seed, which only goes with RENDER_NEXT, that pattern is drawn on every monitor. */
 bool desktop_render(enum Render what, const uint64_t *wanted);
 
 /* Gives the virtual desktop that's shown now the pictures that the monitors were last given, in place of

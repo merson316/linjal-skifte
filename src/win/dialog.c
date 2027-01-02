@@ -1015,6 +1015,7 @@ static void draw_big(Canvas *c, int number, int x, int y, int w, int h, bool any
 	if (picture && dialog.sizes[number].cx == size.cx && dialog.sizes[number].cy == size.cy)
 		canvas_picture(c, picture, x, y, size.cx, size.cy, px(8));
 	else canvas_round(c, x, y, size.cx, size.cy, px(8), dialog.colors.card);
+	if (!any) icon(c, 0xe7f4, (RECT){x, y, x + size.cx, y + size.cy}, dialog.icons, dialog.colors.faint); /* a monitor */
 	canvas_ring(c, x, y, size.cx, size.cy, px(8), 1, dialog.colors.border);
 }
 
