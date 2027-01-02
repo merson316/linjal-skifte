@@ -565,37 +565,14 @@ static void tell_left_alone(int count, bool any_other) {
 	if (tray) PostMessageW(tray, TRAY_TOLD, TOLD_LEFT_ALONE, any_other);
 }
 
-typedef struct {
-	RECT at;
-	Screen screen;
-} Placed;
-
 static int by_place(const void *a, const void *b) {
 	const RECT *one = &((const Placed *)a)->at, *other = &((const Placed *)b)->at;
 	return one->left != other->left ? (one->left > other->left) - (one->left < other->left) :
 		(one->top > other->top) - (one->top < other->top);
 }
 
-/* Notes what each monitor shows, from left to right, for the tray's menu. All alike are noted as one. */
-static void note_screens(IDesktopWallpaper *desktop, const Settings *settings, wchar_t **monitors, int count) {
-	Placed placed[SCREENS_MOST];
-	Screen screens[SCREENS_MOST];
-	uint64_t first = 0;
-	int n = 0;
-	bool alike = true;
-	for (int i = 0; i < count && n < SCREENS_MOST; i++) {
-		uint64_t seed;
-		if (!shows_ours(desktop, monitors[i]) || !store_seed(monitors[i], &seed)) continue;
-		Settings own = *settings;
-		store_accent(monitors[i], own.accent_colors);
-		Pattern p = store_pick(&own, seed, &seed);
-		if (n == 0) first = seed;
-		alike &= seeds_alike(seed, first);
-		Placed *one = &placed[n++];
-		one->screen = (Screen){.kind = (int)p.kind, .set = p.set};
-		store_key(monitors[i], one->screen.key);
-		IDesktopWallpaper_GetMonitorRECT(desktop, monitors[i], &one->at);
-	}
+/* Puts monitors in order, from left to right, and says where each is. */
+static void arrange(Placed *placed, int n) {
 	qsort(placed, (size_t)n, sizeof *placed, by_place);
 	/* One above the other, if they're as far across. */
 	bool stacked = n == 2 && placed[0].at.right > placed[1].at.left + (placed[1].at.right - placed[1].at.left) / 2;
@@ -604,13 +581,75 @@ static void note_screens(IDesktopWallpaper *desktop, const Settings *settings, w
 		placed[0] = placed[1];
 		placed[1] = kept;
 	}
-	if (alike && n > 1) n = 1;
-	for (int i = 0; i < n; i++) {
-		screens[i] = placed[i].screen;
-		screens[i].place = n == 1 ? PLACE_ONLY : stacked ? (i ? PLACE_BOTTOM : PLACE_TOP) :
+	for (int i = 0; i < n; i++)
+		placed[i].screen.place = n == 1 ? PLACE_ONLY : stacked ? (i ? PLACE_BOTTOM : PLACE_TOP) :
 			n > 3 ? PLACE_NUMBERED + i : i == 0 ? PLACE_LEFT : i == n - 1 ? PLACE_RIGHT : PLACE_MIDDLE;
+}
+
+/* A monitor and what it shows. */
+static Placed placed_of(IDesktopWallpaper *desktop, const Settings *settings, const wchar_t *monitor) {
+	Placed one = {.ours = shows_ours(desktop, monitor) && store_seed(monitor, &one.seed)};
+	store_key(monitor, one.screen.key);
+	IDesktopWallpaper_GetMonitorRECT(desktop, monitor, &one.at);
+	if (!one.ours) return one;
+	Settings own = *settings;
+	store_accent(monitor, own.accent_colors);
+	memcpy(one.accent, own.accent_colors, sizeof one.accent);
+	Pattern p = store_pick(&own, one.seed, &one.seed);
+	if (!seed_is_link(one.seed)) one.seed = seed_exact(one.seed, p.set);
+	one.screen.kind = (int)p.kind;
+	one.screen.set = p.set;
+	uint64_t before;
+	one.screen.any_before = store_seed_before(monitor, &before);
+	return one;
+}
+
+/* Notes what each monitor shows, for the tray's menu. All alike are noted as one. */
+static void note_screens(IDesktopWallpaper *desktop, const Settings *settings, wchar_t **monitors, int count) {
+	Placed placed[SCREENS_MOST];
+	Screen screens[SCREENS_MOST];
+	int n = 0;
+	bool alike = true;
+	for (int i = 0; i < count && n < SCREENS_MOST; i++) {
+		placed[n] = placed_of(desktop, settings, monitors[i]);
+		if (!placed[n].ours) continue;
+		alike &= seeds_alike(placed[n].seed, placed[0].seed);
+		n++;
 	}
+	arrange(placed, n);
+	if (alike && n > 1) n = 1, placed[0].screen.place = PLACE_ONLY;
+	for (int i = 0; i < n; i++) screens[i] = placed[i].screen;
 	store_set_screens(screens, n);
+}
+
+static bool across;
+
+void desktop_across(void) { across = true; }
+
+/* Whether the last one went across all monitors though the settings have one for each. */
+static bool is_across(void) {
+	wchar_t text[PATH_ROOM];
+	store_get(L"state", L"across", text);
+	return *text != 0;
+}
+
+bool desktop_look(Desk *desk) {
+	IDesktopWallpaper *desktop = open_desktop();
+	*desk = (Desk){0};
+	if (!desktop) return false;
+	Settings settings = store_load();
+	wchar_t *monitors[MOST_MONITORS], *attached[MOST_MONITORS];
+	int all = monitors_of(desktop, monitors), count = 0;
+	for (int i = 0; i < all; i++)
+		if (count < SCREENS_MOST && is_attached(desktop, monitors[i])) attached[count++] = monitors[i];
+	for (int i = 0; i < count; i++) desk->list[i] = placed_of(desktop, &settings, attached[i]);
+	arrange(desk->list, count);
+	desk->count = count;
+	desk->can_span = count > 1 && box_of(desktop, attached, count, &desk->all);
+	desk->spanned = desk->can_span && (settings.span || is_across());
+	for (int i = 0; i < all; i++) com_free(monitors[i]);
+	IDesktopWallpaper_Release(desktop);
+	return count > 0;
 }
 
 bool desktop_render(enum Render what, const uint64_t *wanted) {
@@ -641,7 +680,8 @@ bool desktop_render(enum Render what, const uint64_t *wanted) {
 		/* What the other monitors keep. */
 		for (int i = 0; only_on && i < attached_count; i++)
 			if (!is_for(attached[i]) && store_seed(attached[i], &chosen[others])) others++;
-		bool for_all = settings.one_for_all && !only_on, given = false, forward = false;
+		const bool spans = settings.span || (what == RENDER_SAME ? is_across() : across);
+		bool for_all = (settings.one_for_all || spans) && !only_on, given = false, forward = false;
 		uint64_t ahead;
 		for (int i = 0; what == RENDER_FORWARD && i < count; i++) forward |= store_ahead(monitors[i], &ahead, false);
 		if (what == RENDER_FORWARD) what = RENDER_NEXT;
@@ -657,7 +697,7 @@ bool desktop_render(enum Render what, const uint64_t *wanted) {
 		} else if (for_all) {
 			for_all = seed_for_all(desktop, monitors, count, what, &seed);
 		}
-		Whole whole = {0}, *one = settings.span && count > 1 && count == attached_count && for_all ? &whole : NULL;
+		Whole whole = {0}, *one = spans && count > 1 && count == attached_count && for_all ? &whole : NULL;
 		if (one) {
 			Look look = look_now(&settings);
 			whole.pattern = store_pick(&settings, seed, &whole.seed);
@@ -671,6 +711,7 @@ bool desktop_render(enum Render what, const uint64_t *wanted) {
 			any |= draw_monitor(desktop, &settings, monitors[i], i, what, seed, for_all, one);
 		}
 		free(whole.pixels);
+		if (what != RENDER_SAME) store_set(L"state", L"across", one && !settings.span ? L"1" : NULL);
 		tidy(desktop, all, all_count, L"wall-*.png", false);
 		if (settings.night_dims) {
 			SYSTEMTIME now;
@@ -775,10 +816,15 @@ static void give_shape(Shown *shown, int shape) {
 	if (shape == SAVE_PHONE) shown->w = PHONE_W, shown->h = PHONE_H, shown->side = PHONE_SIDE;
 }
 
-/* A pattern that needn't be on the desktop, as the main monitor would have it. */
+static SIZE for_screen;
+
+void desktop_for_screen(int w, int h) { for_screen = (SIZE){w, h}; }
+
+/* A pattern that needn't be on the desktop, as the main monitor would have it, or another that was named. */
 static int one_shown(Shown shown[], uint64_t seed, int shape) {
 	Settings settings = store_shared();
 	*shown = (Shown){.w = GetSystemMetrics(SM_CXSCREEN), .h = GetSystemMetrics(SM_CYSCREEN), .percent = settings.look.size, .main = true};
+	if (for_screen.cx > 0 && for_screen.cy > 0) shown->w = for_screen.cx, shown->h = for_screen.cy;
 	shown->pattern = store_pick(&settings, seed, &shown->seed);
 	look_colors(&shown->pattern, &settings.look);
 	give_shape(shown, shape);
@@ -812,7 +858,7 @@ static int all_shown(Shown shown[MOST_MONITORS], int shape) {
 	}
 	/* One picture across all of them is as large as they are together. */
 	RECT box;
-	if (settings.span && !only_on && monitor_count > 1 && count && shape == SAVE_AS_MONITOR && box_of(desktop, monitors, monitor_count, &box)) {
+	if ((settings.span || is_across()) && !only_on && monitor_count > 1 && count && shape == SAVE_AS_MONITOR && box_of(desktop, monitors, monitor_count, &box)) {
 		shown[0].w = box.right - box.left;
 		shown[0].h = box.bottom - box.top;
 		count = 1;

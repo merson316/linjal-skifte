@@ -165,7 +165,12 @@ foreach ($scale in 100, 125, 150, 175) {
     Check ($seen.Count -eq 64 -and $blank.Count -eq 0) "its $($seen.Count) tiles have pictures at $scale% (blank: $blank)"
     # Scrolling moves what's on the screen: it has to be as if all were painted again.
     $stale = @()
-    foreach ($page in 401, 404, 400) {
+    $null = [Screen]::PostMessage((Dialog), 0x111, 402, 0)
+    Start-Sleep 1
+    $photo = [Screen]::Take($window)
+    $photo.Save("$pictures\create-$scale.png")
+    $photo.Dispose()
+    foreach ($page in 401, 405, 400) {
         $null = [Screen]::PostMessage((Dialog), 0x111, $page, 0)
         Start-Sleep -Milliseconds 300
         if ($page -eq 401) {

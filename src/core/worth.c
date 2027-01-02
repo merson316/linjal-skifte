@@ -225,6 +225,20 @@ Pattern settings_pick_good(const Settings *settings, uint64_t seed, const uint64
 	return pick_good(&(Wish){.settings = settings, .others = others, .count = count}, seed, screen_w, screen_h, used);
 }
 
+#define OWN_TRIES 8 /* most seeds of a kind with colours of its own give them, but not all */
+
+Pattern settings_make(const Settings *settings, int kind, int set, uint64_t seed, const Recent *recent, int screen_w, int screen_h,
+	uint64_t *used) {
+	const Settings s = settings_for_making(settings, kind, set);
+	Pattern p;
+	for (int i = 0; i < OWN_TRIES; i++) {
+		p = settings_pick_good(&s, seed + (uint64_t)i * 7919, recent->seeds, kind < 0 && set < 0 ? recent->count : 0, screen_w, screen_h, used);
+		if (set != SET_ITS_OWN || p.set == set) break;
+	}
+	*used = seed_exact(*used, p.set);
+	return p;
+}
+
 Pattern settings_try_good(const Settings *settings, int kind, int set, uint64_t seed, int screen_w, int screen_h,
 	uint64_t *used) {
 	return pick_good(&(Wish){.settings = settings, .kind = kind, .set = set}, seed, screen_w, screen_h, used);

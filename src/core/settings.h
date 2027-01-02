@@ -138,10 +138,10 @@ Pattern settings_pick_like(const Settings *settings, int kind, int set, uint64_t
  * exact. Colours that seeds can't give, or -1, are any of those chosen. */
 Pattern settings_try(const Settings *settings, int kind, int set, uint64_t seed, uint64_t *used);
 
-/* The settings to pick another with, after a pattern of this kind and set: of the same kind in any of the colours chosen, or else
- * in the same colours and of any kind chosen. It's not the same again if there's something else. Colours that can't be
- * chosen, as a kind's own, are then any of those chosen. */
-Settings settings_for_another(const Settings *settings, int kind, int set, bool same_kind);
+/* Whether a kind has colours of its own. */
+bool kind_has_own(int kind);
+/* The settings to make a pattern with, whatever is chosen in them: of this kind and in these colours, or -1 for any there are. */
+Settings settings_for_making(const Settings *settings, int kind, int set);
 
 /* A seed that stands for a link's pattern, kept by its number elsewhere. */
 #define SEED_LINK ((uint64_t)0xff << 48)

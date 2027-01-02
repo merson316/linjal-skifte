@@ -56,6 +56,11 @@ static void gives_what_there_is(void) {
 	for (int i = 0; i < 4; i++) s.own_colors[0][i] = 0x204060;
 	uint64_t used, none = 0;
 	CHECK(settings_pick_good(&s, 5, &none, 0, 1920, 1080, &used).set == SET_OWN);
+	for (uint32_t i = 0; i < 12; i++) {
+		const Recent recent = {0};
+		Pattern made = settings_make(&s, i % 2 ? K_SASHIKO : -1, SET_ITS_OWN, i, &recent, 1080, 2340, &used);
+		CHECK(made.set == SET_ITS_OWN && (i % 2 == 0 || made.kind == K_SASHIKO) && seed_set_of(used) == SET_ITS_OWN);
+	}
 	CHECK(settings_try_good(&s, K_RINGS, 3, 5, 1080, 1920, &used).kind == K_RINGS);
 	Pattern p = settings_pick(&s, 5, &used);
 	CHECK(pattern_worth(&p, 100, 0, 0) == 1 && pattern_worth(&p, 200, 30000, 10) >= 0);

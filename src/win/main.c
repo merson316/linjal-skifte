@@ -3,12 +3,14 @@
  *   (nothing)                        the tray, or settings if the file is a .scr
  *   --at-sign-in                     the tray, without a word about it
  *   --render next [seed]             draws and sets the wallpapers, then ends
+ *   --render across seed             the same, as one picture across all monitors
  *   --render previous | forward | due | same
  *                                            draws and sets the wallpapers, then ends
  *   --render-file seed w h file      draws one PNG
  *   ... --on key                     only for one monitor: with --render next, forward or previous, --save, --link,
  *                                    --copy and --favourite
  *   --save [seed]                    saves what's on the desktop, or a seed's pattern, as large pictures
+ *   ... seed process w h             of a seed, by what that process shares, for a screen of this size
  *   --link [seed]                    copies links to it
  *   --copy [seed]                    copies the picture itself
  *   --same-desktop                   gives the virtual desktop that's shown now the same as the others
@@ -187,16 +189,18 @@ static int run(HINSTANCE instance, int count, wchar_t **words) {
 		if (is(words[1], L"forward")) return render(RENDER_FORWARD, NULL);
 		if (is(words[1], L"same")) return render(RENDER_SAME, NULL);
 	}
-	if (is(words[0], L"--render") && count == 3 && is(words[1], L"next")) {
+	if (is(words[0], L"--render") && count == 3 && (is(words[1], L"next") || is(words[1], L"across"))) {
+		if (is(words[1], L"across")) desktop_across();
 		uint64_t seed = _wcstoui64(words[2], NULL, 10);
 		return render(RENDER_NEXT, &seed);
 	}
 	if (is(words[0], L"--self-test") && count == 2) return self_test(words[1]);
 	if (is(words[0], L"--settings") && count == 1) return dialog_run(instance, NULL);
 	/* Of what's on the desktop, or of a seed, as from the settings window, which shares what's chosen there. */
-	if ((is(words[0], L"--save") || is(words[0], L"--link") || is(words[0], L"--copy")) && count <= 3) {
+	if ((is(words[0], L"--save") || is(words[0], L"--link") || is(words[0], L"--copy")) && (count <= 3 || count == 5)) {
 		uint64_t number = count >= 2 ? _wcstoui64(words[1], NULL, 10) : 0, *seed = count >= 2 ? &number : NULL;
-		if (count == 3) store_use_shared(wcstoul(words[2], NULL, 10));
+		if (count >= 3) store_use_shared(wcstoul(words[2], NULL, 10));
+		if (count == 5) desktop_for_screen(_wtoi(words[3]), _wtoi(words[4]));
 		return is(words[0], L"--save") ? save_pictures(seed) : is(words[0], L"--link") ? copy_links(seed) : copy_picture(seed);
 	}
 	if (is(words[0], L"--same-desktop") && count == 1) return same_desktop();

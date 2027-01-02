@@ -233,16 +233,19 @@ static void watch_desktops(void) {
 
 static bool is_new(enum Render what) { return what != RENDER_SAME && what != RENDER_PREVIOUS; }
 
+#define ACROSS L"across" /* in place of a monitor's key */
+
 static void render(enum Render what) {
 	if (tray.drawing) return;
 	wchar_t words[80];
+	const bool across = wcscmp(tray.on, ACROSS) == 0;
 	if (what == RENDER_NEXT && tray.has_seed)
-		_snwprintf(words, ARRAYSIZE(words), L"--render next %I64u", (unsigned long long)tray.seed);
+		_snwprintf(words, ARRAYSIZE(words), across ? L"--render across %I64u" : L"--render next %I64u", (unsigned long long)tray.seed);
 	else wcscpy(words, what == RENDER_SAME ? L"--render same" :
 		what == RENDER_PREVIOUS ? L"--render previous" :
 		what == RENDER_DUE ? L"--render due" :
 		what == RENDER_FORWARD ? L"--render forward" : L"--render next");
-	if (what != RENDER_SAME && what != RENDER_DUE && *tray.on) {
+	if (what != RENDER_SAME && what != RENDER_DUE && *tray.on && !across) {
 		wcscat(words, L" --on ");
 		wcscat(words, tray.on);
 	}
@@ -430,17 +433,22 @@ static bool untick(Settings *s, const Screen *one, bool kind) {
 	return was && settings_possible(s);
 }
 
+void name_place(int place, wchar_t name[24]) {
+	static const wchar_t *const places[PLACE_NUMBERED] = {L"", L"Left", L"Right", L"Middle", L"Top", L"Bottom"};
+	if (place < PLACE_NUMBERED) wcscpy(name, places[place]);
+	else _snwprintf(name, 24, L"Monitor %d", place - PLACE_NUMBERED + 1);
+}
+
 /* A menu of its own for each monitor that shows something else, named by what that is. */
 static void add_screens(HMENU menu) {
-	static const wchar_t *const places[PLACE_NUMBERED] = {L"", L"Left:  ", L"Right:  ", L"Middle:  ", L"Top:  ", L"Bottom:  "};
 	tray.screen_count = store_screens(tray.screens);
 	for (int i = 0; i < tray.screen_count; i++) {
 		const Screen *one = &tray.screens[i];
 		wchar_t text[96], place[24];
 		UINT_PTR base = (UINT_PTR)(MENU_SCREEN + i * 10);
 		HMENU own = CreatePopupMenu();
-		if (one->place >= PLACE_NUMBERED) _snwprintf(place, ARRAYSIZE(place), L"Monitor %d:  ", one->place - PLACE_NUMBERED + 1);
-		else wcscpy(place, places[one->place]);
+		name_place(one->place, place);
+		if (*place) wcscat(place, L":  ");
 		/* With the same on all, the menu itself is for it. */
 		if (one->place != PLACE_ONLY) {
 			AppendMenuW(own, MF_STRING, base + ON_NEXT, L"&Next wallpaper");
@@ -618,7 +626,14 @@ static void clicked(UINT message) {
 	choose(MENU_NEXT);
 }
 
+/* A monitor's key from a number, which is how messages have it; 0 is none. */
+static void key_of(uint64_t number, wchar_t key[SCREEN_KEY]) {
+	key[0] = 0;
+	if (number) _snwprintf(key, SCREEN_KEY, L"%016I64x", (unsigned long long)number);
+}
+
 static LRESULT CALLBACK on_message(HWND window, UINT message, WPARAM w, LPARAM l) {
+	wchar_t key[SCREEN_KEY];
 	switch (message) {
 	case WM_TIMER:
 		if (w == TIMER_SETTLE) {
@@ -650,7 +665,14 @@ static LRESULT CALLBACK on_message(HWND window, UINT message, WPARAM w, LPARAM l
 		show_icon(NIM_MODIFY);
 		take_hotkey();
 		wait_for_night();
-		ask(RENDER_NEXT, w ? &(uint64_t){(uint64_t)l} : NULL);
+		key_of(w > NEXT_ACROSS ? w : 0, key);
+		ask_on(RENDER_NEXT, w ? &(uint64_t){(uint64_t)l} : NULL, w == NEXT_ACROSS ? ACROSS : key);
+		plan();
+		return 0;
+	case TRAY_ASK:
+		tray.told_moved = false;
+		key_of((uint64_t)l, key);
+		ask_on((enum Render)w, NULL, key);
 		plan();
 		return 0;
 	case TRAY_COPIED: tell_copied((int)w); return 0;

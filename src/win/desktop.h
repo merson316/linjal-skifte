@@ -3,6 +3,9 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "app.h"
+#include "store.h"
+
 /* The wallpaper. All but desktop_is_busy need com_start first. */
 
 /* Keeps what's on the desktop now, so that Remove can put it back. After the first time what's there
@@ -31,15 +34,39 @@ enum Render {
 /* From here on only for the monitor with this key (store_key). It has to stay in memory. */
 void desktop_only_on(const wchar_t *key);
 
+/* One picture across all monitors with the next RENDER_NEXT, whatever the settings say. */
+void desktop_across(void);
+
 bool desktop_render(enum Render what, const uint64_t *wanted);
 
 /* Gives the virtual desktop that's shown now the pictures that the monitors were last given, in place of
  * any others there. Takes about a second, as it looks more than once. */
 void desktop_same_here(void);
 
+/* A monitor that's there now, and what it shows if that's Skifte's. */
+typedef struct {
+	RECT at;
+	Screen screen;
+	bool ours;
+	uint64_t seed; /* exact */
+	uint32_t accent[4];
+} Placed;
+typedef struct {
+	Placed list[SCREENS_MOST]; /* from left to right */
+	int count;
+	RECT all;       /* the box round them */
+	bool can_span;  /* whether one picture can go across them */
+	bool spanned;   /* and does */
+} Desk;
+/* False if Windows doesn't say. */
+bool desktop_look(Desk *desk);
+
 /* What the main monitor shows, if it's Skifte's, and the accent colours it was drawn with, which stay
  * if they aren't known. */
 bool desktop_main_seed(uint64_t *seed, uint32_t accent[4]);
+
+/* How large the screen is that a seed's pattern is saved or copied for, if that's not the main monitor. */
+void desktop_for_screen(int w, int h);
 
 /* These are for what's on the desktop, or for the pattern of a seed if there's one. */
 

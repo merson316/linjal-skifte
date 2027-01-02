@@ -21,7 +21,8 @@ for a new version once a week, which you can turn off, and when you open a short
   one monitor at a time. All virtual desktops can share the same wallpaper.
 - **Favourites:** save the ones you like and have them shown again.
 - **Screensaver and lock screen:** both optional.
-- **Save and share:** right-click the preview or any picture in the gallery to save it in 8K or phone size, copy it, or copy a link that opens it on
+- **Create:** make wallpapers of any pattern in any colours, for one monitor, all of them or a phone.
+- **Save and share:** right-click any picture in the settings to save it, copy it, or copy a link that opens it on
   [Linjal](https://linjal.app/patterns). Links copied from Linjal open in Skifte too, without animation, margins, borders or finishes.
 - **Easy to remove:** Remove restores your previous wallpaper, lock screen and screensaver.
 
@@ -34,9 +35,9 @@ for a new version once a week, which you can turn off, and when you open a short
 3. Choose your patterns and colours, and press Save.
 
 Skifte runs in the notification area. Click its icon for the next wallpaper, or right-click it for more
-options. In the settings, click a pattern or colour set to preview it, and tick the ones you want to use.
-**Another** shows the same pattern in other colours on the Patterns page, other patterns in the same colours on the Colours
-page, and a new version of the preview elsewhere. **Random** shows any of the ones you've ticked.
+options. In the settings, click the patterns and colours you want to use. The top left shows what's on the desktop: with
+several monitors, click it for the next one. On the **Create** page you can make a wallpaper yourself: choose a pattern, colours and
+what it's for, press **Generate** until you like it, and set it or save it.
 
 The program isn't code-signed, so Windows may warn that its publisher is unknown. The release lists
 the file's SHA-256 checksum. From version 1.5, you can also check that GitHub built the file from this code:

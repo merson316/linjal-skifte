@@ -240,16 +240,21 @@ static bool only_set(Settings *s, int set) {
 	return true;
 }
 
-Settings settings_for_another(const Settings *settings, int kind, int set, bool same_kind) {
+/* These are all that have any. */
+bool kind_has_own(int kind) { return kind >= K_INDUSTRIAL && kind != K_GROWTH; }
+
+Settings settings_for_making(const Settings *settings, int kind, int set) {
 	Settings s = *settings;
-	const uint64_t shown = (uint64_t)1 << kind;
-	if (same_kind) s.kinds = shown;
-	else only_set(&s, set);
-	Settings others = s;
-	if (!same_kind) others.kinds &= ~shown;
-	else if (s.sets != ALL(SET_COUNT)) settings_use(&others, set, false); /* or kinds' own colours would go with it */
-	if (settings_possible(&others)) return others;
-	if (!s.kinds) s.kinds = shown;
+	s.tone = TONE_OFF;
+	s.kinds = kind < 0 ? ALL(KIND_COUNT) : (uint64_t)1 << kind;
+	if (only_set(&s, set)) return s;
+	const bool any = set != SET_ITS_OWN;
+	s.sets = any ? ALL(SET_COUNT) : 0;
+	s.own = any ? ALL_OWN : 0;
+	s.made_up = s.accent = any;
+	s.its_own = !any;
+	for (int i = 0; kind < 0 && !any && i < KIND_COUNT; i++)
+		if (!kind_has_own(i)) s.kinds &= ~((uint64_t)1 << i);
 	return s;
 }
 
