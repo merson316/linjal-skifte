@@ -942,7 +942,7 @@ static void draw_slider_cards(Canvas *c) {
 static const wchar_t *why_not(void) {
 	const Settings *s = &dialog.settings;
 	if (!s->kinds) return L"Select at least one pattern.";
-	return settings_possible(s) ? NULL : s->its_own ? L"Select a colour set, or other patterns." : L"Select at least one colour set.";
+	return settings_possible(s) ? NULL : L"Select at least one colour set.";
 }
 
 static void paint(void) {
@@ -959,7 +959,7 @@ static void paint(void) {
 		canvas_text(&c, PAGES[dialog.page].name, (RECT){px(LEFT), px(16), px(LEFT + 260), px(54)},
 			dialog.title, p->text, ONE_LINE);
 		const wchar_t *note = why_not();
-		if (!note && !dialog.first_run && !settings_has_colors(&dialog.settings)) note = L"Only patterns with their own colours.";
+		if (!note && !dialog.first_run && !settings_has_colors(&dialog.settings)) note = L"Other patterns use a random set.";
 		if (note) canvas_text(&c, note, (RECT){px(LEFT), px(HEIGHT - 50), px(LEFT + ACROSS - 240), px(HEIGHT - 18)},
 			dialog.small, p->text, ONE_LINE);
 		if (dialog.page == P_ADVANCED) draw_slider_cards(&c);
@@ -1786,6 +1786,23 @@ static void try_in_preview(int kind, int set) {
 	show_choice();
 }
 
+/* Another in the preview: on the page of patterns the same one in other colours, and on that of colours another in the same. */
+static void try_another(void) {
+	const Pattern *shown = &dialog.shown;
+	if (dialog.page != P_PATTERNS && dialog.page != P_COLORS) {
+		try_in_preview(shown->kind, shown->set);
+		return;
+	}
+	Settings s = settings_for_another(&dialog.settings, shown->kind, shown->set, dialog.page == P_PATTERNS);
+	if (dialog.page == P_COLORS) s.tone = TONE_OFF; /* the colours are the user's choice */
+	remember();
+	uint64_t used;
+	Pattern p = settings_pick_good(&s, store_new_seed(), dialog.recent.seeds, 0, GetSystemMetrics(SM_CXSCREEN),
+		GetSystemMetrics(SM_CYSCREEN), &used);
+	dialog.seed = seed_exact(used, p.set);
+	show_choice();
+}
+
 /* After the user's own colours were changed: they're used from now on, and shown. */
 static void own_changed(void) {
 	int set = set_of_own(dialog.own);
@@ -2170,7 +2187,7 @@ static void command(int id) {
 			GetSystemMetrics(SM_CYSCREEN), &dialog.seed);
 		show_choice();
 		return;
-	case IDC_LIKE: try_in_preview(dialog.shown.kind, dialog.shown.set); return;
+	case IDC_LIKE: try_another(); return;
 	case IDC_USUAL: s->look = usual.look; break;
 	default: return;
 	}

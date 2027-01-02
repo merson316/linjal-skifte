@@ -664,6 +664,12 @@ $null = [Native]::PostMessage((Dialog), 0x111, 665, 0) # and on Rust Belt's
 Start-Sleep 1
 $null = [Native]::PostMessage((Dialog), 0x111, 128, 0) # Another
 Start-Sleep 1
+Photo (Dialog) 'another-pattern.png'
+$null = [Native]::PostMessage((Dialog), 0x111, 400, 0)
+$null = [Native]::PostMessage((Dialog), 0x111, 128, 0) # and of the same pattern
+Start-Sleep 1
+Photo (Dialog) 'another-colours.png'
+$null = [Native]::PostMessage((Dialog), 0x111, 401, 0)
 $null = [Native]::PostMessage((Dialog), 0x111, 571, 0)
 Start-Sleep 1
 $last = Changed

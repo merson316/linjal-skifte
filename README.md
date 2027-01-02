@@ -35,7 +35,8 @@ for a new version once a week, which you can turn off, and when you open a short
 
 Skifte runs in the notification area. Click its icon for the next wallpaper, or right-click it for more
 options. In the settings, click a pattern or colour set to preview it, and tick the ones you want to use.
-**Another** shows a new version of the preview, and **Random** shows any of the ones you've ticked.
+**Another** shows the same pattern in other colours on the Patterns page, other patterns in the same colours on the Colours
+page, and a new version of the preview elsewhere. **Random** shows any of the ones you've ticked.
 
 The program isn't code-signed, so Windows may warn that its publisher is unknown. The release lists
 the file's SHA-256 checksum. From version 1.5, you can also check that GitHub built the file from this code:

@@ -52,13 +52,14 @@ signed: choose "More info", then "Run anyway".
 - [ ] After an update from 1.3 with every pattern ticked, Heat map and Dither are ticked, and marked New until
       they're tried.
 - [ ] Under Colours, leave only one set ticked, turn on "Always use patterns' own colours" and save. Random shows Map and City in colours of
-      their own, and patterns without any in the set's. Clear the sets too: it can be saved, says "Only patterns with their own colours.", and shows no others.
+      their own, and patterns without any in the set's. Clear the sets too: it can be saved, says "Other patterns use a random set.", and patterns without any of their own come in any set.
 - [ ] Under Colours, click "Your colours 2", then "Get colours from a picture..." and choose a photo. The four swatches
       and the tile get its colours, and the first palette stays.
 - [ ] Right-click the preview with a brightness that isn't saved, and choose Save picture: it's as bright as the preview.
 - [ ] Right-click a picture in the gallery. Save picture, Copy picture and Copy link are for that one, not the wallpaper.
 - [ ] Set Windows' text size (Accessibility) to 150%. The whole window grows, up to what the screen has room for.
-- [ ] Another shows a new take on the preview's pattern; Random, any of the ticked ones.
+- [ ] Another under Patterns shows the same pattern in any of the ticked colours; under Colours, any of the ticked patterns in the same
+      colours; on other pages, a new take on both. Random shows any of the ticked ones.
 - [ ] Scroll the patterns with the wheel, by dragging the thin bar and with Tab. Nothing is clicked by
       scrolling, and the tick's corner looks right when the mouse is over it.
 - [ ] Copy a short link (linjal.app/p/…) on Linjal, and choose Open copied Linjal link. Its pattern
