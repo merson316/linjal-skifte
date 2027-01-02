@@ -26,8 +26,10 @@
 #define PICTURE (WM_APP + 1) /* one is drawn: what it is (Drawn), and the pixels to keep or free */
 #define LINK_OPENED (WM_APP + 3) /* what came of it, one of enum Copied */
 #define PREVIEW KIND_COUNT   /* its number; the kinds' own come first */
+#define DESKTOP (PREVIEW + 1) /* what's on it */
+#define BIG_COUNT 2
 #define RECENT_SHOWN LATELY_MOST
-#define GALLERY (PREVIEW + 1) /* the first of the gallery's: the recent ones, then the favourites */
+#define GALLERY (PREVIEW + BIG_COUNT) /* the first of the gallery's: the recent ones, then the favourites */
 #define GALLERY_COUNT (RECENT_SHOWN + FAVOURITES_MOST)
 #define PICTURE_COUNT (GALLERY + GALLERY_COUNT)
 
@@ -35,10 +37,13 @@
 enum {
 	WIDTH = 860, HEIGHT = 584, RAIL = 340,
 	LEFT = RAIL + 24, ACROSS = WIDTH - LEFT - 24, /* of a page */
-	PREVIEW_W = 308, PREVIEW_H = 173,
+	DESK_W = 308, DESK_H = 173, /* what's on the desktop */
+	PREVIEW_Y = 60, PREVIEW_W = ACROSS, PREVIEW_H = 266, UNDER_Y = PREVIEW_Y + PREVIEW_H + 4,
+	DROP_W = (ACROSS - 8) / 2, DROP_H = 52, DROP_Y = UNDER_Y + 32, THIRD = (ACROSS - 2 * 10) / 3,
+	PHONE_ACROSS = 1080, PHONE_DOWN = 2340,
 	VIEW_TOP = 80, VIEW_BOTTOM = 522, /* of the part of the page that scrolls */
 	TILE_W = 110, TILE_STEP = 120, TILES = 4, /* across */
-	TILE_IN = 3, /* to the picture, for the ring of the one in the preview */
+	TILE_IN = 3, /* to the picture, for the ring of the one that has the focus */
 	KIND_PICTURE_H = 72, KIND_H = KIND_PICTURE_H + 2 * TILE_IN + 18, SET_H = 66,
 	TICK = 30, /* the button in a tile's corner */
 	PICK_W = 72, PICK_H = 52, PICKS = 6, /* the gallery's */
@@ -47,12 +52,12 @@ enum {
 	RECENT_Y = VIEW_TOP + 34, GALLERY_CARDS_Y = RECENT_Y + PICK_H + 14, FAVOURITES_Y = GALLERY_CARDS_Y + 2 * (CARD_H + 8) + 40,
 };
 
-enum Page { P_PATTERNS, P_COLORS, P_SCHEDULE, P_SAVER, P_GALLERY, P_ADVANCED, PAGE_COUNT, P_ALWAYS = PAGE_COUNT };
+enum Page { P_PATTERNS, P_COLORS, P_CREATE, P_SCHEDULE, P_SAVER, P_GALLERY, P_ADVANCED, PAGE_COUNT, P_ALWAYS = PAGE_COUNT };
 
 static const struct {
 	const wchar_t *name;
 	wchar_t icon;
-} PAGES[PAGE_COUNT] = {{L"Patterns", 0xe80a}, {L"Colours", 0xe790}, {L"Schedule", 0xe823},
+} PAGES[PAGE_COUNT] = {{L"Patterns", 0xe80a}, {L"Colours", 0xe790}, {L"Create", 0xe771}, {L"Schedule", 0xe823},
 	{L"Screensaver", 0xe7f4}, {L"Gallery", 0xe91b}, {L"Advanced", 0xe9e9}};
 
 static const wchar_t *const SECONDS_TEXT[SECONDS_COUNT] = {L"10 seconds", L"30 seconds",
@@ -81,8 +86,8 @@ enum Type {
 	T_BUTTON,
 	T_MAIN,    /* a button in the accent colour */
 	T_LINK,    /* only words */
-	T_KIND,    /* a pattern's picture, to try it */
-	T_SET,     /* colours, to try them */
+	T_KIND,    /* a pattern's picture */
+	T_SET,     /* colours */
 	T_TICK,    /* the round mark in a tile's corner, to choose it */
 	T_OWN,     /* one of the user's colours */
 	T_SWITCH,  /* a whole line with something to turn on */
@@ -90,10 +95,12 @@ enum Type {
 	T_ACTION,  /* a whole line that does something */
 	T_SLIDER,
 	T_PICK,    /* a picture in the gallery */
-	T_HEART,   /* to make the preview a favourite */
+	T_HEART,   /* to make what's shown a favourite */
 	T_TIME,    /* a time of day to choose */
 	T_CHECK,   /* a small box to tick, with words beside it */
-	T_BACK,    /* to have the one before in the preview again */
+	T_BACK,    /* to have the one before again */
+	T_DROP,    /* a list with pictures to choose from */
+	T_DESK,    /* the picture of what's on the desktop */
 };
 
 typedef struct {
@@ -105,11 +112,11 @@ typedef struct {
 	bool scrolls; /* on a page that scrolls, in the window that does */
 } Control;
 
-#define MOST_CONTROLS 560
+#define MOST_CONTROLS 600
 _Static_assert(KIND_COUNT <= 64 && SET_COUNT < 32, "the chosen ones are bits of a number that settings.ini can hold");
 _Static_assert(IDC_SETS + SET_NUMBERS <= IDC_OWN && IDC_TRY_SETS + SET_NUMBERS <= IDC_GROUP_ALL && KIND_COUNT + SET_NUMBERS <= 100 && IDC_SETS - IDC_KINDS >= KIND_COUNT && IDC_TRY_SETS - IDC_TRY_KINDS >= KIND_COUNT,
 	"each has a number of its own");
-_Static_assert(2 * (KIND_COUNT + SET_NUMBERS) + GALLERY_COUNT + 60 <= MOST_CONTROLS, "there's room for all controls");
+_Static_assert(2 * (KIND_COUNT + SET_NUMBERS) + GALLERY_COUNT + 90 <= MOST_CONTROLS, "there's room for all controls");
 
 /* The headings over the tiles: the styles of patterns, then Linjal's colours and the user's. */
 enum { GROUP_SETS = STYLE_COUNT, GROUP_YOURS, GROUP_COUNT };
@@ -144,7 +151,17 @@ static struct {
 	int minutes_before, lock_before;
 	int own;         /* which of the user's own colours are shown to be changed, by their place */
 	int text_scale;  /* how large Windows is to have text, in percent */
-	uint64_t seed; /* of the preview */
+	bool com;
+	Desk desk;             /* the monitors */
+	int desk_at;           /* the one shown at the top left */
+	bool desk_known;       /* whether it shows something of Skifte's */
+	uint64_t first;        /* what it's to show at the first start */
+	uint64_t desk_seed;
+	Pattern desk_shown;
+	/* The page to create with: what's asked for, -1 for any, and for which monitor, or one of TARGETS. */
+	int make_kind, make_set, target;
+	bool made;     /* whether there's anything there yet */
+	uint64_t seed; /* of its preview */
 	uint64_t past[32]; /* those it showed before, the last at the end */
 	int past_count;
 	Settings loaded; /* what was there when the window opened, or was last saved */
@@ -163,6 +180,8 @@ static struct {
 	SIZE sizes[PICTURE_COUNT];
 } dialog;
 
+enum TARGETS { TARGET_ALL = SCREENS_MOST, TARGET_PHONE };
+
 static int px(int at_96) { return MulDiv(at_96, dialog.dpi, 96); }
 
 /* --- Pictures, drawn by a thread of their own --- */
@@ -170,7 +189,12 @@ static int px(int at_96) { return MulDiv(at_96, dialog.dpi, 96); }
 static struct {
 	CRITICAL_SECTION lock;
 	HANDLE thread, wake;
-	bool quit, preview_wanted;
+	bool quit;
+	struct {
+		bool wanted;
+		Pattern pattern;
+		SIZE screen, size;
+	} big[BIG_COUNT]; /* from PREVIEW on */
 	int kinds_drawn;
 	/* Those of the gallery's that are in view and not drawn yet. */
 	struct Wanted {
@@ -179,9 +203,8 @@ static struct {
 	} *gallery; /* large, and only for this window */
 	int gallery_count, gallery_drawn;
 	int gallery_turn;
-	Pattern pattern;
 	int size;
-	SIZE screen, preview, tile, pick;
+	SIZE screen, tile, pick;
 } artist;
 
 #define IN_VIEW_MOST 80 /* pictures of the gallery */
@@ -192,16 +215,17 @@ static const uint32_t SEEDS[KIND_COUNT] = {52, 4, 7, 10, 3, 14, 11, 14, 7, 12, 1
 	18, 4, 20, 14, 12, 26, 7, 4, 14, 14, 19,
 	9, 20, 25, 10, 10, 21, 15, 12, 29};
 
-/* Takes the next picture to draw; the preview goes first. False if there's none. */
+/* Takes the next picture to draw; the large ones go first. False if there's none. */
 static bool next_picture(int *number, int *turn, Pattern *pattern, int *percent, SIZE *screen, SIZE *size) {
 	*turn = artist.gallery_turn & 0xff;
-	if (artist.preview_wanted) {
-		artist.preview_wanted = false;
-		*number = PREVIEW;
-		*pattern = artist.pattern;
+	for (int i = 0; i < BIG_COUNT; i++) {
+		if (!artist.big[i].wanted) continue;
+		artist.big[i].wanted = false;
+		*number = PREVIEW + i;
+		*pattern = artist.big[i].pattern;
 		*percent = artist.size;
-		*screen = artist.screen;
-		*size = artist.preview;
+		*screen = artist.big[i].screen;
+		*size = artist.big[i].size;
 		return true;
 	}
 	if (artist.gallery_drawn < artist.gallery_count) {
@@ -265,20 +289,40 @@ static void stop_artist(void) {
 	while (PeekMessageW(&left, dialog.window, PICTURE, PICTURE, PM_REMOVE)) free((void *)left.lParam);
 }
 
-/* The main monitor, and how large it is when all of it has to fit in the preview's place. */
+/* The main monitor. */
 static SIZE screen_size(void) {
 	SIZE screen = {GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)};
 	if (screen.cx < 1 || screen.cy < 1) screen = (SIZE){1920, 1080};
 	return screen;
 }
 
-static SIZE preview_size(void) {
-	SIZE screen = screen_size(), most = {px(PREVIEW_W), px(PREVIEW_H)}, size = most;
+/* How large a screen is when all of it has to fit in a place. */
+static SIZE fitted(SIZE screen, SIZE most) {
+	SIZE size = most;
 	if ((int64_t)screen.cx * most.cy > (int64_t)screen.cy * most.cx) size.cy = MulDiv(most.cx, screen.cy, screen.cx);
 	else size.cx = MulDiv(most.cy, screen.cx, screen.cy);
 	if (size.cx < 1) size.cx = 1;
 	if (size.cy < 1) size.cy = 1;
 	return size;
+}
+
+static SIZE size_of(const RECT *r) {
+	SIZE size = {r->right - r->left, r->bottom - r->top};
+	return size.cx < 1 || size.cy < 1 ? screen_size() : size;
+}
+
+/* The screen that a wallpaper is created for. */
+static SIZE target_size(void) {
+	if (dialog.target == TARGET_PHONE) return (SIZE){PHONE_ACROSS, PHONE_DOWN};
+	return size_of(dialog.target == TARGET_ALL ? &dialog.desk.all : &dialog.desk.list[dialog.target].at);
+}
+
+/* The one at the top left, or all if it has one picture across them. */
+static SIZE desk_size(void) { return size_of(dialog.desk.spanned ? &dialog.desk.all : &dialog.desk.list[dialog.desk_at].at); }
+
+static SIZE big_size(int number) {
+	return number == PREVIEW ? fitted(target_size(), (SIZE){px(PREVIEW_W), px(PREVIEW_H)}) :
+		fitted(desk_size(), (SIZE){px(DESK_W), px(DESK_H)});
 }
 
 /* Of the picture in a pattern's tile: what's left between the tile's edges, which are rounded to
@@ -321,14 +365,18 @@ static void want_pictures(bool kinds) {
 	SYSTEMTIME now;
 	GetLocalTime(&now);
 	Look look = look_at(&dialog.settings, now.wHour * 60 + now.wMinute);
-	artist.pattern = dialog.shown;
-	look_colors(&artist.pattern, &look);
+	for (int i = 0; i < BIG_COUNT; i++) {
+		const bool desk = PREVIEW + i == DESKTOP;
+		artist.big[i].wanted = desk ? dialog.desk_known : dialog.made;
+		artist.big[i].pattern = desk ? dialog.desk_shown : dialog.shown;
+		artist.big[i].screen = desk ? desk_size() : target_size();
+		artist.big[i].size = big_size(PREVIEW + i);
+		look_colors(&artist.big[i].pattern, &look);
+	}
 	artist.size = dialog.settings.look.size;
 	artist.screen = screen_size();
-	artist.preview = preview_size();
 	artist.tile = tile_picture_size();
 	artist.pick = (SIZE){px(PICK_W), px(PICK_H)};
-	artist.preview_wanted = true;
 	if (kinds) artist.kinds_drawn = 0;
 	/* Those of the gallery that are kept are of another size now, or another look. */
 	for (int i = 0; kinds && i < GALLERY_COUNT; i++) dialog.gallery_stale[i] = dialog.gallery[i] != 0;
@@ -378,16 +426,12 @@ static void repaint_tile(int id) {
 	}
 }
 
-/* Whether a tile's pattern or colours are chosen, and whether the preview shows them. */
+/* Whether a tile's pattern or colours are chosen. */
 static bool tile_on(int id) {
 	const Settings *s = &dialog.settings;
 	int n = number_of(id);
 	if (is_kind(id)) return s->kinds >> n & 1;
 	return settings_uses(s, n);
-}
-
-static bool tile_shown(int id) {
-	return is_kind(id) ? (int)dialog.shown.kind == number_of(id) : dialog.shown.set == number_of(id);
 }
 
 static void enable(int id, bool on) {
@@ -401,7 +445,9 @@ static void invalidate(int x, int y, int w, int h) {
 }
 
 static void name_choice(int id);
-static void name_heart(void);
+static void name_hearts(void);
+static void name_drops(void);
+static bool in_use(bool kind);
 static void name_time(int id);
 static const wchar_t *why_not(void);
 static void tick_startup(bool on);
@@ -423,35 +469,52 @@ static void show_startup_first(void) {
 	if (c) ShowWindow(c->window, why_not() || !dialog.first_run ? SW_HIDE : SW_SHOWNA);
 }
 
+/* Whether what's at the top left can be changed: by the tray, or before there is one. */
+static bool tray_runs(void) { return dialog.first_run || dialog.started || FindWindowW(TRAY_CLASS, NULL); }
+
+/* Whether the monitors can show something else each. */
+static bool desks_differ(void) { return dialog.desk.count > 1 && !dialog.loaded.one_for_all && !dialog.desk.spanned; }
+
+/* Takes what the monitor at the top left shows. At the first start that's what it will. */
+static void take_desk(void) {
+	const Placed *one = &dialog.desk.list[dialog.desk_at];
+	const bool first = !one->ours && (dialog.first_run || dialog.started);
+	Settings own = dialog.settings;
+	uint64_t used;
+	dialog.desk_known = one->ours || first;
+	dialog.desk_seed = one->ours ? one->seed : dialog.first;
+	if (one->ours) memcpy(own.accent_colors, one->accent, sizeof own.accent_colors);
+	if (dialog.desk_known) dialog.desk_shown = store_pick(&own, dialog.desk_seed, &used);
+	enable(IDC_DESK, desks_differ());
+	enable(IDC_DESK_HEART, dialog.desk_known);
+	enable(IDC_DESK_BACK, one->ours && one->screen.any_before && tray_runs());
+	enable(IDC_DESK_NEXT, tray_runs() && (settings_possible(&dialog.settings) || !dialog.first_run));
+}
+
 /* After any choice: shows what comes of it. */
 static void show_choice(void) {
 	const Settings *s = &dialog.settings;
-	bool possible = settings_possible(s);
+	static Look look; /* that they were last drawn with */
+	Pattern was = dialog.shown, desk = dialog.desk_shown;
 	allow_save();
-	enable(IDC_USE, possible && (dialog.first_run || dialog.started || FindWindowW(TRAY_CLASS, NULL)));
-	enable(IDC_ANOTHER, possible);
-	/* A seed that's kept exact gives its pattern whatever is chosen, so that turning things on
-	 * or off never changes the preview. */
-	if (possible || seed_is_link(dialog.seed) || seed_set_of(dialog.seed) >= 0) {
+	take_desk();
+	enable(IDC_USE, dialog.target != TARGET_PHONE && tray_runs());
+	/* The seed is kept exact, so that turning things on or off never changes the preview. */
+	if (dialog.made) {
 		uint64_t used;
-		static Look look; /* that the preview was last drawn with */
-		Pattern was = dialog.shown;
 		dialog.shown = store_pick(s, dialog.seed, &used);
-		if (!seed_is_link(used)) dialog.seed = seed_exact(used, dialog.shown.set);
-		repaint_tile(IDC_TRY_KINDS + was.kind);
-		repaint_tile(IDC_TRY_KINDS + dialog.shown.kind);
-		if (set_is_offered(was.set)) repaint_tile(IDC_TRY_SETS + was.set);
-		if (set_is_offered(dialog.shown.set)) repaint_tile(IDC_TRY_SETS + dialog.shown.set);
-		repaint_tile(IDC_TRY_SETS + SET_MADE_UP); /* its colours come from the seed */
-		repaint(IDC_HEART);
-		for (int i = 0; i < GALLERY_COUNT; i++) repaint(IDC_RECENT + i);
-		if (memcmp(&was, &dialog.shown, sizeof was) || memcmp(&look, &s->look, sizeof look) || dialog.gallery_changed)
-			want_pictures(false);
-		look = s->look;
 	}
-	name_heart();
-	invalidate(0, 0, RAIL, 230);
+	repaint_tile(IDC_TRY_SETS + SET_MADE_UP); /* its colours come from the seed */
+	for (int i = 0; i < GALLERY_COUNT; i++) repaint(IDC_RECENT + i);
+	if (memcmp(&was, &dialog.shown, sizeof was) || memcmp(&desk, &dialog.desk_shown, sizeof desk) ||
+		memcmp(&look, &s->look, sizeof look) || dialog.gallery_changed)
+		want_pictures(false);
+	look = s->look;
+	name_hearts();
+	name_drops();
+	invalidate(0, 0, RAIL, 260);
 	invalidate(LEFT, HEIGHT - 50, ACROSS - 240, 32);
+	if (dialog.page == P_CREATE) invalidate(LEFT, PREVIEW_Y, ACROSS, UNDER_Y + 30 - PREVIEW_Y);
 	show_startup_first();
 }
 
@@ -632,11 +695,6 @@ static void fade(Canvas *c, int top, int rows) {
 		c->pixels[i] = ((c->pixels[i] >> 2 & 0x3f3f3f) + (behind >> 1 & 0x7f7f7f) + (behind >> 2 & 0x3f3f3f));
 }
 
-/* The ring round the tile that the preview shows. */
-static void shown_ring(Canvas *c, int h, const Control *control) {
-	if (tile_shown(control->id)) canvas_ring(c, 0, 0, c->w, h, px(8), px(2), dialog.colors.text);
-}
-
 static void draw_kind(Canvas *c, const Control *control, State state) {
 	const Palette *p = &dialog.colors;
 	SIZE size = tile_picture_size();
@@ -653,9 +711,8 @@ static void draw_kind(Canvas *c, const Control *control, State state) {
 		canvas_round(c, mark.left, mark.top, mark.right - mark.left, mark.bottom - mark.top, px(4), p->accent);
 		canvas_text(c, L"New", mark, dialog.small, p->on_accent, DT_CENTER | ONE_LINE);
 	}
-	shown_ring(c, h + 2 * in, control);
 	canvas_text(c, control->text, (RECT){0, h + 2 * in, c->w, c->h}, dialog.small,
-		state.ticked || tile_shown(control->id) ? p->text : p->faint, DT_CENTER | ONE_LINE);
+		state.ticked ? p->text : p->faint, DT_CENTER | ONE_LINE);
 }
 
 /* The colours that a tile stands for, and how many. */
@@ -669,25 +726,28 @@ static int colors_of_tile(int number, COLORREF out[MOST_COLORS]) {
 	return count;
 }
 
+/* Side by side, round at the ends and straight between. */
+static void draw_colors(Canvas *c, int x, int y, int w, int h, const COLORREF *colors, int count) {
+	for (int i = 0; i < count; i++) {
+		int from = x + w * i / count, to = x + w * (i + 1) / count, over = px(4);
+		bool first = i == 0, last = i == count - 1;
+		canvas_round(c, from, y, to - from, h, first || last ? over : 0, colors[i]);
+		if (first) canvas_round(c, to - over, y, over, h, 0, colors[i]);
+		if (last) canvas_round(c, from, y, over, h, 0, colors[i]);
+	}
+}
+
 static void draw_set(Canvas *c, const Control *control, State state) {
 	const Palette *p = &dialog.colors;
 	COLORREF colors[MOST_COLORS];
-	int count = colors_of_tile(number_of(control->id), colors), last = count - 1;
+	int count = colors_of_tile(number_of(control->id), colors);
 	int in = px(TILE_IN), bar = in + px(30), w = c->w - 2 * in, h = c->h - 2 * in;
 	card(c, in, in, w, h, state.down ? p->card_down : state.hot ? p->card_hot : p->card);
-	/* Round at the ends and straight between. */
-	int x = in + px(8), across = w - 2 * px(8), y = in + px(8);
-	for (int i = 0; i < count; i++) {
-		int from = x + across * i / count, to = x + across * (i + 1) / count, over = px(4);
-		canvas_round(c, from, y, to - from, bar - y + px(4), i == 0 || i == last ? over : 0, colors[i]);
-		if (i == 0) canvas_round(c, to - over, y, over, bar - y + px(4), 0, colors[i]);
-		if (i == last) canvas_round(c, from, y, over, bar - y + px(4), 0, colors[i]);
-	}
+	draw_colors(c, in + px(8), in + px(8), w - 2 * px(8), bar - in - px(4), colors, count);
 	if (!state.ticked) fade(c, in, h);
 	canvas_text(c, control->text, (RECT){in + px(8), in + px(34), in + w - px(4), in + h - px(2)}, dialog.small,
-		state.ticked || tile_shown(control->id) ? p->text : p->faint, ONE_LINE);
+		state.ticked ? p->text : p->faint, ONE_LINE);
 	if (state.ticked) canvas_ring(c, in, in, w, h, px(6), px(2), p->accent);
-	shown_ring(c, c->h, control);
 }
 
 /* How a button is now. */
@@ -783,11 +843,6 @@ static void draw_line(Canvas *c, const Control *control, State state) {
 	}
 }
 
-/* A seed that gives the preview's pattern whatever is chosen later. */
-static uint64_t preview_kept(void) {
-	return seed_is_link(dialog.seed) ? dialog.seed : seed_exact(dialog.seed, dialog.shown.set);
-}
-
 static void draw_pick(Canvas *c, const Control *control, State state) {
 	const Palette *p = &dialog.colors;
 	int number = control->id - IDC_RECENT, w = c->w, h = c->h;
@@ -796,8 +851,7 @@ static void draw_pick(Canvas *c, const Control *control, State state) {
 		canvas_picture(c, picture, 0, 0, w, h, px(6));
 	else canvas_round(c, 0, 0, w, h, px(6), p->card);
 	uint64_t seed = dialog.gallery[number];
-	bool shown = seed && (seed == dialog.seed || seed == preview_kept());
-	if (shown) canvas_ring(c, 0, 0, w, h, px(6), px(2), p->accent);
+	if (seed && dialog.desk_known && seeds_alike(seed, dialog.desk_seed)) canvas_ring(c, 0, 0, w, h, px(6), px(2), p->accent);
 	else canvas_ring(c, 0, 0, w, h, px(6), 1, state.hot ? p->text : p->border);
 }
 
@@ -807,16 +861,21 @@ static bool is_favourite(uint64_t seed) {
 	return false;
 }
 
-/* What a press of it would do, for screen readers. */
-static void name_heart(void) {
-	SetWindowTextW(control_of(IDC_HEART)->window, is_favourite(preview_kept()) ? L"Remove from favourites" : L"Add to favourites");
+/* What a press of each would do, for screen readers. */
+static void name_hearts(void) {
+	const int ids[2] = {IDC_HEART, IDC_DESK_HEART};
+	for (int i = 0; i < 2; i++) {
+		SetWindowTextW(control_of(ids[i])->window,
+			is_favourite(i ? dialog.desk_seed : dialog.seed) ? L"Remove from favourites" : L"Add to favourites");
+		repaint(ids[i]);
+	}
 }
 
-static void draw_heart(Canvas *c, State state) {
+static void draw_heart(Canvas *c, const Control *control, State state) {
 	const Palette *p = &dialog.colors;
-	bool favourite = is_favourite(preview_kept());
+	bool favourite = is_favourite(control->id == IDC_HEART ? dialog.seed : dialog.desk_seed) && !state.off;
 	icon(c, favourite ? 0xeb52 : 0xeb51, (RECT){0, 0, c->w, c->h}, dialog.icons,
-		favourite ? (state.hot ? p->accent_hot : p->accent) : state.hot ? p->text : p->faint);
+		state.off ? p->border : favourite ? (state.hot ? p->accent_hot : p->accent) : state.hot ? p->text : p->faint);
 }
 
 static void draw_time(Canvas *c, const Control *control, State state) {
@@ -845,6 +904,121 @@ static void draw_back(Canvas *c, State state) {
 	icon(c, 0xe72b, (RECT){0, 0, c->w, c->h}, dialog.icons, state.off ? p->border : state.hot ? p->text : p->faint);
 }
 
+/* --- The lists with pictures --- */
+
+/* What's chosen from one of them. */
+static int *drop_of(int id) { return id == IDC_FOR ? &dialog.target : id == IDC_MAKE_KIND ? &dialog.make_kind : &dialog.make_set; }
+
+static void drop_text(int id, int value, wchar_t text[64]) {
+	if (id != IDC_FOR) {
+		_snwprintf(text, 64, L"%hs", value < 0 ? "Random" : id == IDC_MAKE_KIND ? KINDS[value].name : colors_name(value));
+		return;
+	}
+	if (value >= TARGET_ALL) {
+		wcscpy(text, value == TARGET_ALL ? L"All monitors" : L"Phone");
+		return;
+	}
+	wchar_t name[24];
+	const SIZE size = size_of(&dialog.desk.list[value].at);
+	name_place(dialog.desk.list[value].screen.place, name);
+	_snwprintf(text, 64, L"%ls  \x00b7  %ld x %ld", *name ? name : L"Monitor", size.cx, size.cy);
+}
+
+static SIZE mini_size(void) {
+	SIZE tile = tile_picture_size();
+	return (SIZE){tile.cx / 2, tile.cy / 2};
+}
+
+/* A small picture of a pattern, which is its tile's at half the size, or of a set of colours. False if there's none. */
+static bool draw_mini(Canvas *c, int id, int value, int x, int y, double radius) {
+	const SIZE size = mini_size(), tile = tile_picture_size();
+	if (value < 0 || (id == IDC_MAKE_SET && value == SET_ITS_OWN)) return false;
+	if (id == IDC_MAKE_SET) {
+		COLORREF colors[MOST_COLORS];
+		int count = colors_of_tile(value, colors);
+		draw_colors(c, x, y + size.cy / 6, size.cx, size.cy * 2 / 3, colors, count);
+		return true;
+	}
+	const uint32_t *from = dialog.pictures[value];
+	uint32_t *half = from && dialog.sizes[value].cx == tile.cx && dialog.sizes[value].cy == tile.cy ?
+		malloc((size_t)size.cx * size.cy * 4) : NULL;
+	if (!half) return false;
+	for (int i = 0; i < size.cx * size.cy; i++) {
+		const uint32_t *at = &from[i / size.cx * 2 * tile.cx + i % size.cx * 2];
+		const uint32_t part = 0x3f3f3f;
+		half[i] = (at[0] >> 2 & part) + (at[1] >> 2 & part) + (at[tile.cx] >> 2 & part) + (at[tile.cx + 1] >> 2 & part);
+	}
+	canvas_picture(c, half, x, y, size.cx, size.cy, radius);
+	free(half);
+	return true;
+}
+
+static void draw_drop(Canvas *c, const Control *control, State state) {
+	const Palette *p = &dialog.colors;
+	const int id = control->id, value = *drop_of(id);
+	const SIZE mini = mini_size();
+	wchar_t text[64];
+	drop_text(id, value, text);
+	card(c, 0, 0, c->w, c->h, state.down ? p->card_down : state.hot ? p->card_hot : p->card);
+	icon(c, 0xe70d, (RECT){c->w - px(28), 0, c->w - px(8), c->h}, dialog.small_icons, p->text);
+	int x = px(12), y = 0;
+	if (id != IDC_FOR) {
+		RECT at = {px(8), (c->h - mini.cy) / 2, px(8) + mini.cx, (c->h + mini.cy) / 2};
+		if (!draw_mini(c, id, value, at.left, at.top, px(4))) icon(c, value < 0 ? 0xe8b1 : 0xe790, at, dialog.icons, p->faint);
+		x = at.right + px(10);
+		y = px(24);
+		canvas_text(c, control->text, (RECT){x, px(7), c->w - px(28), px(26)}, dialog.small, p->faint, ONE_LINE);
+	}
+	canvas_text(c, text, (RECT){x, y, c->w - px(28), y ? px(46) : c->h}, dialog.body, p->text, ONE_LINE);
+}
+
+/* Whether Skifte uses the pattern that's shown, or its colours. */
+static bool in_use(bool kind) {
+	return kind ? dialog.settings.kinds >> dialog.shown.kind & 1 : settings_uses(&dialog.settings, dialog.shown.set);
+}
+
+/* What's chosen, with the lists' names for screen readers; and the ticks under them, for what's shown. */
+static void name_drops(void) {
+	static const int ids[] = {IDC_FOR, IDC_MAKE_KIND, IDC_MAKE_SET};
+	for (int i = 0; i < 3; i++) {
+		const Control *c = control_of(ids[i]);
+		wchar_t text[64], name[96];
+		drop_text(ids[i], *drop_of(ids[i]), text);
+		_snwprintf(name, ARRAYSIZE(name), L"%ls: %ls", c->text, text);
+		SetWindowTextW(c->window, name);
+		repaint(ids[i]);
+	}
+	static wchar_t uses[2][40];
+	for (int i = 0; i < 2; i++) {
+		Control *c = control_of(i ? IDC_USE_SET : IDC_USE_KIND);
+		const bool there = dialog.page == P_CREATE && (i == 0 || set_is_offered(dialog.shown.set));
+		_snwprintf(uses[i], ARRAYSIZE(uses[i]), L"Use %hs", i ? pattern_colors_name(&dialog.shown) : KINDS[dialog.shown.kind].name);
+		c->text = uses[i];
+		SetWindowTextW(c->window, uses[i]);
+		tick(c->id, in_use(i == 0));
+		ShowWindow(c->window, there ? SW_SHOWNA : SW_HIDE);
+		repaint(c->id);
+	}
+	Control *use = control_of(IDC_USE);
+	use->text = dialog.desk.count > 1 && dialog.target < TARGET_ALL && (dialog.loaded.one_for_all || dialog.first_run) ?
+		L"Set on all monitors" : L"Set as wallpaper";
+	SetWindowTextW(use->window, use->text);
+	repaint(IDC_USE);
+}
+
+/* A picture that fills its place, or a card until it's drawn. */
+static void draw_big(Canvas *c, int number, int x, int y, int w, int h, bool any) {
+	const SIZE size = big_size(number);
+	const uint32_t *picture = any ? dialog.pictures[number] : NULL;
+	x += (w - size.cx) / 2;
+	y += (h - size.cy) / 2;
+	if (picture && dialog.sizes[number].cx == size.cx && dialog.sizes[number].cy == size.cy)
+		canvas_picture(c, picture, x, y, size.cx, size.cy, px(8));
+	else canvas_round(c, x, y, size.cx, size.cy, px(8), dialog.colors.card);
+	if (!any) icon(c, 0xe7f4, (RECT){x, y, x + size.cx, y + size.cy}, dialog.icons, dialog.colors.faint); /* a monitor */
+	canvas_ring(c, x, y, size.cx, size.cy, px(8), 1, dialog.colors.border);
+}
+
 static void draw_control(HDC dc, const Control *control, State state) {
 	const Palette *p = &dialog.colors;
 	RECT area;
@@ -866,7 +1040,9 @@ static void draw_control(HDC dc, const Control *control, State state) {
 	case T_TICK: draw_tick(&canvas, control, state); break;
 	case T_OWN: draw_own(&canvas, control, state); break;
 	case T_PICK: draw_pick(&canvas, control, state); break;
-	case T_HEART: draw_heart(&canvas, state); break;
+	case T_HEART: draw_heart(&canvas, control, state); break;
+	case T_DROP: draw_drop(&canvas, control, state); break;
+	case T_DESK: draw_big(&canvas, DESKTOP, 0, 0, canvas.w, canvas.h, dialog.desk_known); break;
 	case T_BACK: draw_back(&canvas, state); break;
 	case T_TIME: draw_time(&canvas, control, state); break;
 	case T_CHECK: draw_check(&canvas, control, state); break;
@@ -904,21 +1080,34 @@ static void draw_slider(const NMCUSTOMDRAW *draw) {
 	canvas_free(&canvas);
 }
 
-static void draw_preview(Canvas *c) {
-	const Palette *p = &dialog.colors;
-	SIZE size = preview_size();
-	int w = size.cx, h = size.cy, x = px(16) + (px(PREVIEW_W) - w) / 2, y = px(16) + (px(PREVIEW_H) - h) / 2;
-	const uint32_t *picture = dialog.pictures[PREVIEW];
-	if (picture && dialog.sizes[PREVIEW].cx == w && dialog.sizes[PREVIEW].cy == h)
-		canvas_picture(c, picture, x, y, w, h, px(8));
-	else canvas_round(c, x, y, w, h, px(8), p->card);
-	canvas_ring(c, x, y, w, h, px(8), 1, p->border);
-	wchar_t text[96];
-	int left = dialog.shown.left_out;
-	_snwprintf(text, ARRAYSIZE(text), L"%hs  \x00b7  %hs%ls", KINDS[dialog.shown.kind].name, pattern_colors_name(&dialog.shown),
+/* What a picture shows, under it. */
+static void draw_name(Canvas *c, const Pattern *shown, const wchar_t *before, RECT at) {
+	wchar_t text[120];
+	int left = shown->left_out;
+	_snwprintf(text, ARRAYSIZE(text), L"%ls%hs  \x00b7  %hs%ls", before, KINDS[shown->kind].name, pattern_colors_name(shown),
 		left & LEFT_MOTION ? L", not animated" : left & LEFT_FINISH ? L", no finish" :
 		left & LEFT_MARGIN ? L", no margin" : L"");
-	canvas_text(c, text, (RECT){px(16), px(193), px(16 + PREVIEW_W), px(215)}, dialog.small, p->faint, DT_CENTER | ONE_LINE);
+	canvas_text(c, text, at, dialog.small, dialog.colors.faint, DT_CENTER | ONE_LINE);
+}
+
+static void draw_desk_name(Canvas *c) {
+	const RECT at = {px(52), px(193), px(RAIL - 52), px(215)};
+	wchar_t place[32] = L"";
+	if (desks_differ()) {
+		name_place(dialog.desk.list[dialog.desk_at].screen.place, place);
+		wcscat(place, L":  ");
+	}
+	if (dialog.desk_known) draw_name(c, &dialog.desk_shown, place, at);
+	else {
+		wcscat(place, L"Not from Skifte");
+		canvas_text(c, place, at, dialog.small, dialog.colors.faint, DT_CENTER | ONE_LINE);
+	}
+}
+
+static void draw_create(Canvas *c) {
+	card(c, px(LEFT), px(PREVIEW_Y), px(PREVIEW_W), px(PREVIEW_H), dialog.colors.card_down); /* round one that's narrower */
+	draw_big(c, PREVIEW, px(LEFT), px(PREVIEW_Y), px(PREVIEW_W), px(PREVIEW_H), dialog.made);
+	if (dialog.made) draw_name(c, &dialog.shown, L"", (RECT){px(LEFT + 36), px(UNDER_Y + 3), px(LEFT + ACROSS - 36), px(UNDER_Y + 25)});
 }
 
 /* The cards behind the sliders, and how far each is. */
@@ -942,7 +1131,7 @@ static void draw_slider_cards(Canvas *c) {
 static const wchar_t *why_not(void) {
 	const Settings *s = &dialog.settings;
 	if (!s->kinds) return L"Select at least one pattern.";
-	return settings_possible(s) ? NULL : s->its_own ? L"Select a colour set, or other patterns." : L"Select at least one colour set.";
+	return settings_possible(s) ? NULL : L"Select at least one colour set.";
 }
 
 static void paint(void) {
@@ -955,18 +1144,18 @@ static void paint(void) {
 	if (canvas_make(&c, all.right, all.bottom)) {
 		canvas_fill(&c, p->page);
 		canvas_round(&c, 0, 0, px(RAIL), c.h, 0, p->rail);
-		draw_preview(&c);
+		draw_desk_name(&c);
+		if (dialog.page == P_CREATE) draw_create(&c);
 		canvas_text(&c, PAGES[dialog.page].name, (RECT){px(LEFT), px(16), px(LEFT + 260), px(54)},
 			dialog.title, p->text, ONE_LINE);
 		const wchar_t *note = why_not();
-		if (!note && !dialog.first_run && !settings_has_colors(&dialog.settings)) note = L"Only patterns with their own colours.";
+		if (!note && !dialog.first_run && !settings_has_colors(&dialog.settings)) note = L"Other patterns use a random set.";
 		if (note) canvas_text(&c, note, (RECT){px(LEFT), px(HEIGHT - 50), px(LEFT + ACROSS - 240), px(HEIGHT - 18)},
 			dialog.small, p->text, ONE_LINE);
 		if (dialog.page == P_ADVANCED) draw_slider_cards(&c);
 		if (dialog.page == P_PATTERNS || dialog.page == P_COLORS || dialog.page == P_GALLERY) {
-			canvas_text(&c, dialog.page == P_GALLERY ? L"Click to preview, double-click to use, right-click for more." :
-				dialog.page == P_PATTERNS ? L"Click to preview. Tick the ones you want to use." :
-				L"Click to preview. Tick the ones you want to use.",
+			canvas_text(&c, dialog.page == P_GALLERY ? L"Click to open in Create, right-click for more." :
+				L"Click the ones you want to use. Right-click to open one in Create.",
 				(RECT){px(LEFT), px(52), px(LEFT + ACROSS), px(72)}, dialog.small, p->faint, ONE_LINE);
 			canvas_round(&c, px(LEFT), px(VIEW_BOTTOM), px(ACROSS), px(1), 0, p->border);
 		}
@@ -1083,7 +1272,7 @@ static void draw_gallery_words(Canvas *c, int top) {
 	if (!dialog.gallery[0])
 		canvas_text(c, L"No recent wallpapers.", (RECT){x, recent, x + px(ACROSS), recent + px(PICK_H)}, dialog.body, p->faint, ONE_LINE);
 	if (!favourites_shown())
-		canvas_text(c, L"No favourites yet. Click the heart under the preview to add one.",
+		canvas_text(c, L"No favourites yet. Click the heart under a wallpaper to add one.",
 			(RECT){x, favourites, x + px(ACROSS), favourites + px(PICK_H)}, dialog.body, p->faint, DT_WORDBREAK);
 }
 
@@ -1167,7 +1356,8 @@ static void add(int id, enum Type type, int page, int x, int y, int w, int h, co
 	DWORD style = WS_CHILD | (type == T_PAGE ? BS_AUTORADIOBUTTON : ticks ? BS_AUTOCHECKBOX :
 		id == IDOK ? BS_DEFPUSHBUTTON : BS_PUSHBUTTON);
 	if (type == T_SLIDER) style = WS_CHILD | TBS_HORZ | TBS_NOTICKS | TBS_FIXEDLENGTH;
-	if (type != T_PAGE || id == IDC_PAGES) style |= WS_TABSTOP | WS_GROUP;
+	/* A tile's tick says it all. */
+	if ((type != T_PAGE || id == IDC_PAGES) && type != T_KIND && type != T_SET) style |= WS_TABSTOP | WS_GROUP;
 	/* To hear of double clicks, and of the focus coming, to scroll to it. */
 	if (scrolling || type == T_PICK) style |= BS_NOTIFY;
 	HWND window = CreateWindowExW(0, type == T_SLIDER ? TRACKBAR_CLASSW : L"BUTTON", text, style, 0, 0, 0, 0,
@@ -1226,13 +1416,12 @@ static void add_tile(int id, int tick_id, enum Type type, int page, int at, int 
 
 /* In the order that the Tab key goes through them. */
 static void add_all(void) {
-	add(IDC_LIKE, T_BUTTON, P_ALWAYS, 16, 222, 150, 32, L"Another", NULL);
-	add(IDC_ANOTHER, T_BUTTON, P_ALWAYS, 174, 222, 150, 32, L"Random", NULL);
-	add(IDC_USE, T_BUTTON, P_ALWAYS, 16, 262, PREVIEW_W, 32, L"Set as wallpaper", NULL);
-	add(IDC_BACK, T_BACK, P_ALWAYS, 20, 190, 30, 28, L"Previous preview", NULL);
-	add(IDC_HEART, T_HEART, P_ALWAYS, RAIL - 50, 190, 30, 28, L"Add to favourites", NULL);
+	add(IDC_DESK, T_DESK, P_ALWAYS, 16, 16, DESK_W, DESK_H, L"Show the next monitor", NULL);
+	add(IDC_DESK_BACK, T_BACK, P_ALWAYS, 20, 190, 30, 28, L"Previous wallpaper", NULL);
+	add(IDC_DESK_HEART, T_HEART, P_ALWAYS, RAIL - 50, 190, 30, 28, L"Add to favourites", NULL);
+	add(IDC_DESK_NEXT, T_BUTTON, P_ALWAYS, 16, 222, DESK_W, 32, L"Next wallpaper", NULL);
 	for (int i = 0; i < PAGE_COUNT; i++)
-		add(IDC_PAGES + i, T_PAGE, P_ALWAYS, 12, 306 + i * 36, RAIL - 24, 34, PAGES[i].name, NULL);
+		add(IDC_PAGES + i, T_PAGE, P_ALWAYS, 12, 268 + i * 36, RAIL - 24, 34, PAGES[i].name, NULL);
 	add(IDC_LINJAL, T_LINK, P_ALWAYS, 12, HEIGHT - 60, RAIL - 24, 28,
 		L"Patterns from Linjal by Leon San Jos\x00e9 Larsson", NULL);
 
@@ -1243,7 +1432,7 @@ static void add_all(void) {
 	add(IDC_UPDATE, T_LINK, P_ALWAYS, 12, HEIGHT - 32, RAIL - 24, 20, about, NULL);
 
 	const int right = LEFT + ACROSS;
-	/* The pages that scroll, a group at a time; Tab goes to each tile, then its tick. */
+	/* The pages that scroll, a group at a time; Tab goes to each tile's tick. */
 	dialog.scroller = CreateWindowExW(WS_EX_CONTROLPARENT, SCROLL_CLASS, NULL, WS_CHILD | WS_CLIPCHILDREN,
 		0, 0, 0, 0, dialog.window, NULL, dialog.instance, NULL);
 	int y = VIEW_TOP + 4;
@@ -1286,6 +1475,17 @@ static void add_all(void) {
 		L"Replaces the four colours above");
 	dialog.tall[P_COLORS] = dialog.own_y + 2 * (CARD_H + 8) + 6 - VIEW_TOP;
 
+	add(IDC_FOR, T_DROP, P_CREATE, right - 236, 16, 236, 34, L"Create for", NULL);
+	add(IDC_BACK, T_BACK, P_CREATE, LEFT, UNDER_Y, 30, 28, L"Previous preview", NULL);
+	add(IDC_HEART, T_HEART, P_CREATE, right - 30, UNDER_Y, 30, 28, L"Add to favourites", NULL);
+	add(IDC_MAKE_KIND, T_DROP, P_CREATE, LEFT, DROP_Y, DROP_W, DROP_H, L"Pattern", NULL);
+	add(IDC_MAKE_SET, T_DROP, P_CREATE, right - DROP_W, DROP_Y, DROP_W, DROP_H, L"Colours", NULL);
+	add(IDC_USE_KIND, T_CHECK, P_CREATE, LEFT, DROP_Y + DROP_H + 4, DROP_W, 28, L"Use", NULL);
+	add(IDC_USE_SET, T_CHECK, P_CREATE, right - DROP_W, DROP_Y + DROP_H + 4, DROP_W, 28, L"Use", NULL);
+	add(IDC_GENERATE, T_MAIN, P_CREATE, LEFT, DROP_Y + DROP_H + 42, THIRD, 32, L"Generate", NULL);
+	add(IDC_USE, T_BUTTON, P_CREATE, LEFT + THIRD + 10, DROP_Y + DROP_H + 42, THIRD, 32, L"Set as wallpaper", NULL);
+	add(IDC_SAVE_PICTURE, T_BUTTON, P_CREATE, right - THIRD, DROP_Y + DROP_H + 42, THIRD, 32, L"Save picture", NULL);
+
 	/* Seven, so a little closer together. */
 	const int step = CARD_H + 4;
 	add(IDC_MINUTES, T_CHOICE, P_SCHEDULE, LEFT, 72, ACROSS, CARD_H, L"Change wallpaper every", NULL);
@@ -1322,7 +1522,7 @@ static void add_all(void) {
 	add(IDC_FAVOURITES, T_CHOICE, P_GALLERY, LEFT, GALLERY_CARDS_Y, ACROSS, CARD_H, L"Show favourites again",
 		L"Instead of a new pattern");
 	add(IDC_OPEN_LINK, T_ACTION, P_GALLERY, LEFT, GALLERY_CARDS_Y + CARD_H + 8, ACROSS, CARD_H, L"Open copied Linjal link",
-		L"Opens it in the preview");
+		L"Opens it in Create");
 	/* The favourites' own are made when there are some, and come after these to the Tab key. */
 	dialog.tall[P_GALLERY] = FAVOURITES_Y + PICK_H + 14 - VIEW_TOP;
 
@@ -1375,6 +1575,8 @@ static void make_favourites(int count) {
 	if (dialog.scroll[page] > scroll_most(page)) dialog.scroll[page] = scroll_most(page);
 }
 
+static void make(void);
+
 static void show_page(int page) {
 	dialog.page = page;
 	for (int i = 0; i < PAGE_COUNT; i++) tick(IDC_PAGES + i, i == page);
@@ -1389,6 +1591,8 @@ static void show_page(int page) {
 	InvalidateRect(dialog.scroller, NULL, FALSE);
 	invalidate(RAIL, 0, WIDTH - RAIL, HEIGHT);
 	if (page == P_GALLERY) want_more_gallery();
+	if (page == P_CREATE && !dialog.made) make();
+	name_drops();
 }
 
 static void free_looks(void) {
@@ -1497,6 +1701,33 @@ static void describe(void) {
 	}
 }
 
+/* Looks what the monitors show. */
+static void look_at_desk(void) {
+	const int before = dialog.desk.count;
+	if (!dialog.com || !desktop_look(&dialog.desk)) {
+		const SIZE screen = screen_size();
+		dialog.desk = (Desk){.count = 1, .list = {{.at = {0, 0, screen.cx, screen.cy}}}};
+	}
+	/* Whether what's created for is still to be had. */
+	const bool across = dialog.loaded.span && dialog.desk.can_span,
+		gone = dialog.target == TARGET_ALL ? !dialog.desk.can_span : across && dialog.target != TARGET_PHONE;
+	if (dialog.desk.count == before && !gone) return;
+	/* The main one is where places are counted from. */
+	dialog.desk_at = 0;
+	for (int i = 0; i < dialog.desk.count; i++)
+		if (!dialog.desk.list[i].at.left && !dialog.desk.list[i].at.top) dialog.desk_at = i;
+	if (dialog.target != TARGET_PHONE) dialog.target = across ? TARGET_ALL : dialog.desk_at;
+}
+
+/* What the first wallpaper will be. */
+static void pick_first(void) {
+	const SIZE size = desk_size();
+	Recent recent = {0};
+	recent_add(&recent, dialog.first);
+	Pattern p = settings_pick_good(&dialog.settings, store_new_seed(), recent.seeds, recent.count, size.cx, size.cy, &dialog.first);
+	dialog.first = seed_exact(dialog.first, p.set);
+}
+
 static void start(void) {
 	dialog.first_run = !store_exists() && !install_is_screensaver_file();
 	dialog.settings = store_load();
@@ -1509,7 +1740,11 @@ static void start(void) {
 	if (dialog.first_run && !install_is_temporary()) dialog.startup = true; /* it's in sight, to be turned off */
 	if (dialog.first_run) dialog.settings.lock_screen = settings_default().lock_screen;
 	while (dialog.own < OWN_COUNT - 1 && dialog.settings.own && !(dialog.settings.own >> dialog.own & 1)) dialog.own++;
-	if (!store_any_seed(&dialog.seed)) dialog.seed = store_new_seed();
+	dialog.make_kind = dialog.make_set = -1;
+	dialog.seed = store_new_seed();
+	dialog.com = com_start();
+	look_at_desk();
+	if (dialog.first_run) pick_first();
 	dialog.kinds_seen = store_kinds_seen();
 	HINSTANCE instance = dialog.instance;
 	SendMessageW(dialog.window, WM_SETICON, ICON_BIG, (LPARAM)LoadIconW(instance, MAKEINTRESOURCEW(IDI_APP)));
@@ -1667,7 +1902,7 @@ static void open_wait_time(HWND owner) {
 static bool apply(void) {
 	bool first = dialog.first_run;
 	/* The first wallpaper is the one that was shown. */
-	if (first) store_set_wanted(dialog.seed);
+	if (first) store_set_wanted(dialog.first);
 	if (!save()) {
 		show_choice();
 		return false;
@@ -1687,23 +1922,42 @@ static bool apply(void) {
 		SetWindowTextW(close->window, close->text);
 		repaint(IDCANCEL);
 	} else tell_tray(TRAY_RELOAD, 0, 0);
+	look_at_desk();
 	show_choice();
 	return true;
 }
 
-/* Saves, and puts the preview on the desktop. */
+/* The monitor to ask the tray for, by its key as a number, or 0 for all. */
+static uint64_t key_number(int at) {
+	return dialog.desk.count > 1 && !dialog.loaded.one_for_all ? _wcstoui64(dialog.desk.list[at].screen.key, NULL, 16) : 0;
+}
+
+/* Puts what was created on the desktop. The settings are saved first only if it wouldn't look the same without. */
 static void use_preview(void) {
-	if (why_not()) {
+	const Settings *s = &dialog.settings, *saved = &dialog.loaded;
+	const bool first = dialog.first_run, alike = !first && !memcmp(&s->look, &saved->look, sizeof s->look) &&
+		!memcmp(s->own_colors, saved->own_colors, sizeof s->own_colors);
+	if (!alike && why_not()) {
 		say(dialog.window, why_not(), MB_ICONINFORMATION);
 		return;
 	}
-	if (!dialog.first_run && !FindWindowW(TRAY_CLASS, NULL)) {
+	if (!tray_runs()) {
 		say(dialog.window, L"Skifte isn't running. Start it and try again.",
 			MB_ICONINFORMATION);
 		return;
 	}
-	bool first = dialog.first_run;
-	if (apply() && !first) tell_tray(TRAY_NEXT, 1, (LPARAM)dialog.seed);
+	if (first) dialog.first = dialog.seed;
+	if ((!alike && !apply()) || first) return;
+	uint64_t to = dialog.target == TARGET_ALL ? NEXT_ACROSS : key_number(dialog.target == TARGET_PHONE ? dialog.desk_at : dialog.target);
+	tell_tray(TRAY_NEXT, to ? to : NEXT_SEED, (LPARAM)dialog.seed);
+}
+
+/* The next one for the monitor at the top left, or the one before. */
+static void change_desk(enum Render what) {
+	if (dialog.first_run) {
+		pick_first();
+		show_choice();
+	} else tell_tray(TRAY_ASK, what, desks_differ() ? (LPARAM)key_number(dialog.desk_at) : 0);
 }
 
 /* --- What the user does --- */
@@ -1753,7 +2007,7 @@ static void remember(void) {
 	int most = ARRAYSIZE(dialog.past);
 	recent_add(&dialog.recent, dialog.seed);
 	if (dialog.past_count == most) memmove(dialog.past, &dialog.past[1], (size_t)--dialog.past_count * sizeof *dialog.past);
-	dialog.past[dialog.past_count++] = preview_kept();
+	dialog.past[dialog.past_count++] = dialog.seed;
 	enable(IDC_BACK, true);
 }
 
@@ -1773,20 +2027,25 @@ static void show_own(int set) {
 	InvalidateRect(dialog.scroller, NULL, FALSE);
 }
 
-/* Shows a pattern of the kind and colours given in the preview, chosen or not. */
-static void try_in_preview(int kind, int set) {
-	show_own(set);
-	remember();
-	settings_try_good(&dialog.settings, kind, set, store_new_seed(), GetSystemMetrics(SM_CXSCREEN),
-		GetSystemMetrics(SM_CYSCREEN), &dialog.seed);
-	if (!(dialog.kinds_seen >> kind & 1)) {
-		dialog.kinds_seen |= (uint64_t)1 << kind;
-		store_set_kinds_seen(dialog.kinds_seen);
-	}
+static void see_kind(int kind) {
+	if (dialog.kinds_seen >> kind & 1) return;
+	dialog.kinds_seen |= (uint64_t)1 << kind;
+	store_set_kinds_seen(dialog.kinds_seen);
+	repaint_tile(IDC_TRY_KINDS + kind);
+}
+
+/* Creates another of what's asked for. */
+static void make(void) {
+	const SIZE size = target_size();
+	if (dialog.made) remember();
+	dialog.made = true;
+	Pattern p = settings_make(&dialog.settings, dialog.make_kind, dialog.make_set, store_new_seed(), &dialog.recent, size.cx, size.cy,
+		&dialog.seed);
+	see_kind((int)p.kind);
 	show_choice();
 }
 
-/* After the user's own colours were changed: they're used from now on, and shown. */
+/* After the user's own colours were changed: they're used from now on. */
 static void own_changed(void) {
 	int set = set_of_own(dialog.own);
 	settings_use(&dialog.settings, set, true);
@@ -1794,7 +2053,7 @@ static void own_changed(void) {
 	repaint_tile(IDC_SETS + set);
 	for (int i = 0; i < 4; i++) repaint(IDC_OWN + i);
 	draw_gallery_again();
-	try_in_preview(dialog.shown.kind, set);
+	show_choice();
 }
 
 /* A function of Windows' library of dialogs. */
@@ -1846,6 +2105,8 @@ static bool ticked(int id, bool on) {
 		settings_use(s, id - IDC_SETS, on);
 		show_own(id - IDC_SETS);
 	}
+	else if (id == IDC_USE_KIND) tick(IDC_KINDS + dialog.shown.kind, on), set_bit(&s->kinds, dialog.shown.kind, on);
+	else if (id == IDC_USE_SET) tick(IDC_SETS + dialog.shown.set, on), settings_use(s, dialog.shown.set, on);
 	else {
 		if (id == IDC_NIGHT) {
 			s->night_dims = on;
@@ -1868,7 +2129,7 @@ static bool ticked(int id, bool on) {
 		else return false;
 		return true;
 	}
-	repaint_tile(id);
+	repaint_tile(id == IDC_USE_KIND ? IDC_KINDS + (int)dialog.shown.kind : id == IDC_USE_SET ? IDC_SETS + dialog.shown.set : id);
 	show_choice();
 	return true;
 }
@@ -1876,18 +2137,13 @@ static bool ticked(int id, bool on) {
 static void command(int id);
 static void close_window(void);
 
-/* A double click in the gallery uses the picture. On a tile or a tick it's two clicks: Windows
- * gives the second only as this. */
+/* Windows gives the second click only as this. */
 static void double_clicked(int id) {
-	if (id >= IDC_RECENT && id < IDC_RECENT + GALLERY_COUNT) {
-		if (dialog.gallery[id - IDC_RECENT]) use_preview();
-	} else if (id >= IDC_TRY_KINDS && id < IDC_TRY_SETS + SET_NUMBERS) {
-		command(id);
-	} else if (is_kind(id) || is_set(id)) {
+	if ((id >= IDC_KINDS && id < IDC_KINDS + KIND_COUNT) || (id >= IDC_SETS && id < IDC_SETS + SET_NUMBERS)) {
 		bool on = IsDlgButtonChecked(GetParent(control_of(id)->window), id) != BST_CHECKED;
 		tick(id, on);
 		ticked(id, on);
-	}
+	} else if (id >= IDC_TRY_KINDS && id < IDC_TRY_SETS + SET_NUMBERS) command(id);
 }
 
 static void do_command(int id, int code) {
@@ -1958,7 +2214,7 @@ static void fill_gallery(void) {
 	shift_gallery(count > PICKS ? PICK_H + 8 : 0);
 	make_favourites(favourite_count);
 	describe();
-	name_heart();
+	name_hearts();
 	show_page(dialog.page);
 	for (int i = 0; i < GALLERY_COUNT; i++) repaint(IDC_RECENT + i); /* other pictures in the same places */
 }
@@ -1970,28 +2226,39 @@ static void draw_gallery_again(void) {
 	want_more_gallery();
 }
 
-/* The preview shows another. */
-static void preview(uint64_t seed) {
-	remember();
-	dialog.seed = seed;
+/* Opens one on the page to create with, which then goes on with more like it. */
+static void open_in_create(uint64_t seed) {
+	uint64_t used;
+	if (dialog.made) remember();
+	dialog.shown = store_pick(&dialog.settings, seed, &used);
+	dialog.seed = seed_is_link(used) ? used : seed_exact(used, dialog.shown.set);
+	dialog.made = true;
+	dialog.make_kind = (int)dialog.shown.kind;
+	const int set = dialog.shown.set;
+	dialog.make_set = set_is_offered(set) || (set == SET_ITS_OWN && kind_has_own(dialog.make_kind)) ? set : -1;
+	show_page(P_CREATE);
+	want_pictures(false);
 	show_choice();
 }
 
 static void set_favourite(uint64_t seed, bool on) {
-	if (store_change_favourites(&seed, 1, on, &dialog.settings) == FAVOURITES_NO_ROOM) {
+	Settings own = dialog.settings;
+	if (seed == dialog.desk_seed && seed != dialog.seed) memcpy(own.accent_colors, dialog.desk.list[dialog.desk_at].accent, sizeof own.accent_colors);
+	if (store_change_favourites(&seed, 1, on, &own) == FAVOURITES_NO_ROOM) {
 		say(dialog.window, FAVOURITES_FULL, MB_ICONINFORMATION);
 		return;
 	}
 	fill_gallery();
-	repaint(IDC_HEART);
+	name_hearts();
 }
 
 enum { MENU_PREVIEW = 1, MENU_USE, MENU_LIKE, MENU_SAVE_IT, MENU_COPY_IT, MENU_LINK_IT };
 
-static HMENU picture_menu(bool in_preview, bool favourite) {
+/* Of a picture in the gallery, of what's on the desktop, or of what was created. */
+static HMENU picture_menu(int id, bool favourite) {
 	HMENU menu = CreatePopupMenu();
-	if (!in_preview) AppendMenuW(menu, MF_STRING, MENU_PREVIEW, L"Preview");
-	AppendMenuW(menu, MF_STRING | (IsWindowEnabled(control_of(IDC_USE)->window) ? 0 : MF_GRAYED), MENU_USE, L"Set as wallpaper");
+	if (id != IDC_MAKE_KIND) AppendMenuW(menu, MF_STRING, MENU_PREVIEW, L"Open in Create");
+	if (id != IDC_DESK) AppendMenuW(menu, MF_STRING | (tray_runs() ? 0 : MF_GRAYED), MENU_USE, L"Set as wallpaper");
 	AppendMenuW(menu, MF_STRING, MENU_LIKE, favourite ? L"Remove from favourites" : L"Add to favourites");
 	AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
 	AppendMenuW(menu, MF_STRING, MENU_SAVE_IT, L"Save picture");
@@ -2002,46 +2269,198 @@ static HMENU picture_menu(bool in_preview, bool favourite) {
 
 /* By a process of its own, as from the tray's menu: a large picture takes a while. It's drawn as it's
  * shown here, with what isn't saved yet. */
-static void start_with(const wchar_t *word, uint64_t seed) {
-	wchar_t words[64];
-	DWORD shared_by = store_share(&dialog.settings) ? GetCurrentProcessId() : 0;
-	_snwprintf(words, ARRAYSIZE(words), L"%ls %I64u %lu", word, (unsigned long long)seed, (unsigned long)shared_by);
+static void start_with(const wchar_t *word, uint64_t seed, const Settings *settings, SIZE screen) {
+	wchar_t words[96];
+	DWORD shared_by = store_share(settings) ? GetCurrentProcessId() : 0;
+	_snwprintf(words, ARRAYSIZE(words), L"%ls %I64u %lu %ld %ld", word, (unsigned long long)seed, (unsigned long)shared_by,
+		screen.cx, screen.cy);
 	HANDLE process = start_self(words);
 	if (process) CloseHandle(process);
 }
 
-/* For a picture in the gallery, or else for the preview: a click on it, or the keyboard anywhere else. */
-static void show_menu(HWND window, LPARAM place) {
-	int number = GetDlgCtrlID(window) - IDC_RECENT;
-	bool in_preview = number < 0 || number >= GALLERY_COUNT;
-	if (!in_preview && !dialog.gallery[number]) return;
-	uint64_t seed = in_preview ? preview_kept() : dialog.gallery[number];
-	bool favourite = (!in_preview && number >= RECENT_SHOWN) || is_favourite(seed);
-	POINT at = {(short)LOWORD(place), (short)HIWORD(place)};
-	RECT shown = {px(16), px(16), px(16 + PREVIEW_W), px(16 + PREVIEW_H)};
-	if (in_preview) {
-		MapWindowPoints(dialog.window, NULL, (POINT *)&shown, 2);
-		if (place != -1 && !PtInRect(&shown, at)) return;
-	} else GetWindowRect(window, &shown);
-	if (place == -1 || !in_preview) at = (POINT){shown.left + px(8), shown.bottom - px(8)};
+/* What was created, in the shape of the screen it's for. */
+static void save_created(const wchar_t *word) {
+	Settings s = dialog.settings;
+	s.save_shape = dialog.target == TARGET_PHONE ? SAVE_PHONE : SAVE_AS_MONITOR;
+	start_with(word, dialog.seed, &s, target_size());
+}
+
+/* A pattern or colours from their tile. */
+static void show_tile_menu(HWND window, int id) {
+	RECT at;
+	GetWindowRect(window, &at);
 	ui_dark_menus();
-	HMENU menu = picture_menu(in_preview, favourite);
+	HMENU menu = CreatePopupMenu();
+	AppendMenuW(menu, MF_STRING, MENU_PREVIEW, L"Open in Create");
+	const bool chosen = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY, at.left + px(8), at.bottom - px(8), 0, dialog.window, NULL);
+	DestroyMenu(menu);
+	if (!chosen) return;
+	if (is_kind(id)) dialog.make_kind = number_of(id);
+	else dialog.make_set = number_of(id);
+	if (dialog.make_set == SET_ITS_OWN && dialog.make_kind >= 0 && !kind_has_own(dialog.make_kind)) dialog.make_set = -1;
+	const bool made = dialog.made;
+	show_page(P_CREATE); /* which makes the first */
+	if (made) make();
+}
+
+/* For a click on a picture, or the keyboard anywhere. */
+static void show_menu(HWND window, LPARAM place) {
+	int id = GetDlgCtrlID(window);
+	if (window != dialog.window && (is_kind(id) || is_set(id))) {
+		show_tile_menu(window, id);
+		return;
+	}
+	const int number = id - IDC_RECENT;
+	const bool in_gallery = number >= 0 && number < GALLERY_COUNT;
+	if (in_gallery && !dialog.gallery[number]) return;
+	POINT at = {(short)LOWORD(place), (short)HIWORD(place)};
+	RECT desk = {px(16), px(16), px(16 + DESK_W), px(16 + DESK_H)};
+	RECT created = {px(LEFT), px(PREVIEW_Y), px(LEFT + PREVIEW_W), px(PREVIEW_Y + PREVIEW_H)}, shown;
+	MapWindowPoints(dialog.window, NULL, (POINT *)&desk, 2);
+	MapWindowPoints(dialog.window, NULL, (POINT *)&created, 2);
+	if (in_gallery) GetWindowRect(window, &shown);
+	else {
+		const bool creating = dialog.page == P_CREATE && dialog.made && (place == -1 || PtInRect(&created, at));
+		if (!creating && (!dialog.desk_known || (place != -1 && !PtInRect(&desk, at)))) return;
+		id = creating ? IDC_MAKE_KIND : IDC_DESK;
+		shown = creating ? created : desk;
+	}
+	const uint64_t seed = in_gallery ? dialog.gallery[number] : id == IDC_DESK ? dialog.desk_seed : dialog.seed;
+	const bool favourite = (in_gallery && number >= RECENT_SHOWN) || is_favourite(seed);
+	if (place == -1 || in_gallery) at = (POINT){shown.left + px(8), shown.bottom - px(8)};
+	ui_dark_menus();
+	HMENU menu = picture_menu(id, favourite);
 	int chosen = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY, at.x, at.y, 0, dialog.window, NULL);
 	DestroyMenu(menu);
+	const wchar_t *word = chosen == MENU_SAVE_IT ? L"--save" : chosen == MENU_COPY_IT ? L"--copy" : L"--link";
 	switch (chosen) {
-	case MENU_SAVE_IT: start_with(L"--save", seed); break;
-	case MENU_COPY_IT: start_with(L"--copy", seed); break;
-	case MENU_LINK_IT: start_with(L"--link", seed); break;
-	case MENU_PREVIEW: preview(seed); break;
+	case MENU_SAVE_IT:
+	case MENU_COPY_IT:
+	case MENU_LINK_IT:
+		if (id == IDC_MAKE_KIND) save_created(word);
+		else start_with(word, seed, &dialog.settings, id == IDC_DESK ? desk_size() : screen_size());
+		break;
+	case MENU_PREVIEW: open_in_create(seed); break;
 	case MENU_USE:
-		if (!in_preview) preview(seed);
+		if (in_gallery) open_in_create(seed);
 		use_preview();
 		allow_save();
 		break;
-	case MENU_LIKE:
-		set_favourite(seed, !favourite);
-		if (favourite && !in_preview) preview(seed); /* so that the heart can bring it back */
-		break;
+	case MENU_LIKE: set_favourite(seed, !favourite); break;
+	}
+}
+
+/* A line of a list with pictures: painted here, as Windows' own menus with pictures are never dark. */
+typedef struct {
+	DWORD signature, length; /* these and the text are what screen readers look for */
+	wchar_t *words;
+	wchar_t text[64];
+	int id, value; /* -2 for a heading */
+} Choice;
+#define HEADING (-2)
+#define CHOICES_MOST (KIND_COUNT + STYLE_COUNT + 1)
+_Static_assert(SET_NUMBERS + 4 <= CHOICES_MOST, "the colours fit too");
+
+static struct {
+	HMENU menu;
+	int count, rows, in_column;
+	Choice list[CHOICES_MOST];
+} choices;
+
+static void add_choice(int id, int value, const wchar_t *heading) {
+	Choice *one = &choices.list[choices.count++];
+	*one = (Choice){.signature = 0xaa0df00d, .words = one->text, .id = id, .value = value};
+	if (heading) lstrcpynW(one->text, heading, ARRAYSIZE(one->text));
+	else drop_text(id, value, one->text);
+	one->length = (DWORD)wcslen(one->text);
+	/* In columns, with no heading at the end of one. */
+	const bool full = choices.in_column >= choices.rows - (heading != NULL);
+	if (full) choices.in_column = 0;
+	choices.in_column++;
+	AppendMenuW(choices.menu, MF_OWNERDRAW | (full ? MF_MENUBREAK : 0) | (heading ? MF_SEPARATOR : 0), (UINT_PTR)(value + 2), (const wchar_t *)one);
+}
+
+static void measure_choice(MEASUREITEMSTRUCT *item) {
+	item->itemWidth = (UINT)px(168);
+	item->itemHeight = (UINT)(mini_size().cy + px(8));
+}
+
+static void draw_choice(const DRAWITEMSTRUCT *item) {
+	const Choice *one = (const Choice *)item->itemData;
+	const Palette *p = &dialog.colors;
+	const RECT at = item->rcItem;
+	const SIZE mini = mini_size();
+	const bool chosen = one->value != HEADING && one->value == *drop_of(one->id), hot = item->itemState & ODS_SELECTED && one->value != HEADING;
+	Canvas c;
+	if (!canvas_make(&c, at.right - at.left, at.bottom - at.top)) return;
+	canvas_fill(&c, p->card);
+	if (hot) canvas_round(&c, px(2), px(1), c.w - px(4), c.h - px(2), px(5), p->border);
+	if (chosen) canvas_round(&c, px(2), c.h / 4.0, px(3), c.h / 2.0, px(3) / 2.0, p->accent);
+	RECT place = {px(10), (c.h - mini.cy) / 2, px(10) + mini.cx, (c.h + mini.cy) / 2};
+	if (one->value == HEADING) place.right = 0;
+	else if (!draw_mini(&c, one->id, one->value, place.left, place.top, px(4))) {
+		canvas_round(&c, place.left, place.top, mini.cx, mini.cy, px(4), p->card_down);
+		if (one->value < 0 || one->id == IDC_MAKE_SET) icon(&c, one->value < 0 ? 0xe8b1 : 0xe790, place, dialog.icons, p->text);
+	}
+	canvas_text(&c, one->text, (RECT){place.right + px(10), 0, c.w - px(4), c.h}, chosen || one->value == HEADING ? dialog.strong : dialog.body,
+		p->text, ONE_LINE);
+	BitBlt(item->hDC, at.left, at.top, c.w, c.h, c.dc, 0, 0, SRCCOPY);
+	canvas_free(&c);
+}
+
+/* The screens have no pictures, so theirs is a menu like any other. */
+static void fill_screens(HMENU menu) {
+	for (int i = 0; i <= TARGET_PHONE; i++) {
+		wchar_t text[64];
+		if (i < TARGET_ALL ? i >= dialog.desk.count || (dialog.loaded.span && dialog.desk.can_span) : i == TARGET_ALL && !dialog.desk.can_span)
+			continue;
+		drop_text(IDC_FOR, i, text);
+		AppendMenuW(menu, MF_STRING, (UINT_PTR)(i + 2), text);
+		if (i == dialog.target) CheckMenuRadioItem(menu, (UINT)(i + 2), (UINT)(i + 2), (UINT)(i + 2), MF_BYCOMMAND);
+	}
+}
+
+static void fill_choices(HMENU menu, int id) {
+	MONITORINFO monitor = {.cbSize = sizeof monitor};
+	GetMonitorInfoW(MonitorFromWindow(dialog.window, MONITOR_DEFAULTTONEAREST), &monitor);
+	int rows = (monitor.rcWork.bottom - monitor.rcWork.top) / (mini_size().cy + px(8)) - 1, most = id == IDC_MAKE_KIND ? 18 : 14;
+	choices.menu = menu;
+	choices.count = choices.in_column = 0;
+	choices.rows = rows > most ? most : rows < 4 ? 4 : rows;
+	SetMenuInfo(menu, &(MENUINFO){.cbSize = sizeof(MENUINFO), .fMask = MIM_BACKGROUND, .hbrBack = dialog.card_brush});
+	add_choice(id, -1, NULL);
+	/* In the order of their pages. */
+	for (int style = 0; id == IDC_MAKE_KIND && style < STYLE_COUNT; style++) {
+		add_choice(id, HEADING, GROUP_NAMES[style]);
+		for (int i = 0; i < KIND_COUNT; i++)
+			if (KINDS[KIND_ORDER[i]].style == (enum Style)style) add_choice(id, KIND_ORDER[i], NULL);
+	}
+	if (id != IDC_MAKE_SET) return;
+	if (dialog.make_kind < 0 || kind_has_own(dialog.make_kind)) add_choice(id, SET_ITS_OWN, NULL);
+	for (int i = 0; i < SET_ITS_OWN; i++) {
+		if (i == 0 || i == SET_COUNT) add_choice(id, HEADING, GROUP_NAMES[i ? GROUP_YOURS : GROUP_SETS]);
+		if (set_is_offered(i)) add_choice(id, i, NULL);
+	}
+}
+
+static void choose_drop(int id) {
+	ui_dark_menus();
+	HMENU menu = CreatePopupMenu();
+	if (id == IDC_FOR) fill_screens(menu);
+	else fill_choices(menu, id);
+	RECT at;
+	GetWindowRect(control_of(id)->window, &at);
+	int chosen = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_NONOTIFY, at.left, at.bottom, 0, dialog.window, NULL);
+	DestroyMenu(menu);
+	if (chosen <= 0) return; /* and a heading can't be */
+	*drop_of(id) = chosen - 2;
+	if (id == IDC_MAKE_KIND && dialog.make_set == SET_ITS_OWN && dialog.make_kind >= 0 && !kind_has_own(dialog.make_kind))
+		dialog.make_set = -1;
+	if (id != IDC_FOR) make();
+	else {
+		want_pictures(false);
+		show_choice();
+		invalidate(LEFT, 0, ACROSS, UNDER_Y);
 	}
 }
 
@@ -2066,7 +2485,7 @@ static void link_opened(enum Copied copied) {
 	uint64_t seed = link_seed;
 	dialog.opening_link = false;
 	enable(IDC_OPEN_LINK, true);
-	if (copied == COPIED_LINK) preview(seed);
+	if (copied == COPIED_LINK) open_in_create(seed);
 	else if (copied == COPIED_GONE)
 		say(dialog.window, L"This link has expired or doesn't exist.", MB_ICONINFORMATION);
 	else if (copied == COPIED_NEWER)
@@ -2083,12 +2502,12 @@ static void command(int id) {
 	Settings *s = &dialog.settings, usual = settings_default();
 	const Control *control = control_of(id);
 	if (control && ticked(id, IsDlgButtonChecked(GetParent(control->window), id) == BST_CHECKED)) return;
-	if (id >= IDC_TRY_KINDS && id < IDC_TRY_KINDS + KIND_COUNT) {
-		try_in_preview(id - IDC_TRY_KINDS, dialog.shown.set);
-		return;
-	}
-	if (id >= IDC_TRY_SETS && id < IDC_TRY_SETS + SET_NUMBERS) {
-		try_in_preview(dialog.shown.kind, id - IDC_TRY_SETS);
+	if (id >= IDC_TRY_KINDS && id < IDC_TRY_SETS + SET_NUMBERS) {
+		const int mark = (is_kind(id) ? IDC_KINDS : IDC_SETS) + number_of(id);
+		const bool on = !tile_on(id);
+		if (is_kind(id)) see_kind(number_of(id));
+		tick(mark, on);
+		ticked(mark, on);
 		return;
 	}
 	if (id >= IDC_GROUP_ALL && id < IDC_GROUP_ALL + GROUP_COUNT) {
@@ -2114,7 +2533,7 @@ static void command(int id) {
 		return;
 	}
 	if (id >= IDC_RECENT && id < IDC_RECENT + GALLERY_COUNT) {
-		if (dialog.gallery[id - IDC_RECENT]) preview(dialog.gallery[id - IDC_RECENT]);
+		if (dialog.gallery[id - IDC_RECENT]) open_in_create(dialog.gallery[id - IDC_RECENT]);
 		return;
 	}
 	switch (id) {
@@ -2162,15 +2581,21 @@ static void command(int id) {
 		s->span = dialog.monitors == ACROSS_ALL;
 		return;
 	case IDC_BACK: go_back(); return;
-	case IDC_HEART: set_favourite(preview_kept(), !is_favourite(preview_kept())); return;
-	case IDC_OPEN_LINK: open_copied_link(); return;
-	case IDC_ANOTHER:
-		remember();
-		settings_pick_good(s, store_new_seed(), dialog.recent.seeds, dialog.recent.count, GetSystemMetrics(SM_CXSCREEN),
-			GetSystemMetrics(SM_CYSCREEN), &dialog.seed);
+	case IDC_HEART: set_favourite(dialog.seed, !is_favourite(dialog.seed)); return;
+	case IDC_DESK_HEART: set_favourite(dialog.desk_seed, !is_favourite(dialog.desk_seed)); return;
+	case IDC_DESK_NEXT: change_desk(RENDER_FORWARD); return;
+	case IDC_DESK_BACK: change_desk(RENDER_PREVIOUS); return;
+	case IDC_DESK:
+		dialog.desk_at = (dialog.desk_at + 1) % dialog.desk.count;
+		want_pictures(false);
 		show_choice();
 		return;
-	case IDC_LIKE: try_in_preview(dialog.shown.kind, dialog.shown.set); return;
+	case IDC_FOR:
+	case IDC_MAKE_KIND:
+	case IDC_MAKE_SET: choose_drop(id); return;
+	case IDC_SAVE_PICTURE: save_created(L"--save"); return;
+	case IDC_GENERATE: make(); return;
+	case IDC_OPEN_LINK: open_copied_link(); return;
 	case IDC_USUAL: s->look = usual.look; break;
 	default: return;
 	}
@@ -2213,7 +2638,8 @@ static void keep_picture(WPARAM what, uint32_t *pixels) {
 	free(dialog.pictures[number]);
 	dialog.pictures[number] = pixels;
 	dialog.sizes[number] = (SIZE){(LONG)(what >> 24 & 0xffff), (LONG)(what >> 40 & 0xffff)};
-	if (number == PREVIEW) invalidate(0, 0, RAIL, 220);
+	if (number == PREVIEW) invalidate(LEFT, PREVIEW_Y, ACROSS, PREVIEW_H);
+	else if (number == DESKTOP) repaint(IDC_DESK);
 	else if (number >= GALLERY) repaint(IDC_RECENT + number - GALLERY);
 	else repaint_tile(IDC_TRY_KINDS + number);
 }
@@ -2255,16 +2681,20 @@ static INT_PTR CALLBACK on_message(HWND window, UINT message, WPARAM w, LPARAM l
 	case WM_MOUSEWHEEL: on_wheel(w); return TRUE;
 	case WM_HSCROLL: slid((HWND)l); return TRUE;
 	case WM_CONTEXTMENU: show_menu((HWND)w, l); return TRUE;
+	case WM_MEASUREITEM: measure_choice((MEASUREITEMSTRUCT *)l); return TRUE;
+	case WM_DRAWITEM: draw_choice((const DRAWITEMSTRUCT *)l); return TRUE;
 	case PICTURE: keep_picture(w, (uint32_t *)l); return TRUE;
 	case LINK_OPENED: link_opened((enum Copied)w); return TRUE;
 	case GALLERY_STALE:
+		look_at_desk();
 		fill_gallery();
-		repaint(IDC_HEART);
+		show_choice();
 		return TRUE;
 	case WM_ACTIVATE:
 		if (LOWORD(w) == WA_INACTIVE) dialog.left = GetFocus();
 		return FALSE; /* Windows keeps the focus and gives it back */
 	case WM_DISPLAYCHANGE:
+		look_at_desk();
 		place_window((int)GetDpiForWindow(window), NULL);
 		want_pictures(true);
 		return TRUE;

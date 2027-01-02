@@ -548,7 +548,7 @@ Check (Until { (Dialog) -ne 0 } 10) 'the first start asks for settings'
 Check ([Native]::FindWindow('SkifteSettings', 'Linjal: Skifte') -ne 0) 'it has the whole name'
 function Pages([string]$name) {
     Start-Sleep 2
-    for ($i = 0; $i -lt 6; $i++) {
+    for ($i = 0; $i -lt 7; $i++) {
         $null = [Native]::PostMessage((Dialog), 0x111, 400 + $i, 0)
         Start-Sleep -Milliseconds 700
         Photo (Dialog) "$name-$i.png"
@@ -568,7 +568,7 @@ Check (Until { (Drawn).Count -gt 0 } 30) 'and to a first wallpaper'
 Check ((Dialog) -ne 0) 'with the settings still open'
 Start-Sleep 1
 function May-Save { [Native]::IsWindowEnabled([Native]::GetDlgItem((Dialog), 1)) }
-$null = [Native]::PostMessage((Dialog), 0x111, 402, 0)
+$null = [Native]::PostMessage((Dialog), 0x111, 403, 0)
 Start-Sleep 1
 $switch = [Native]::GetDlgItem((Dialog), 137)
 $saved = May-Save
@@ -629,15 +629,30 @@ Check (Until { (Dialog) -ne 0 } 10) 'a second start opens the settings'
 Start-Sleep 1
 $last = Changed
 Start-Sleep 1
-$null = [Native]::PostMessage((Dialog), 0x111, 111, 0)
-Check (Until { (Changed) -gt $last } 20) 'puts the preview on the desktop'
+$null = [Native]::PostMessage((Dialog), 0x111, 142, 0)
+Check (Until { (Changed) -gt $last } 20) 'Next wallpaper changes it'
 Check ((Dialog) -ne 0) 'and stays open'
 Start-Sleep 2
 Photo (Dialog) 'new.png'
 $chosen = (Lines (Join-Path $data 'settings.ini')) -match '^(kinds|sets)='
+$scroller = [Native]::FindWindowEx((Dialog), 0, 'SkifteScroll', [NullString]::Value)
 $null = [Native]::PostMessage((Dialog), 0x111, 571, 0) # a click on Penrose's tile
+$off = Until { May-Save } 5
+$null = [Native]::PostMessage((Dialog), 0x111, 571, 0)
+Check ($off -and (Until { -not (May-Save) } 5)) 'a click on a pattern turns it off, and another on'
+# A right click, and the only one of its menu: Open in Create.
+function Menu { [Native]::FindWindow('#32768', [NullString]::Value) }
+function Keys([int[]]$keys) {
+    $null = Until { (Menu) -ne 0 } 5
+    Start-Sleep 1
+    foreach ($key in $keys) { $null = [Native]::PostMessage((Dialog), 0x100, $key, 0); Start-Sleep -Milliseconds 100 }
+    $null = Until { (Menu) -eq 0 } 5
+}
+$null = [Native]::PostMessage((Dialog), 0x7b, [Native]::GetDlgItem($scroller, 571), -1)
+Keys 0x28, 0x0d
+Check (Until { [Native]::IsWindowVisible([Native]::GetDlgItem((Dialog), 146)) } 5) 'a right click on a pattern opens it in Create'
 Start-Sleep 2
-Photo (Dialog) 'try.png'
+Photo (Dialog) 'create-penrose.png'
 # A right click on the preview, and the last of its menu: Copy link.
 function Link-Json {
     $text = ("$(Get-Clipboard)" -replace '^.*#', '').Replace('-', '+').Replace('_', '/')
@@ -646,7 +661,7 @@ function Link-Json {
 Copy-Text 'nothing'
 $place = New-Object Native+Place
 $null = [Native]::GetWindowRect((Dialog), [ref]$place)
-$null = [Native]::PostMessage((Dialog), 0x7b, (Dialog), (($place.Top + 130) * 65536 + $place.Left + 150))
+$null = [Native]::PostMessage((Dialog), 0x7b, (Dialog), (($place.Top + 230) * 65536 + $place.Left + 600))
 $menu = Until { [Native]::FindWindow('#32768', [NullString]::Value) -ne 0 } 5
 Start-Sleep 1
 Photo (Dialog) 'preview-menu.png'
@@ -654,17 +669,35 @@ $null = [Native]::PostMessage((Dialog), 0x100, 0x26, 0)
 $null = [Native]::PostMessage((Dialog), 0x100, 0x0d, 0)
 $copied = Until { "$(Get-Clipboard)" -like 'https://linjal.app/*' } 10
 Check ($menu -and $copied -and (Link-Json) -like '*"kind":"penrose"*') "a right click on the preview copies a link to it ($menu, $copied)"
-Check ((Seen) -eq 'kinds-seen=-1') 'a new pattern is marked until it is tried'
+Check ((Seen) -eq 'kinds-seen=-1') 'a new pattern is marked until it is seen'
 $null = [Native]::PostMessage((Dialog), 0x111, 401, 0)
 Start-Sleep 1
 1..20 | ForEach-Object { $null = [Native]::PostMessage((Dialog), 0x20a, -7864320, 0) }
 Start-Sleep 1
 Photo (Dialog) 'colours-end.png'
-$null = [Native]::PostMessage((Dialog), 0x111, 665, 0) # and on Rust Belt's
+$null = [Native]::PostMessage((Dialog), 0x111, 402, 0)
 Start-Sleep 1
-$null = [Native]::PostMessage((Dialog), 0x111, 128, 0) # Another
+# The lists with pictures: of the colours, the first of Linjal's own after Random and its heading.
+$null = [Native]::PostMessage((Dialog), 0x111, 146, 0)
+$null = Until { (Menu) -ne 0 } 5
 Start-Sleep 1
-$null = [Native]::PostMessage((Dialog), 0x111, 571, 0)
+Photo (Menu) 'create-patterns.png'
+Keys 0x1b
+$null = [Native]::PostMessage((Dialog), 0x111, 147, 0)
+$null = Until { (Menu) -ne 0 } 5
+Start-Sleep 1
+Photo (Menu) 'create-colours.png'
+Keys 0x28, 0x28, 0x0d
+Start-Sleep 2
+Photo (Dialog) 'create-dusk.png'
+foreach ($id in 148, 149) {
+    $use = [Native]::GetDlgItem((Dialog), $id)
+    $null = [Native]::PostMessage($use, 0xf5, 0, 0)
+    $changed = Until { May-Save } 5
+    $null = [Native]::PostMessage($use, 0xf5, 0, 0)
+    Check ($changed -and (Until { -not (May-Save) } 5)) "what is shown can be turned off and on there ($id)"
+}
+$null = [Native]::PostMessage((Dialog), 0x111, 110, 0) # Generate
 Start-Sleep 1
 $last = Changed
 Start-Sleep 1
@@ -678,7 +711,7 @@ $null = Until {
     $script:json = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($text + '=' * ((4 - $text.Length % 4) % 4)))
     $script:json -like '*"kind":"penrose"*'
 } 2
-Check ($code -eq 0 -and $json -like '*"kind":"penrose"*') 'a click on a pattern puts it in the preview'
+Check ($code -eq 0 -and $json -like '*"kind":"penrose"*' -and $json -like '*#7a3cff*') "Set as wallpaper puts what was created on the desktop ($json)"
 function Minutes { (Lines (Join-Path $data 'settings.ini')) -match '^minutes=' }
 $null = [Native]::PostMessage((Dialog), 0x112, 0xf020, 0)
 Check (Until { [Native]::IsIconic((Dialog)) } 5) 'can be minimised'
@@ -690,7 +723,7 @@ $null = [Native]::PostMessage((Dialog), 0x111, 1, 0)
 Start-Sleep 2
 Check ((Dialog) -ne 0 -and (Minutes) -eq 'minutes=5') 'and saving the settings leaves that alone, and the window open'
 $null = [Native]::PostMessage((Dialog), 0x111, 2, 0)
-Check ("$((Lines (Join-Path $data 'settings.ini')) -match '^(kinds|sets)=')" -eq "$chosen" -and $chosen.Count -eq 2) 'trying patterns and colours turns nothing on or off'
+Check ("$((Lines (Join-Path $data 'settings.ini')) -match '^(kinds|sets)=')" -eq "$chosen" -and $chosen.Count -eq 2) 'creating turns nothing on or off'
 $null = Until { (Dialog) -eq 0 } 10
 $hotkey = "$((Lines (Join-Path $data 'state.ini')) -match '^hotkey-taken=')"
 $last = Changed
@@ -708,7 +741,7 @@ function Shows([int]$id) {
     $scroller = [Native]::FindWindowEx((Dialog), 0, 'SkifteScroll', [NullString]::Value)
     [Native]::IsWindowVisible([Native]::GetDlgItem($scroller, $id))
 }
-$null = [Native]::PostMessage((Dialog), 0x111, 404, 0)
+$null = [Native]::PostMessage((Dialog), 0x111, 405, 0)
 Check ((Until { Shows 1012 } 5) -and -not (Shows 1013)) 'the gallery shows the favourite'
 $state = Join-Path $data 'state.ini'
 $first = "$((Lines $state) -match '^[0-9a-f]{16}=')"
@@ -717,6 +750,8 @@ $null = Until { "$((Lines $state) -match '^[0-9a-f]{16}=')" -ne $first } 20
 $null = Run '--favourite'
 Check (Until { Shows 1013 } 5) 'and one that is added while it is open'
 Photo (Dialog) 'gallery.png'
+$null = [Native]::PostMessage((Dialog), 0x111, 1012, 0)
+Check (Until { [Native]::IsWindowVisible([Native]::GetDlgItem((Dialog), 146)) } 5) 'a click on one opens it in Create'
 # More than fit the page: it scrolls, and draws those that come into view.
 $list = Join-Path $data 'favourites.txt'
 $kept = Lines $list
@@ -726,7 +761,7 @@ Set-Content $list (@($kept) + (1..98 | ForEach-Object { 844424930131968 + 281474
 $null = Start-Process $exe
 $null = Until { (Dialog) -ne 0 } 10
 Start-Sleep 1
-$null = [Native]::PostMessage((Dialog), 0x111, 404, 0)
+$null = [Native]::PostMessage((Dialog), 0x111, 405, 0)
 Check ((Until { Shows 1111 } 5) -and -not (Shows 1112)) 'shows a hundred favourites'
 Start-Sleep 1
 Photo (Dialog) 'favourites.png'
@@ -741,13 +776,12 @@ $null = [Native]::PostMessage((Dialog), 0x111, 2, 0)
 $null = Until { (Dialog) -eq 0 } 10
 $null = Start-Process $exe
 $null = Until { (Dialog) -ne 0 } 10
-$null = [Native]::PostMessage((Dialog), 0x111, 404, 0)
+$null = [Native]::PostMessage((Dialog), 0x111, 405, 0)
 $null = Until { Shows 1013 } 5
 $null = Run '--favourite'
 Check (Until { -not (Shows 1013) } 5) 'and not one that is taken away'
 $null = [Native]::PostMessage((Dialog), 0x111, 2, 0)
 $null = Until { (Dialog) -eq 0 } 10
-function Menu { [Native]::FindWindow('#32768', [NullString]::Value) }
 foreach ($dark in 1, 0) {
     Set-Dark $dark
     $null = [Native]::SetCursorPos(200, 300)

@@ -7,6 +7,8 @@
 #include "check.h"
 #include "core/link.h"
 
+#define ALL_SETS ((1u << SET_COUNT) - 1)
+
 /* Not the bytes between the fields: what's in those is up to the compiler. What only its own kind goes by is
  * compared as a link has it. */
 static bool same(Pattern a, Pattern b) {
@@ -128,7 +130,7 @@ static void uses_a_kinds_own_colours(void) {
 	CHECK(!settings_look_alike(&s, &other) && !settings_default().its_own);
 }
 
-/* With no other colours chosen, only the kinds that have some of their own. */
+/* With no other colours chosen, kinds have their own, or else any of the sets. */
 static void uses_only_kinds_own_colours(void) {
 	Settings s = settings_default();
 	s.sets = 0;
@@ -136,20 +138,44 @@ static void uses_only_kinds_own_colours(void) {
 	s.its_own = true;
 	settings_fix(&s);
 	CHECK(settings_possible(&s) && s.sets == 0);
-	uint64_t seen = 0, used, again;
-	for (uint32_t seed = 0; seed < 1500; seed++) {
+	s.kinds = 1u << K_WAVES | (uint64_t)1 << K_MAP;
+	uint64_t used, again;
+	uint32_t sets = 0;
+	int maps = 0;
+	for (uint32_t seed = 0; seed < 600; seed++) {
 		Pattern p = settings_pick(&s, seed, &used);
-		CHECK(p.set == SET_ITS_OWN && same(settings_pick(&s, used, &again), p) && again == used);
-		seen |= (uint64_t)1 << p.kind;
+		CHECK(same(settings_pick(&s, used, &again), p) && again == used);
+		if (p.kind == K_MAP) CHECK(p.set == SET_ITS_OWN), maps++;
+		else sets |= 1u << p.set;
 	}
-	for (int kind = 0; kind < KIND_COUNT; kind++) {
-		s.kinds = (uint64_t)1 << kind;
-		CHECK(settings_possible(&s) == (seen >> kind & 1)); /* or it would look for one for ever */
-		CHECK(settings_try(&s, kind, -1, 7, &used).kind == (enum Kind)kind);
+	CHECK(maps > 200 && maps < 400 && (sets & ALL_SETS) == ALL_SETS);
+	s.kinds = 0;
+	CHECK(!settings_possible(&s));
+}
+
+/* Any kind in any colours can be made, whatever is chosen. */
+static void makes_what_is_asked(void) {
+	Settings s = settings_default();
+	s.kinds = 1u << K_RINGS, s.sets = 1u << 5, s.tone = TONE_DARK;
+	uint64_t used, own = 0, kinds = 0;
+	uint32_t sets = 0;
+	for (uint32_t seed = 0; seed < 4000; seed++) {
+		const Pattern p = pattern_of(seed);
+		if (p.set == SET_ITS_OWN) own |= (uint64_t)1 << p.kind;
+		if (seed >= 1000) continue;
+		Settings t = settings_for_making(&s, -1, -1);
+		Pattern q = settings_pick(&t, seed, &used);
+		kinds |= (uint64_t)1 << q.kind;
+		sets |= 1u << q.set;
+		CHECK(same(settings_pick(&s, seed_exact(used, q.set), &used), q));
+		t = settings_for_making(&s, K_MAP, 7);
+		q = settings_pick(&t, seed, &used);
+		CHECK(q.kind == K_MAP && q.set == 7 && t.tone == TONE_OFF);
+		t = settings_for_making(&s, -1, SET_ITS_OWN);
+		CHECK(kind_has_own(settings_pick(&t, seed, &used).kind));
 	}
-	s.kinds = (uint64_t)1 << K_WAVES;
-	settings_fix(&s);
-	CHECK(s.sets == (1u << SET_COUNT) - 1);
+	CHECK(kinds == ALL_KINDS && (sets & ALL_SETS) == ALL_SETS && sets >> SET_MADE_UP & 1 && sets >> SET_ACCENT & 1 && sets >> SET_OWN & 1);
+	for (int kind = 0; kind < KIND_COUNT; kind++) CHECK(kind_has_own(kind) == (own >> kind & 1));
 }
 
 static void uses_own_colours(void) {
@@ -640,6 +666,7 @@ int main(void) {
 	picks_only_what_is_wanted();
 	makes_up_colours_among_the_sets();
 	uses_only_kinds_own_colours();
+	makes_what_is_asked();
 	uses_own_colours();
 	uses_a_kinds_own_colours();
 	uses_the_accent_colours();

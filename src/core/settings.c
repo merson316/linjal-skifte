@@ -40,12 +40,9 @@ bool settings_wants_dark(const Settings *s, bool windows_is_dark) {
 	return s->tone == TONE_DARK || (s->tone == TONE_MATCH && windows_is_dark);
 }
 
-/* The kinds that have colours of their own. */
-#define KINDS_WITH_OWN (ALL(KIND_COUNT) & ~(ALL(K_INDUSTRIAL) | (uint64_t)1 << K_GROWTH))
-
 bool settings_has_colors(const Settings *s) { return s->sets || s->made_up || s->own || s->accent; }
 
-bool settings_possible(const Settings *s) { return s->kinds && (settings_has_colors(s) || (s->its_own && s->kinds & KINDS_WITH_OWN)); }
+bool settings_possible(const Settings *s) { return s->kinds && (settings_has_colors(s) || s->its_own); }
 
 void settings_fix(Settings *s) {
 	Settings usual = settings_default();
@@ -125,7 +122,7 @@ static bool fits(const Settings *s, uint64_t seed, Pattern *p) {
 	/* A kind's own colours stand in for a set's while no set is left out, or for any if that's wanted. What's chosen is still
 	 * looked at, so that these kinds come no more often than others. */
 	Pattern own = *p;
-	if (!settings_has_colors(s)) return own.set == SET_ITS_OWN;
+	if (!settings_has_colors(s)) return true; /* in its own, or else the set it came with */
 	if (own.set == SET_ITS_OWN) *p = pattern_in_set(seed);
 	bool others = s->made_up || s->own || s->accent;
 	int choice = others ? colors_of(s, seed) : p->set;
@@ -234,14 +231,37 @@ Pattern settings_pick_like(const Settings *settings, int kind, int set, uint64_t
 	return settings_pick(settings, seed, used);
 }
 
+/* Leaves only a set, if it can be chosen. */
+static bool only_set(Settings *s, int set) {
+	if (!set_is_offered(set)) return false;
+	s->sets = s->own = 0;
+	s->made_up = s->accent = s->its_own = false;
+	settings_use(s, set, true);
+	return true;
+}
+
+/* These are all that have any. */
+bool kind_has_own(int kind) { return kind >= K_INDUSTRIAL && kind != K_GROWTH; }
+
+Settings settings_for_making(const Settings *settings, int kind, int set) {
+	Settings s = *settings;
+	s.tone = TONE_OFF;
+	s.kinds = kind < 0 ? ALL(KIND_COUNT) : (uint64_t)1 << kind;
+	if (only_set(&s, set)) return s;
+	const bool any = set != SET_ITS_OWN;
+	s.sets = any ? ALL(SET_COUNT) : 0;
+	s.own = any ? ALL_OWN : 0;
+	s.made_up = s.accent = any;
+	s.its_own = !any;
+	for (int i = 0; kind < 0 && !any && i < KIND_COUNT; i++)
+		if (!kind_has_own(i)) s.kinds &= ~((uint64_t)1 << i);
+	return s;
+}
+
 Pattern settings_try(const Settings *settings, int kind, int set, uint64_t seed, uint64_t *used) {
 	Settings s = *settings;
 	s.kinds = (uint64_t)1 << kind;
-	if (set_is_offered(set)) {
-		s.sets = s.own = 0;
-		s.made_up = s.accent = s.its_own = false;
-		settings_use(&s, set, true);
-	} else set = -1;
+	if (!only_set(&s, set)) set = -1;
 	Pattern p = settings_pick_like(&s, kind, set, seed, used);
 	*used = seed_exact(*used, p.set);
 	return p;

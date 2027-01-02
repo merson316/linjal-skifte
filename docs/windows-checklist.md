@@ -8,7 +8,7 @@ signed: choose "More info", then "Run anyway".
 **Wallpaper**
 
 - [ ] Start `Skifte.exe` for the first time. The settings open, and nothing changes until Save.
-- [ ] Press Save. The window stays open, and the pattern from the preview appears within a few seconds, on every monitor, and
+- [ ] Press Save. The window stays open, and the pattern at the top left appears within a few seconds, on every monitor, and
       the icon is by the clock (perhaps behind the small arrow).
 - [ ] Click the icon. The wallpaper changes, to a different one on each monitor. A double click changes it once too.
 - [ ] Choose "Copy picture", and paste it into Paint or a chat. It's as large as the main monitor.
@@ -47,18 +47,22 @@ signed: choose "More info", then "Run anyway".
 **Settings window**
 
 - [ ] After updating from an earlier version, the wallpaper stays as it was, and Previous still goes back.
-- [ ] Click a pattern or colours: the preview shows them, and nothing is ticked or unticked. Tick one:
-      only the tick changes. "Set as wallpaper" puts the previewed pattern on the desktop.
+- [ ] Click a pattern or colours: it's ticked or unticked, and the top left keeps showing the desktop. Right-click one: it opens in Create.
+- [ ] With two monitors, click the picture at the top left: it shows the other's, with its name. "Next wallpaper", the arrow
+      and the heart are for that one.
+- [ ] Under Create, choose each monitor, All monitors and Phone: the preview has its shape. "Set as wallpaper" changes only that monitor,
+      or puts one picture across all. It's greyed for Phone. "Save picture" has that size too.
+- [ ] Open the lists of patterns and colours there, in light and dark, with the mouse and with the keyboard. Each has a picture, and the arrows skip the headings.
+- [ ] The ticks under them turn what's shown on or off, here and on its own page.
 - [ ] After an update from 1.3 with every pattern ticked, Heat map and Dither are ticked, and marked New until
-      they're tried.
-- [ ] Under Colours, leave only one set ticked, turn on "Always use patterns' own colours" and save. Random shows Map and City in colours of
-      their own, and patterns without any in the set's. Clear the sets too: it can be saved, says "Only patterns with their own colours.", and shows no others.
+      they're clicked or created.
+- [ ] Under Colours, leave only one set ticked, turn on "Always use patterns' own colours" and save. Next wallpaper shows Map and City in colours of
+      their own, and patterns without any in the set's. Clear the sets too: it can be saved, says "Other patterns use a random set.", and patterns without any of their own come in any set.
 - [ ] Under Colours, click "Your colours 2", then "Get colours from a picture..." and choose a photo. The four swatches
       and the tile get its colours, and the first palette stays.
-- [ ] Right-click the preview with a brightness that isn't saved, and choose Save picture: it's as bright as the preview.
+- [ ] Right-click the preview under Create with a brightness that isn't saved, and choose Save picture: it's as bright as the preview.
 - [ ] Right-click a picture in the gallery. Save picture, Copy picture and Copy link are for that one, not the wallpaper.
 - [ ] Set Windows' text size (Accessibility) to 150%. The whole window grows, up to what the screen has room for.
-- [ ] Another shows a new take on the preview's pattern; Random, any of the ticked ones.
 - [ ] Scroll the patterns with the wheel, by dragging the thin bar and with Tab. Nothing is clicked by
       scrolling, and the tick's corner looks right when the mouse is over it.
 - [ ] Copy a short link (linjal.app/p/…) on Linjal, and choose Open copied Linjal link. Its pattern

@@ -15,6 +15,9 @@ double pattern_suits(const Pattern *pattern, int percent, int screen_w, int scre
  * as asked is looked for longer, and matters more. */
 Pattern settings_pick_good(const Settings *settings, uint64_t seed, const uint64_t *others, int count, int screen_w,
 	int screen_h, uint64_t *used);
+/* One of a kind and in colours as settings_for_making has them, unlike the last few if both may be any. The seed is exact. */
+Pattern settings_make(const Settings *settings, int kind, int set, uint64_t seed, const Recent *recent, int screen_w, int screen_h,
+	uint64_t *used);
 /* The same for settings_try. */
 Pattern settings_try_good(const Settings *settings, int kind, int set, uint64_t seed, int screen_w, int screen_h,
 	uint64_t *used);

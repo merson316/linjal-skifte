@@ -5,8 +5,8 @@
 
 #define APP_NAME L"Skifte" /* in paths and the registry, where a colon can't be */
 #define APP_TITLE L"Linjal: Skifte" /* as people see it */
-#define APP_VERSION "2.1.1"
-#define APP_VERSION_PARTS 2,1,1,0 /* the same for Windows */
+#define APP_VERSION "2.2"
+#define APP_VERSION_PARTS 2,2,0,0 /* the same for Windows */
 #define IDI_APP 1
 
 /* The settings window. */
@@ -21,7 +21,7 @@
 #define IDC_REMOVE 107
 #define IDC_MONITORS 108
 #define IDC_BATTERY 109
-#define IDC_ANOTHER 110
+#define IDC_GENERATE 110
 #define IDC_USE 111
 #define IDC_USUAL 116
 #define IDC_LOCK 117
@@ -34,8 +34,7 @@
 #define IDC_NIGHT 124
 #define IDC_FAVOURITES 125
 #define IDC_OPEN_LINK 126
-#define IDC_HEART 127
-#define IDC_LIKE 128 /* Another: like the preview; IDC_ANOTHER is Random */
+#define IDC_HEART 127 /* of what's being created, and so is IDC_BACK */
 #define IDC_UPDATES 129
 #define IDC_UPDATE 130 /* gets the new version, or says what's new in this one */
 #define IDC_TRY_SAVER 131
@@ -48,11 +47,21 @@
 #define IDC_SAVER_SPAN 138
 #define IDC_TONE 139
 #define IDC_ITS_OWN 140
+#define IDC_DESK 141 /* what's on the desktop; a click shows the next monitor's */
+#define IDC_DESK_NEXT 142
+#define IDC_DESK_BACK 143
+#define IDC_DESK_HEART 144
+#define IDC_FOR 145 /* the screen to create for */
+#define IDC_MAKE_KIND 146
+#define IDC_MAKE_SET 147
+#define IDC_USE_KIND 148 /* whether Skifte uses what's shown */
+#define IDC_USE_SET 149
+#define IDC_SAVE_PICTURE 150
 #define IDC_KINDS 200 /* and on, the tick of each */
 #define IDC_SETS 300  /* the same, by the numbers in core/settings.h, which leave two out */
 #define IDC_OWN 330   /* the four colours */
 #define IDC_PAGES 400
-#define IDC_TRY_KINDS 550 /* the tiles, to try one in the preview */
+#define IDC_TRY_KINDS 550 /* the tiles, which tick */
 #define IDC_TRY_SETS 650
 #define IDC_RECENT 1000 /* the pictures of the last few, and then of the favourites */
 #define IDC_GROUP_ALL 700 /* Select all, for each group of tiles */

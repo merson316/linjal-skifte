@@ -91,7 +91,7 @@ Settings settings_default(void);
 
 /* Whether any colours are chosen, other than those that kinds have for themselves. */
 bool settings_has_colors(const Settings *settings);
-/* Whether there's something to draw, and colours to draw it in. With none chosen but kinds' own, only the kinds that have some are drawn. */
+/* Whether there's something to draw, and colours to draw it in. With none chosen but kinds' own, those without any are in any of the sets. */
 bool settings_possible(const Settings *settings);
 
 /* Puts back the default of whatever can't be so, as when the file was changed by hand. */
@@ -137,6 +137,11 @@ Pattern settings_pick_like(const Settings *settings, int kind, int set, uint64_t
 /* A pattern of the kind and colours given, whether they're chosen or not, to try them. `used` is
  * exact. Colours that seeds can't give, or -1, are any of those chosen. */
 Pattern settings_try(const Settings *settings, int kind, int set, uint64_t seed, uint64_t *used);
+
+/* Whether a kind has colours of its own. */
+bool kind_has_own(int kind);
+/* The settings to make a pattern with, whatever is chosen in them: of this kind and in these colours, or -1 for any there are. */
+Settings settings_for_making(const Settings *settings, int kind, int set);
 
 /* A seed that stands for a link's pattern, kept by its number elsewhere. */
 #define SEED_LINK ((uint64_t)0xff << 48)
